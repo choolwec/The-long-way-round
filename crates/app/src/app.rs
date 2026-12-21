@@ -1,0 +1,1209 @@
+//! The game as the player meets it: camera, tools, windows and the picture for each frame.
+//! Knows nothing of the operating system's window, so it can also be driven by tests.
+use crate::files::Files;
+use crate::overlay::{self, Overlay};
+use crate::settings::{Act, Settings};
+use crate::tools::*;
+use crate::ui;
+use crate::worker::Shared;
+use egui::{Context, FullOutput, Key, PointerButton, RawInput};
+use lwr_audio::{Audio, Effect, Loop};
+use lwr_city::{Difficulty, Game};
+use lwr_core::geom::left_of;
+use lwr_core::*;
+use lwr_render::models::{Inst, Model};
+use lwr_render::scene::Pose;
+use lwr_render::{Camera, Renderer, Scene, View, camera};
+use lwr_traffic::{TRACK_NONE, Task};
+use lwr_world::LinkIx;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::Arc;
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Pick {
+    #[default]
+    None,
+    Vehicle(VehId),
+    Road(SegId),
+    Junction(NodeId),
+    Building(BuildingId),
+    Stop(StopId),
+    Area(Vec2),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    Title,
+    /// The months before the player arrives are being played through.
+    Settling,
+    Play,
+}
+/// Things only the window can do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Quit,
+    Picture,
+}
+pub struct Toast {
+    pub text: String,
+    pub bad: bool,
+    pub at: Instant,
+    pub place: Option<Vec2>,
+}
+
+/// Camera that glides to where it has been told to go.
+pub struct Rig {
+    pub goal: Camera,
+    pub now: Camera,
+}
+impl Rig {
+    pub fn go(&mut self, p: Vec2, distance: Option<f32>) {
+        self.goal.target = p.extend(self.goal.target.z);
+        if let Some(d) = distance {
+            self.goal.distance = d;
+        }
+    }
+    fn glide(&mut self, dt: f32, calm: bool, land: impl Fn(Vec2) -> f32) {
+        let g = &mut self.goal;
+        let half = lwr_world::terrain::HALF - 50.0;
+        g.target = g.target.truncate().clamp(Vec2::splat(-half), Vec2::splat(half)).extend(0.0);
+        g.target.z = land(g.target.truncate()).max(0.0);
+        g.pitch = g.pitch.clamp(0.08, 1.553);
+        g.distance = g.distance.clamp(16.0, 4200.0);
+        let k = if calm { 1.0 } else { 1.0 - (-dt * 13.0).exp() };
+        let n = &mut self.now;
+        n.target = n.target.lerp(g.target, k);
+        n.yaw += (g.yaw - n.yaw) * k;
+        n.pitch += (g.pitch - n.pitch) * k;
+        n.distance += (g.distance - n.distance) * k;
+        // Never under the ground.
+        let e = n.eye();
+        let low = land(e.truncate()).max(0.0) + 2.5;
+        if e.z < low {
+            n.target.z += low - e.z;
+        }
+    }
+}
+
+/// Work done on another thread that ends in a game.
+type Coming = Receiver<Result<Box<Game>, String>>;
+
+pub struct App {
+    pub shared: Arc<Shared>,
+    pub audio: Audio,
+    pub set: Settings,
+    pub files: Files,
+    pub screen: Screen,
+    pub cam: Rig,
+    pub bench: Option<Bench>,
+    pub pick: Pick,
+    pub overlay: Overlay,
+    pub open: ui::Open,
+    pub tutor: ui::Tutor,
+    pub toasts: Vec<Toast>,
+    pub asks: Vec<Ask>,
+    pub hidden: bool,
+    pub follow: bool,
+    pub show_day: bool,
+    pub show_same: bool,
+    pub show_users: bool,
+    /// 0 paused, then 1, 2 or 4 times normal.
+    pub speed: u32,
+    pub last_speed: u32,
+    pub coming: Option<Coming>,
+    pub coming_text: String,
+    pub city_name: String,
+    pub hover: Option<Vec3>,
+    pub view: View,
+    pub scene: Scene,
+    pub fps: f32,
+    pub counts: (u64, u32),
+    /// Lets tests run without real time passing.
+    pub fixed_dt: Option<f32>,
+    pub frames: u64,
+    started: Instant,
+    last: Instant,
+    known: (u64, u64),
+    coloured: Option<(Overlay, u64, Instant)>,
+    heard: u32,
+    sound_due: Instant,
+    pub play_time: f32,
+    pub saved_at: f32,
+    pub works: Vec<(Ghost, Instant)>,
+    choices: Option<(VehId, Instant, Vec<lwr_city::inspect::Option_>)>,
+    pub sheet: ui::SheetCache,
+    /// Take the present city away once this frame is over.
+    pub leave: bool,
+    /// Set once the window should close.
+    pub quit: bool,
+}
+
+impl App {
+    pub fn new(files: Files, audio: Audio) -> Self {
+        let set = Settings::load(&files.root);
+        let a = Self {
+            shared: Shared::start(),
+            audio,
+            files,
+            screen: Screen::Title,
+            cam: Rig { goal: Camera { target: vec3(150.0, -50.0, 0.0), yaw: 0.5, pitch: 0.5, distance: 700.0 }, now: Camera { distance: 1200.0, ..Default::default() } },
+            bench: None,
+            pick: Pick::None,
+            overlay: Overlay::Off,
+            open: Default::default(),
+            tutor: Default::default(),
+            toasts: vec![],
+            asks: vec![],
+            hidden: false,
+            follow: false,
+            show_day: false,
+            show_same: false,
+            show_users: false,
+            speed: 1,
+            last_speed: 1,
+            coming: None,
+            coming_text: String::new(),
+            city_name: "My city".into(),
+            hover: None,
+            view: Default::default(),
+            scene: Default::default(),
+            fps: 60.0,
+            counts: (0, 0),
+            fixed_dt: None,
+            frames: 0,
+            started: Instant::now(),
+            last: Instant::now(),
+            known: (0, 0),
+            coloured: None,
+            heard: 0,
+            sound_due: Instant::now(),
+            play_time: 0.0,
+            saved_at: 0.0,
+            works: vec![],
+            choices: None,
+            sheet: Default::default(),
+            leave: false,
+            quit: false,
+            set,
+        };
+        a.tell_audio();
+        if let Some(f) = a.set.music_folder.clone() {
+            a.audio.folder(f);
+        }
+        a
+    }
+    /// A city to look at behind the title.
+    pub fn open_title(&mut self) {
+        self.screen = Screen::Title;
+        let (to, from) = channel();
+        std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn(move || {
+                // A town that is already busy. Should its format ever be out of date, a fresh one will do.
+                let g = Game::load(include_bytes!("../assets/title.lwr")).unwrap_or_else(|_| Game::new(3, Difficulty::presets()[0].clone(), Tuning::default()));
+                let _ = to.send(Ok(Box::new(g)));
+            })
+            .expect("thread");
+        self.coming = Some(from);
+        self.coming_text = "Preparing the city".into();
+    }
+    pub fn tell_audio(&self) {
+        self.audio.effects_volume(self.set.effects);
+        self.audio.music_volume(self.set.music);
+        self.audio.shuffle(self.set.shuffle);
+        self.audio.repeat([lwr_audio::music::Repeat::Off, lwr_audio::music::Repeat::All, lwr_audio::music::Repeat::One][self.set.repeat.min(2) as usize]);
+    }
+    pub fn save_settings(&self) {
+        self.set.save(&self.files.root);
+    }
+
+    // ------------------------------------------------------------------ games coming and going
+    pub fn start_game(&mut self, seed: u64, d: Difficulty, text: &str) {
+        let (to, from) = channel();
+        let roads = self.files.roads();
+        let tuning = Tuning { max_vehicles: self.set.max_vehicles, ..Default::default() };
+        std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn(move || {
+                let mut g = Game::new(seed, d, tuning);
+                roads.into_iter().for_each(|r| {
+                    g.world.net.lib.add(r);
+                });
+                let _ = to.send(Ok(Box::new(g)));
+            })
+            .expect("thread");
+        self.coming = Some(from);
+        self.coming_text = text.into();
+    }
+    pub fn load_game(&mut self, path: std::path::PathBuf) {
+        let (to, from) = channel();
+        let roads = self.files.roads();
+        self.city_name = path.file_stem().map(|s| s.to_string_lossy().trim_end_matches(" (automatic)").trim_end_matches(" (rescued)").to_string()).unwrap_or_default();
+        std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn(move || {
+                let r = std::fs::read(&path).map_err(|e| format!("The file could not be read: {e}")).and_then(|b| Game::load(&b)).map(|mut g| {
+                    roads.into_iter().for_each(|r| {
+                        g.world.net.lib.add(r);
+                    });
+                    Box::new(g)
+                });
+                let _ = to.send(r);
+            })
+            .expect("thread");
+        self.coming = Some(from);
+        self.coming_text = "Opening the saved city".into();
+    }
+    pub fn save_game(&mut self, g: &Game, name: &str, quiet: bool) {
+        let about = Files::about(g);
+        match g.save() {
+            Ok(b) => {
+                let files = self.files.clone();
+                let name = name.to_string();
+                self.saved_at = self.play_time;
+                if quiet {
+                    std::thread::spawn(move || files.write_save(&name, &about, &b));
+                } else {
+                    match files.write_save(&name, &about, &b) {
+                        Ok(_) => self.toast(format!("Saved as {name}."), false),
+                        Err(e) => self.toast(e, true),
+                    }
+                }
+            }
+            Err(e) => self.toast(e, true),
+        }
+    }
+    /// Last things before the window goes: the city is kept as an automatic save.
+    pub fn close(&mut self) {
+        if self.screen == Screen::Play && self.set.autosave > 0 {
+            self.keep("(automatic)");
+        }
+        self.save_settings();
+        self.shared.stop();
+    }
+    /// Saves what can be saved after a fault.
+    pub fn rescue(&mut self) -> bool {
+        self.screen == Screen::Play && self.keep("(rescued)")
+    }
+    fn keep(&mut self, tail: &str) -> bool {
+        let shared = self.shared.clone();
+        let g = shared.lock();
+        let Some(g) = g.as_ref() else { return false };
+        let name = format!("{} {tail}", self.city_name);
+        g.save().is_ok_and(|b| self.files.write_save(&name, &Files::about(g), &b).is_ok())
+    }
+    fn arrive(&mut self) {
+        let Some(r) = self.coming.as_ref().and_then(|c| c.try_recv().ok()) else { return };
+        self.coming = None;
+        match r {
+            Ok(mut g) => {
+                g.tuning.max_vehicles = self.set.max_vehicles;
+                self.bench = Some(Bench::new(&g));
+                self.pick = Pick::None;
+                self.known = (0, 0);
+                self.coloured = None;
+                self.works.clear();
+                self.sheet = Default::default();
+                self.heard = g.inbox.first().map_or(0, |n| n.id);
+                self.play_time = 0.0;
+                self.saved_at = 0.0;
+                self.speed = 1;
+                self.shared.put(*g);
+            }
+            Err(e) => {
+                self.toast(e, true);
+                if self.screen == Screen::Settling {
+                    self.screen = Screen::Title;
+                }
+            }
+        }
+    }
+    pub fn toast(&mut self, text: impl Into<String>, bad: bool) {
+        self.audio.effect(if bad { Effect::Refuse } else { Effect::Click });
+        self.toasts.push(Toast { text: text.into(), bad, at: Instant::now(), place: None });
+        if self.toasts.len() > 5 {
+            self.toasts.remove(0);
+        }
+    }
+
+    // ------------------------------------------------------------------ work on the network
+    pub fn do_op(&mut self, g: &mut Game, op: &Op) -> bool {
+        let tuning = g.tuning.clone();
+        let mut made = vec![];
+        let gone = if let Op::Remove(s) = op { ghosts(&g.world.net, &g.world.terrain, s) } else { vec![] };
+        let r = g.build(&op.name(), |net, t| {
+            let b = op.apply(net, t, &tuning)?;
+            made = ghosts(net, t, &b.segs);
+            Ok(b)
+        });
+        match r {
+            Ok(q) => {
+                let now = Instant::now();
+                self.audio.effect(if matches!(op, Op::Remove(_)) { Effect::Demolish } else { Effect::Place });
+                self.works.extend(made.into_iter().chain(gone).map(|x| (x, now)));
+                let mut t = if q.total() > Money::ZERO { format!("{}: {}", op.name(), text::money(q.total())) } else { op.name() };
+                if q.buildings > 0 {
+                    t += &format!(", with {} cleared", text::plural(q.buildings, "building", "buildings"));
+                }
+                self.toasts.push(Toast { text: t, bad: false, at: now, place: None });
+                for n in q.notes {
+                    self.toasts.push(Toast { text: n, bad: false, at: now, place: None });
+                }
+                true
+            }
+            Err(e) => {
+                self.toast(e, true);
+                false
+            }
+        }
+    }
+    /// A change to settings of roads or junctions that costs nothing.
+    pub fn adjust(&mut self, g: &mut Game, what: &str, f: impl FnOnce(&mut lwr_world::Network) -> Result<(), String>) -> bool {
+        match g.build(what, |net, _| f(net).map(|_| Default::default())) {
+            Ok(_) => {
+                self.audio.effect(Effect::Stamp);
+                true
+            }
+            Err(e) => {
+                self.toast(e, true);
+                false
+            }
+        }
+    }
+    pub fn undo(&mut self, g: &mut Game, redo: bool) {
+        let r = if redo { g.redo() } else { g.undo() };
+        match r {
+            Some(w) => {
+                self.audio.effect(Effect::Undo);
+                self.toasts.push(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: Instant::now(), place: None });
+            }
+            None => self.toast(if redo { "There is nothing to do again." } else { "There is nothing to undo." }, true),
+        }
+    }
+
+    // ------------------------------------------------------------------ one frame
+    pub fn pressed(&self, ctx: &Context, a: Act) -> bool {
+        let b = self.set.key(a);
+        !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(b.key) && i.modifiers.command == b.ctrl)
+    }
+    fn held(&self, ctx: &Context, a: Act) -> bool {
+        let b = self.set.key(a);
+        !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_down(b.key) && i.modifiers.command == b.ctrl)
+    }
+
+    /// Runs the interface and gathers the picture. The caller then draws `view` and `scene` and the interface on top.
+    pub fn frame(&mut self, ctx: &Context, raw: RawInput, r: &mut Renderer) -> FullOutput {
+        let dt = self.fixed_dt.unwrap_or_else(|| self.last.elapsed().as_secs_f32()).clamp(1e-4, 0.25);
+        self.last = Instant::now();
+        self.fps += (1.0 / dt - self.fps) * 0.05;
+        self.frames += 1;
+        self.arrive();
+        let shared = self.shared.clone();
+        let mut guard = shared.lock();
+        let mut game = guard.as_mut();
+        if let Some(g) = &mut game {
+            g.focus = Some(self.cam.now.target.truncate());
+        }
+        ui::theme(ctx, &self.set);
+        let mut once = false;
+        let full = ctx.run_ui(raw, |ui| {
+            // A second pass only lays things out again.
+            if once {
+                return;
+            }
+            once = true;
+            let ctx = ui.ctx().clone();
+            if let Some(g) = game.as_deref_mut().filter(|_| self.screen == Screen::Play) {
+                self.world_input(&ctx, g, r, dt);
+            }
+            self.interface(&ctx, game.as_deref_mut());
+        });
+        if let Some(g) = game {
+            if self.screen == Screen::Settling && g.lead_done() >= 1.0 {
+                self.screen = Screen::Play;
+                self.audio.effect(Effect::Good);
+                if !self.set.tutorial_done {
+                    self.tutor.begin();
+                }
+            }
+            if self.screen == Screen::Title {
+                self.cam.goal.yaw += dt * if self.set.calm { 0.0 } else { 0.02 };
+            }
+            self.gather(g, r, dt, ctx);
+        }
+        if let Some(p) = self.open.load.take() {
+            self.begin_load(p);
+        }
+        if std::mem::take(&mut self.leave) {
+            *guard = None;
+        }
+        drop(guard);
+        self.shared.speed.store(if self.screen == Screen::Play { self.speed } else { 1 }, Relaxed);
+        if self.shared.failed.swap(false, Relaxed) {
+            self.speed = 0;
+            self.toast("The traffic simulation hit a fault and was paused. Save under a new name, then carry on.", true);
+        }
+        self.toasts.retain(|t| t.at.elapsed().as_secs_f32() < if t.bad { 6.0 } else { 4.0 });
+        full
+    }
+
+    fn world_input(&mut self, ctx: &Context, g: &mut Game, r: &mut Renderer, dt: f32) {
+        let rect = ctx.content_rect();
+        let aspect = rect.width() / rect.height().max(1.0);
+        let over = ctx.egui_wants_pointer_input();
+        let pos = ctx.input(|i| i.pointer.latest_pos());
+        let shift = ctx.input(|i| i.modifiers.shift);
+        let rel = |p: egui::Pos2| vec2((p.x - rect.min.x) / rect.width(), (p.y - rect.min.y) / rect.height());
+
+        // Camera by keys.
+        let d = self.cam.goal.distance;
+        let yaw = self.cam.goal.yaw;
+        let ahead = vec2(-yaw.sin(), yaw.cos());
+        let right = -left_of(ahead);
+        let speed = (d * 0.9).clamp(35.0, 1800.0) * self.set.pan_speed * dt * if shift { 2.0 } else { 1.0 };
+        let mut push = Vec2::ZERO;
+        for (a, v) in [(Act::Forward, ahead), (Act::Back, -ahead), (Act::Right, right), (Act::Left, -right)] {
+            if self.held(ctx, a) {
+                push += v;
+            }
+        }
+        for (k, v) in [(Key::ArrowUp, ahead), (Key::ArrowDown, -ahead), (Key::ArrowRight, right), (Key::ArrowLeft, -right)] {
+            if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_down(k)) {
+                push += v;
+            }
+        }
+        if self.set.edge_scroll && let Some(p) = pos.filter(|p| rect.contains(*p)) {
+            let m = 4.0;
+            if p.x < rect.min.x + m { push -= right }
+            if p.x > rect.max.x - m { push += right }
+            if p.y < rect.min.y + m { push += ahead }
+            if p.y > rect.max.y - m { push -= ahead }
+        }
+        if push != Vec2::ZERO {
+            self.cam.goal.target += (push * speed).extend(0.0);
+            self.follow = false;
+            self.tutor.did(ui::Did::Moved);
+        }
+        for (a, y, p) in [(Act::TurnLeft, 1.0, 0.0), (Act::TurnRight, -1.0, 0.0), (Act::TiltUp, 0.0, 1.0), (Act::TiltDown, 0.0, -1.0)] {
+            if self.held(ctx, a) {
+                self.cam.goal.yaw += y * dt * 1.5;
+                self.cam.goal.pitch += p * dt * 0.9;
+                self.tutor.did(ui::Did::Turned);
+            }
+        }
+        // By mouse.
+        self.hover = pos.filter(|_| !over).and_then(|p| r.pick(&self.cam.now, rel(p), aspect));
+        if !over {
+            let (wheel, drag, middle, second) = ctx.input(|i| (i.smooth_scroll_delta().y, i.pointer.delta(), i.pointer.button_down(PointerButton::Middle), i.pointer.button_down(PointerButton::Secondary)));
+            if wheel != 0.0 {
+                let k = (-wheel * 0.0032 * self.set.zoom_speed * if self.set.flip_zoom { -1.0 } else { 1.0 }).exp();
+                let was = self.cam.goal.distance;
+                self.cam.goal.distance = (was * k).clamp(16.0, 4200.0);
+                if let Some(h) = self.hover.filter(|_| !self.follow) {
+                    let t = self.cam.goal.target;
+                    self.cam.goal.target = t + (h - t) * (1.0 - self.cam.goal.distance / was);
+                }
+                self.tutor.did(ui::Did::Zoomed);
+            }
+            if middle {
+                self.cam.goal.yaw -= drag.x * 0.006;
+                self.cam.goal.pitch += drag.y * 0.005;
+                self.tutor.did(ui::Did::Turned);
+            }
+            if second && drag != egui::Vec2::ZERO {
+                let k = self.cam.goal.distance * 0.82 / rect.height();
+                self.cam.goal.target += ((-right * drag.x + ahead * drag.y / self.cam.goal.pitch.sin().max(0.35)) * k).extend(0.0);
+                self.follow = false;
+                self.tutor.did(ui::Did::Moved);
+            }
+        }
+
+        // Keys.
+        for (t, a) in Tool::ALL {
+            if self.pressed(ctx, a) {
+                if a == Act::Inspect && !self.back_out() {
+                    continue;
+                }
+                self.take_tool(t);
+            }
+        }
+        for (a, o) in [(Act::OverlayFlow, Overlay::Flow), (Act::OverlaySpeed, Overlay::Speed), (Act::OverlayDelay, Overlay::Delay), (Act::OverlayLanes, Overlay::Lanes), (Act::OverlayCity, Overlay::Areas), (Act::OverlayOff, Overlay::Off)] {
+            if self.pressed(ctx, a) {
+                self.set_overlay(if self.overlay == o { Overlay::Off } else { o });
+            }
+        }
+        if self.pressed(ctx, Act::Pause) {
+            self.pause();
+        }
+        for (a, s) in [(Act::Speed1, 1), (Act::Speed2, 2), (Act::Speed3, 4)] {
+            if self.pressed(ctx, a) {
+                self.speed = s;
+                self.last_speed = s;
+            }
+        }
+        if self.pressed(ctx, Act::Undo) {
+            self.undo(g, false);
+        }
+        if self.pressed(ctx, Act::Redo) {
+            self.undo(g, true);
+        }
+        for (a, w) in [(Act::Notices, ui::Win::Notices), (Act::Briefs, ui::Win::Briefs), (Act::Money, ui::Win::Budget)] {
+            if self.pressed(ctx, a) {
+                self.open.flip(w);
+            }
+        }
+        if self.pressed(ctx, Act::Follow) && matches!(self.pick, Pick::Vehicle(_)) {
+            self.follow = !self.follow;
+        }
+        if self.pressed(ctx, Act::Hide) {
+            self.hidden = !self.hidden;
+        }
+        if self.pressed(ctx, Act::Picture) {
+            self.asks.push(Ask::Picture);
+        }
+        if self.pressed(ctx, Act::QuickSave) {
+            let n = self.city_name.clone();
+            self.save_game(g, &n, false);
+        }
+        self.music_keys(ctx);
+        let Some(mut b) = self.bench.take() else { return };
+        for (a, dz) in [(Act::Raise, 3.0), (Act::Lower, -3.0)] {
+            if self.pressed(ctx, a) {
+                b.height = (b.height + dz).clamp(-18.0, 27.0);
+            }
+        }
+        for (a, s) in [(Act::SpinLeft, 1.0f32), (Act::SpinRight, -1.0)] {
+            if self.pressed(ctx, a) {
+                let step = s * if shift { 3f32 } else { 15.0 }.to_radians();
+                b.params.angle += step;
+                b.angle += step;
+            }
+        }
+        self.use_tool(ctx, g, &mut b, over, shift);
+        self.bench = Some(b);
+    }
+    /// Escape closes one thing at a time. True when only the tool is left to put down.
+    fn back_out(&mut self) -> bool {
+        if let Some(b) = &mut self.bench
+            && (!b.points.is_empty() || b.box_from.is_some() || b.dragging.is_some())
+        {
+            b.drop_work();
+            return false;
+        }
+        if self.bench.as_ref().is_some_and(|b| b.tool != Tool::Look) {
+            return true;
+        }
+        if self.open.close_top() {
+            return false;
+        }
+        if self.pick != Pick::None {
+            self.set_pick(Pick::None);
+            return false;
+        }
+        self.open.menu = true;
+        false
+    }
+    pub fn take_tool(&mut self, t: Tool) {
+        if let Some(b) = &mut self.bench {
+            self.audio.effect(Effect::Open);
+            b.take(t.clone());
+            if t != Tool::Look {
+                self.set_pick(Pick::None);
+            }
+            self.tutor.did(ui::Did::Tool(t));
+        }
+    }
+    pub fn set_overlay(&mut self, o: Overlay) {
+        self.overlay = o;
+        self.coloured = None;
+        if o != Overlay::Off {
+            self.tutor.did(ui::Did::Overlay);
+        }
+    }
+    pub fn pause(&mut self) {
+        self.speed = if self.speed == 0 { self.last_speed.max(1) } else { 0 };
+        self.audio.effect(Effect::Click);
+    }
+    pub fn music_keys(&mut self, ctx: &Context) {
+        if self.pressed(ctx, Act::MusicPlay) {
+            self.audio.toggle();
+        }
+        if self.pressed(ctx, Act::MusicNext) {
+            self.audio.next();
+        }
+        if self.pressed(ctx, Act::MusicPrevious) {
+            self.audio.previous();
+        }
+    }
+    pub fn set_pick(&mut self, p: Pick) {
+        if self.pick != p {
+            self.pick = p;
+            self.follow = false;
+            self.show_day = false;
+            self.show_same = false;
+            self.show_users = false;
+            self.choices = None;
+            self.sheet = Default::default();
+        }
+    }
+
+    fn use_tool(&mut self, ctx: &Context, g: &mut Game, b: &mut Bench, over: bool, shift: bool) {
+        let p = self.hover.map(|h| h.truncate());
+        let (down, up, click, second) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.button_clicked(PointerButton::Primary), i.pointer.button_clicked(PointerButton::Secondary)));
+        let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or_default();
+        let click = click && !over;
+        if b.tool == Tool::Look {
+            // Handles of the lane editor come first.
+            if click && !self.open.editing_lanes(self.pick) {
+                let p = self.what_is_at(ctx, g, at);
+                if p != Pick::None {
+                    self.audio.effect(Effect::Click);
+                }
+                match p {
+                    Pick::Vehicle(_) => self.tutor.did(ui::Did::Vehicle),
+                    Pick::Junction(_) => self.tutor.did(ui::Did::Junction),
+                    _ => {}
+                }
+                self.set_pick(p);
+            }
+            return;
+        }
+        let op = b.refresh(g, p.filter(|_| !over), shift && b.tool != Tool::Change, shift && b.tool == Tool::Change);
+        if second && !over {
+            if b.points.is_empty() && b.box_from.is_none() && b.dragging.is_none() && b.design.is_none() {
+                self.take_tool(Tool::Look);
+                b.take(Tool::Look);
+            } else {
+                b.design = None;
+                b.drop_work();
+            }
+            return;
+        }
+        let Some(p) = p.filter(|_| !over || up) else { return };
+        match b.tool {
+            Tool::Road if click => {
+                let a = b.anchor(g, p, shift);
+                let need = match b.line {
+                    Line::Straight => 1,
+                    Line::Curve | Line::Grid => 2,
+                    Line::Beside => 0,
+                };
+                if b.points.len() < need {
+                    if b.points.is_empty() {
+                        b.from_height = b.height;
+                    }
+                    let h = match a {
+                        Anchor_::Node(n) => g.world.net.node(n).elev,
+                        _ => b.height,
+                    };
+                    // A bend point is only a place, not something to join.
+                    let a = if b.line == Line::Curve && b.points.len() == 1 { Anchor_::Free(p) } else { a };
+                    b.points.push((a, h));
+                    self.audio.effect(Effect::Click);
+                } else if let Some(op) = op {
+                    let end = a.pos(&g.world.net);
+                    if self.do_op(g, &op) {
+                        self.tutor.did(ui::Did::Built);
+                        b.drop_work();
+                        if matches!(b.line, Line::Straight | Line::Curve) {
+                            // Carry on from where the road ended.
+                            if let Some(n) = near_node(g, end) {
+                                b.points.push((Anchor_::Node(n), g.world.net.node(n).elev));
+                            }
+                        }
+                    }
+                }
+            }
+            Tool::Junction | Tool::Change | Tool::Demolish if click => {
+                if let Some(op) = op
+                    && self.do_op(g, &op)
+                {
+                    self.tutor.did(if b.tool == Tool::Junction { ui::Did::Placed } else { ui::Did::Built });
+                    b.shown = Default::default();
+                } else if b.tool != Tool::Junction && b.shown.ghosts.is_empty() && b.shown.trouble.is_none() {
+                    self.toast("There is no road here.", true);
+                }
+            }
+            Tool::Move => {
+                if down && !over {
+                    b.dragging = b.junction_at(g, p, 30.0).or_else(|| near_node(g, p));
+                    if b.dragging.is_none() {
+                        self.toast("Press on a junction or the end of a road, then drag.", true);
+                    }
+                }
+                if up && let Some(op) = op.filter(|_| b.dragging.is_some()) {
+                    self.do_op(g, &op);
+                    b.drop_work();
+                }
+            }
+            Tool::Designs => match &b.design {
+                Some(_) => {
+                    if click && let Some(op) = op {
+                        self.do_op(g, &op);
+                    }
+                }
+                None => {
+                    if down && !over {
+                        b.box_from = Some(p);
+                    }
+                    if up && let Some(a) = b.box_from.take() {
+                        let (lo, hi) = (a.min(p), a.max(p));
+                        let net = &g.world.net;
+                        let inside = |n: NodeId| net.node(n).pos.cmpge(lo).all() && net.node(n).pos.cmple(hi).all();
+                        let segs: Vec<SegId> = net.segs().iter().filter(|(_, s)| inside(s.a) && inside(s.b)).map(|x| x.0).collect();
+                        if segs.is_empty() {
+                            self.toast("Draw the box around whole roads, with their ends inside it.", true);
+                        } else {
+                            self.open.new_design = Some((format!("Design {}", self.open.designs.len() + 1), segs));
+                        }
+                    }
+                }
+            },
+            Tool::Buses if click => self.click_bus(g, p),
+            _ => {}
+        }
+    }
+
+    fn what_is_at(&mut self, ctx: &Context, g: &Game, at: egui::Pos2) -> Pick {
+        let rect = ctx.content_rect();
+        let aspect = rect.width() / rect.height();
+        let cam = self.cam.now;
+        let uv = vec2((at.x - rect.min.x) / rect.width(), (at.y - rect.min.y) / rect.height());
+        let (o, d) = (cam.eye(), cam.ray(uv, aspect));
+        let house = hit_building(g, o, d, self.hover);
+        let wall = house.map_or(f32::MAX, |h| h.1);
+        let to_px = |p: Vec3| cam.project(p, aspect).map(|q| egui::pos2(rect.min.x + q.x * rect.width(), rect.min.y + q.y * rect.height()));
+        // Vehicles first: they are small and moving.
+        let snap = self.shared.snap.lock().unwrap().clone();
+        let near = snap
+            .now()
+            .filter_map(|p| {
+                let dist = p.pos.distance(o);
+                if dist > wall + 4.0 {
+                    return None;
+                }
+                let away = to_px(p.pos + Vec3::Z * 0.8)?.distance(at);
+                let size = p.len * rect.height() / (dist * 0.82) * 0.5;
+                (away < size.max(9.0)).then_some((away - size.min(30.0), p.id))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, id)) = near {
+            return Pick::Vehicle(id);
+        }
+        if let Some((id, t)) = house
+            && self.hover.is_none_or(|h| h.distance(o) > t - 1.0)
+        {
+            return Pick::Building(id);
+        }
+        let Some(p) = self.hover.map(|h| h.truncate()) else { return Pick::None };
+        if let Some((id, _)) = g.traffic.transit.stops.iter().find(|(_, s)| s.pos.distance(p) < 5.0) {
+            return Pick::Stop(id);
+        }
+        pick_road(g, p).unwrap_or(Pick::Area(p))
+    }
+
+    // ------------------------------------------------------------------ the picture
+    fn gather(&mut self, g: &mut Game, r: &mut Renderer, dt: f32, ctx: &Context) {
+        if self.known != (g.changed, g.scenery) {
+            self.known = (g.changed, g.scenery);
+            r.set_world(&g.world, &g.graph, g.now());
+            self.coloured = None;
+            self.shared.show(g, None, 0.2);
+        }
+        if self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || c.2.elapsed().as_secs_f32() > 0.7) {
+            r.set_lane_colours(&overlay::lanes(g, self.overlay, self.set.palette));
+            if self.overlay.on_ground() {
+                r.set_zones(&overlay::zones(g, self.overlay, self.set.palette));
+            }
+            self.coloured = Some((self.overlay, g.changed, Instant::now()));
+        }
+        // Something picked may have gone.
+        let gone = match self.pick {
+            Pick::Vehicle(v) => !g.traffic.flow.veh.contains(v),
+            Pick::Road(s) => !g.world.net.segs().contains(s),
+            Pick::Junction(n) => !g.world.net.nodes().contains(n),
+            Pick::Building(b) => !g.world.buildings.contains(b),
+            Pick::Stop(s) => !g.traffic.transit.stops.contains(s),
+            _ => false,
+        };
+        if gone {
+            if matches!(self.pick, Pick::Vehicle(_)) {
+                self.toasts.push(Toast { text: "That vehicle has arrived.".into(), bad: false, at: Instant::now(), place: None });
+            }
+            self.set_pick(Pick::None);
+        }
+        let snap = self.shared.snap.lock().unwrap().clone();
+        if self.follow && let Pick::Vehicle(id) = self.pick && let Some(p) = snap.now().find(|p| p.id == id) {
+            self.cam.goal.target = p.pos;
+        }
+        self.cam.glide(dt, self.set.calm, |p| r.land(p));
+        let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
+        let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day { 12.5 } else { g.hour_now() };
+        let goal = camera::weather(g.sky.now);
+        let k = (dt * 0.6).min(1.0);
+        let weather = self.view.weather + (goal - self.view.weather) * k;
+        let on = self.overlay != Overlay::Off;
+        let ease = |a: f32, b: f32| a + (b - a) * (dt * 9.0).min(1.0);
+        self.view = View { camera: self.cam.now, time, hour, weather, overlay: ease(self.view.overlay, on as u32 as f32), zones: ease(self.view.zones, if on && self.overlay.on_ground() { 0.75 } else { 0.0 }) };
+        let l = camera::light(hour, weather.x, weather.y, weather.z);
+        self.shared.set_night(l.night > 0.3 || weather.z > 0.5 || weather.y > 0.5);
+        self.fill_scene(g, r, &snap, l.night, time);
+        self.sounds(g, &snap, l.night);
+        self.play_time += if self.screen == Screen::Play && self.speed > 0 { dt } else { 0.0 };
+        if self.screen == Screen::Play && self.set.autosave > 0 && self.play_time - self.saved_at > self.set.autosave as f32 * 60.0 {
+            let n = format!("{} (automatic)", self.city_name);
+            self.save_game(g, &n, true);
+        }
+        self.new_notices(g);
+        let _ = ctx;
+    }
+    fn new_notices(&mut self, g: &Game) {
+        if self.screen != Screen::Play {
+            self.heard = g.inbox.first().map_or(self.heard, |n| n.id);
+            return;
+        }
+        let new: Vec<_> = g.inbox.iter().take_while(|n| n.id > self.heard).collect();
+        let Some(first) = new.first() else { return };
+        self.heard = first.id;
+        let urgent = new.iter().any(|n| n.urgent);
+        self.audio.effect(if urgent { Effect::Urgent } else { Effect::Notice });
+        for n in new.iter().rev().take(3) {
+            self.toasts.push(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: Instant::now(), place: n.at });
+        }
+        if urgent && self.set.pause_on_urgent {
+            self.last_speed = self.speed.max(1);
+            self.speed = 0;
+        }
+    }
+
+    fn fill_scene(&mut self, g: &Game, r: &Renderer, snap: &crate::worker::Snap, night: f32, time: f32) {
+        let cam = self.cam.now;
+        let eye = cam.eye();
+        let fwd = cam.forward();
+        let mut sc = std::mem::take(&mut self.scene);
+        sc.clear();
+        let reach = (1500.0 + cam.distance * 0.7) * r.quality.reach;
+        let picked = if let Pick::Vehicle(v) = self.pick { Some(v) } else { None };
+        let mut marks: Vec<VehId> = match (picked, self.pick) {
+            (Some(v), _) if self.show_same => g.same_goal(v),
+            (_, Pick::Road(s)) if self.show_users => g.users_of(s),
+            (_, Pick::Junction(n)) if self.show_users => g.world.net.node(n).segs().iter().flat_map(|s| g.users_of(*s)).collect(),
+            _ => vec![],
+        };
+        marks.sort();
+        marks.dedup();
+        let gold = [255, 196, 60, 235];
+        for p in snap.now() {
+            let d = p.pos - eye;
+            let far = d.length();
+            let mark = marks.binary_search(&p.id).is_ok();
+            if mark && far < 6000.0 {
+                sc.ring(p.pos + Vec3::Z * 0.4, 4.0 + far * 0.006, 0.6 + far * 0.0016, gold);
+            }
+            if far > reach || (far > 60.0 && d.dot(fwd) < -20.0) {
+                continue;
+            }
+            sc.vehicle(&p, eye, night, picked == Some(p.id));
+        }
+        let look = cam.target.truncate();
+        let near = (450.0 * r.quality.reach).min(cam.distance + 300.0);
+        if eye.z < 700.0 {
+            let bays: Vec<(Vec3, Vec2)> = r.bays(look, near).flat_map(|b| b.iter().copied()).collect();
+            sc.parked(&bays, eye, near + cam.distance, |p| {
+                let i = lwr_world::AreaMap::index(p);
+                (g.traffic.parked[i] as f32 / g.traffic.spaces[i].max(1) as f32).clamp(0.12, 1.0)
+            });
+        }
+        sc.signals(&g.world, &g.graph, &g.traffic.flow, eye);
+        sc.stops(&g.world, &g.graph, &g.traffic.transit, eye);
+        if !self.set.calm {
+            sc.walkers(&g.world, &g.graph, eye, look, time, g.hour_now(), false);
+        }
+        self.draw_marks(g, &mut sc, eye, time);
+        self.scene = sc;
+    }
+
+    /// Routes, previews, incidents, bus lines and everything else drawn on the ground.
+    fn draw_marks(&mut self, g: &Game, sc: &mut Scene, eye: Vec3, time: f32) {
+        let wide = (eye.z * 0.0022).max(0.0);
+        let run = time * 7.0;
+        for i in g.incidents.values().filter(|i| i.delay <= 0.0 || i.sent) {
+            let p = i.pos.extend(g.world.terrain.road_height(i.pos) + 0.4);
+            sc.ring(p, 9.0 + wide * 3.0, 0.8 + wide, [230, 60, 45, 230]);
+        }
+        if self.overlay == Overlay::Crashes {
+            let now = g.now();
+            for c in g.crashes.iter().filter(|c| now - c.when < 36.0) {
+                sc.disc(c.pos.extend(g.world.terrain.road_height(c.pos) + 0.6), 9.0 + wide * 3.0, [215, 40, 55, 90]);
+            }
+        }
+        let buses = self.overlay == Overlay::Buses || self.bench.as_ref().is_some_and(|b| b.tool == Tool::Buses);
+        if buses {
+            for (k, l) in g.traffic.transit.lines.values().enumerate() {
+                let c = [l.colour[0], l.colour[1], l.colour[2], 215];
+                let mut seen: Vec<LinkIx> = vec![];
+                for v in l.running.iter().filter_map(|v| g.traffic.flow.veh.get(*v)).take(12) {
+                    seen.extend(v.route.links.iter().filter(|x| (**x as usize) < g.graph.links.len()));
+                }
+                seen.sort();
+                seen.dedup();
+                for x in seen {
+                    let lk = &g.graph.links[x as usize];
+                    let lane = &g.graph.lanes[lk.lanes.start as usize];
+                    sc.band(&lane.path, k as f32 * 1.3 % 4.0 - 1.5, 0.9 + wide, 0.3, c);
+                }
+                for s in l.stops.iter().filter_map(|s| g.traffic.transit.stops.get(*s)) {
+                    let p = s.pos.extend(g.world.terrain.road_height(s.pos) + 0.5);
+                    sc.disc(p, 4.5 + wide * 2.5, c);
+                    sc.ring(p + Vec3::Z * 0.05, 4.5 + wide * 2.5, 0.6 + wide * 0.4, [255, 255, 255, 240]);
+                }
+            }
+            for s in g.traffic.transit.stops.values() {
+                sc.ring(s.pos.extend(g.world.terrain.road_height(s.pos) + 0.5), 5.0 + wide * 2.5, 0.5 + wide * 0.4, [255, 255, 255, 220]);
+            }
+        }
+        for b in g.story.active.iter() {
+            let p = b.at.extend(g.world.terrain.road_height(b.at) + 0.5);
+            let pulse = 1.0 + 0.08 * (time * 2.5).sin();
+            sc.ring(p, (34.0 + wide * 6.0) * pulse, 1.0 + wide * 1.2, [255, 196, 60, 200]);
+        }
+        match self.pick {
+            Pick::Vehicle(id) => self.draw_vehicle(g, sc, id, wide, run),
+            Pick::Road(s) => {
+                if let Some(q) = g.graph.seg(s) {
+                    let h = g.world.net.road(s).half();
+                    sc.band(&q.centre, h + 0.4, 0.35 + wide * 0.5, 0.35, [255, 196, 60, 240]);
+                    sc.band(&q.centre, -h - 0.4, 0.35 + wide * 0.5, 0.35, [255, 196, 60, 240]);
+                }
+            }
+            Pick::Junction(n) => {
+                let r = g.graph.junction(n).map_or(12.0, |j| j.arms.iter().map(|a| a.trim).fold(8.0, f32::max));
+                let p = g.world.net.node(n).pos.extend(g.world.net.node_z(&g.world.terrain, n) + 0.45);
+                sc.ring(p, r + 4.0, 0.5 + wide, [255, 196, 60, 230]);
+            }
+            Pick::Building(b) => {
+                let o = &g.world.buildings[b];
+                let pts = geom::Obb { half: o.obb.half + 1.2, ..o.obb }.corners().map(|c| c.extend(o.ground + 0.6));
+                sc.outline(&pts, 0.45 + wide * 0.6, [255, 196, 60, 240]);
+            }
+            Pick::Stop(s) => {
+                let p = g.traffic.transit.stops[s].pos;
+                sc.ring(p.extend(g.world.terrain.road_height(p) + 0.5), 6.0 + wide * 2.0, 0.6 + wide * 0.5, [255, 196, 60, 240]);
+            }
+            _ => {}
+        }
+        if let Some(b) = &self.bench {
+            let good = [90, 200, 255, 120];
+            let bad = [240, 70, 60, 130];
+            let c = if b.shown.trouble.is_some() || b.tool == Tool::Demolish { bad } else { good };
+            for x in &b.shown.ghosts {
+                sc.band(&x.path, 0.0, x.half, 0.4, c);
+                sc.band(&x.path, x.half, 0.25 + wide * 0.4, 0.42, [c[0], c[1], c[2], 230]);
+                sc.band(&x.path, -x.half, 0.25 + wide * 0.4, 0.42, [c[0], c[1], c[2], 230]);
+            }
+            for (a, _) in &b.points {
+                if self.anchor_ok(g, *a) {
+                    let p = a.pos(&g.world.net);
+                    sc.ring(p.extend(g.world.terrain.road_height(p) + 0.5), 3.5 + wide * 2.0, 0.5 + wide * 0.4, [255, 255, 255, 240]);
+                }
+            }
+            if let Some(h) = self.hover.filter(|_| b.tool != Tool::Look) {
+                let a = if b.tool == Tool::Road { b.anchor(g, h.truncate(), false).pos(&g.world.net) } else { h.truncate() };
+                sc.ring(a.extend(g.world.terrain.road_height(a) + 0.5), 2.2 + wide * 1.5, 0.3 + wide * 0.3, [255, 255, 255, 220]);
+                if let Some(f) = b.box_from {
+                    let z = |p: Vec2| p.extend(g.world.terrain.road_height(p) + 0.6);
+                    let p = h.truncate();
+                    sc.outline(&[z(f), z(vec2(p.x, f.y)), z(p), z(vec2(f.x, p.y))], 0.4 + wide, [255, 255, 255, 230]);
+                }
+                // Snapping marks for junctions that can be rebuilt.
+                if b.tool == Tool::Junction && b.template.adaptive && let Some(n) = b.junction_at(g, h.truncate(), 26.0) {
+                    let p = g.world.net.node(n).pos.extend(g.world.net.node_z(&g.world.terrain, n) + 0.45);
+                    sc.ring(p, 26.0, 0.5 + wide, [90, 200, 255, 220]);
+                }
+            }
+        }
+        // Fresh work: a bright front runs along the new road while dust settles.
+        self.works.retain(|w| w.1.elapsed().as_secs_f32() < 1.8);
+        if !self.set.calm {
+            for (x, t) in &self.works {
+                let k = t.elapsed().as_secs_f32() / 1.8;
+                let len = x.path.len();
+                let front = len * (k * 1.5).min(1.0);
+                if front > 1.0 && len > 1.0 {
+                    let fade = ((1.0 - k) * 200.0) as u8;
+                    sc.band(&x.path.sub(0.0, front.min(len)), 0.0, x.half, 0.45, [232, 208, 160, fade / 2]);
+                    let p = x.path.at(front.min(len * 0.999));
+                    if k < 0.66 {
+                        for side in [-1.0, 0.0, 1.0] {
+                            let q = p + (left_of(x.path.dir(front)) * side * x.half * 0.8).extend(0.6);
+                            sc.disc(q, 2.0 + 5.0 * k, [225, 200, 160, fade / 2]);
+                            sc.add(Model::Cone, true, Inst { pos: (q - Vec3::Z * 0.5).to_array(), scale: 1.0, dir: [1.0, 0.0], pitch: 0.0, flags: 0, col: [255; 4] });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fn anchor_ok(&self, g: &Game, a: Anchor_) -> bool {
+        match a {
+            Anchor_::Free(_) => true,
+            Anchor_::Node(n) => g.world.net.nodes().contains(n),
+            Anchor_::Seg(s, _) => g.world.net.segs().contains(s),
+        }
+    }
+    fn draw_vehicle(&mut self, g: &Game, sc: &mut Scene, id: VehId, wide: f32, run: f32) {
+        let Some(v) = g.traffic.flow.veh.get(id) else { return };
+        if self.choices.as_ref().is_none_or(|c| c.0 != id || c.1.elapsed().as_secs_f32() > 3.0) {
+            self.choices = Some((id, Instant::now(), if matches!(v.task, Task::Drive | Task::Search) { g.choices(id) } else { vec![] }));
+        }
+        let gr = &g.graph;
+        let draw = |sc: &mut Scene, links: &[LinkIx], off: f32, half: f32, c: [u8; 4], arrows: bool| {
+            for (i, l) in links.iter().enumerate() {
+                let Some(k) = gr.links.get(*l as usize) else { return };
+                let lane = &gr.lanes[(k.lanes.start + (k.lanes.end - k.lanes.start) / 2) as usize];
+                let from = if i == 0 && v.track < gr.lanes.len() as u32 { v.s.min(lane.path.len() - 0.5) } else { 0.0 };
+                let to = if i + 1 == links.len() && *l == v.goal.link { v.goal.s.clamp(from + 0.5, lane.path.len().max(from + 0.6)) } else { lane.path.len() };
+                if to - from < 0.6 {
+                    continue;
+                }
+                let p = lane.path.sub(from, to.min(lane.path.len()));
+                sc.band(&p, off, half, 0.3, c);
+                if arrows {
+                    sc.chevrons(&p, 26.0, 1.3 + wide, run, [255, 255, 255, 235]);
+                }
+                if let Some(n) = links.get(i + 1) {
+                    let c2 = lane_link(gr, *l, *n);
+                    if let Some(x) = c2 {
+                        sc.band(&gr.conns[x as usize].path, off, half, 0.3, c);
+                    }
+                }
+            }
+        };
+        if let Some((_, _, list)) = &self.choices {
+            let greys = [[150, 160, 235, 150], [205, 130, 205, 150], [130, 200, 160, 150]];
+            for (k, o) in list.iter().filter(|o| !o.chosen).enumerate() {
+                draw(sc, &o.links, 1.6 + k as f32, 0.7 + wide, greys[k % 3], false);
+            }
+        }
+        let rest = &v.route.links[(v.at as usize).min(v.route.links.len())..];
+        if v.track != TRACK_NONE {
+            draw(sc, rest, 0.0, 1.0 + wide, [255, 176, 40, 215], true);
+        }
+        let end = |p: Vec2| p.extend(g.world.terrain.road_height(p) + 0.5);
+        let to = lwr_people::place_pos(&g.world, v.trip.to);
+        sc.add(Model::Pin, true, Inst { pos: end(to).to_array(), scale: 1.0 + wide * 1.4, dir: [1.0, 0.0], pitch: 0.0, flags: 0, col: [235, 90, 40, 255] });
+        let from = lwr_people::place_pos(&g.world, v.trip.from);
+        sc.ring(end(from), 5.0 + wide * 2.0, 0.8 + wide * 0.4, [255, 255, 255, 230]);
+        if self.show_day {
+            let pts = g.day_points(id);
+            for w in pts.windows(2) {
+                let (a, b) = (end(w[0].0) + Vec3::Z * 2.0, end(w[1].0) + Vec3::Z * 2.0);
+                sc.segment(a, b, 0.8 + wide, [110, 210, 255, 190]);
+            }
+            for p in &pts {
+                sc.disc(end(p.0) + Vec3::Z * 2.0, 5.0 + wide * 2.0, [110, 210, 255, 220]);
+            }
+        }
+    }
+    pub fn route_choices(&self) -> &[lwr_city::inspect::Option_] {
+        self.choices.as_ref().map_or(&[], |c| &c.2)
+    }
+
+    fn sounds(&mut self, g: &Game, snap: &crate::worker::Snap, night: f32) {
+        if self.sound_due > Instant::now() {
+            return;
+        }
+        self.sound_due = Instant::now() + std::time::Duration::from_millis(400);
+        let eye = self.cam.now.eye();
+        let up = (1.0 - eye.z / 900.0).clamp(0.0, 1.0);
+        let v = self.set.city_sound * if self.speed == 0 && self.screen == Screen::Play { 0.35 } else { 1.0 };
+        let (mut near, mut siren, mut stuck) = (0.0, 0f32, 0);
+        for (_, p) in &snap.pairs {
+            let d = p.pos.distance(eye);
+            if d < 700.0 {
+                near += (1.0 - d / 700.0).powi(2);
+                if p.flags & lwr_render::models::SIREN != 0 {
+                    siren = siren.max(1.0 - d / 700.0);
+                }
+                if d < 180.0 && p.flags & lwr_render::models::BRAKE != 0 {
+                    stuck += 1;
+                }
+            }
+        }
+        let rain = self.view.weather.y;
+        let c = g.world.areas.at(self.cam.now.target.truncate());
+        let town = c.urban() as u32 as f32;
+        self.audio.level(Loop::Traffic, (near / 45.0).min(1.0) * v);
+        self.audio.level(Loop::Voices, if c.kind == AreaType::Commercial { up * up * 0.5 * (1.0 - night * 0.8) * v } else { 0.0 });
+        self.audio.level(Loop::Birds, (1.0 - night) * (1.0 - rain) * up * (0.55 - town * 0.35) * v);
+        self.audio.level(Loop::Crickets, night * up * (0.4 - town * 0.25) * v);
+        self.audio.level(Loop::Rain, rain * 0.8 * v);
+        self.audio.level(Loop::Works, if self.works.is_empty() { 0.0 } else { 0.8 * v });
+        if siren > 0.05 && self.frames % 5 == 0 {
+            self.audio.effect_at(Effect::Siren, siren * v);
+        }
+        if stuck > 14 && self.speed > 0 && self.frames % 37 == 0 {
+            self.audio.effect_at(Effect::Horn, 0.35 * v);
+        }
+    }
+    pub fn pose_of(&self, id: VehId) -> Option<Pose> {
+        let s = self.shared.snap.lock().unwrap().clone();
+        s.now().find(|p| p.id == id)
+    }
+}
+use lwr_world::edit::Anchor as Anchor_;
+
+/// The connector drivers most likely use between two stretches of road.
+fn lane_link(g: &lwr_world::LaneGraph, a: LinkIx, b: LinkIx) -> Option<u32> {
+    g.links[a as usize].lanes.clone().flat_map(|l| g.lanes[l as usize].conns.iter().copied()).find(|c| g.lanes[g.conns[*c as usize].to as usize].link == b)
+}
+fn near_node(g: &Game, p: Vec2) -> Option<NodeId> {
+    let net = &g.world.net;
+    let near = g.graph.grid.query(&lwr_core::grid::Aabb::around(p, 20.0));
+    near.into_iter().filter_map(|s| net.segs().get(s)).flat_map(|s| [s.a, s.b]).map(|n| (net.node(n).pos.distance(p), n)).filter(|x| x.0 < 14.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
+}
+fn pick_road(g: &Game, p: Vec2) -> Option<Pick> {
+    let net = &g.world.net;
+    let (s, _, away) = g.graph.nearest_seg(p, 40.0, |s| net.segs().contains(s))?;
+    let seg = net.seg(s);
+    for n in [seg.a, seg.b] {
+        let r = g.graph.junction(n).filter(|j| j.arms.len() >= 3).map(|j| j.arms.iter().map(|a| a.trim).fold(0.0, f32::max));
+        if r.is_some_and(|r| net.node(n).pos.distance(p) < r + 1.5) {
+            return Some(Pick::Junction(n));
+        }
+    }
+    (away < net.road(s).half() + 1.5).then_some(Pick::Road(s))
+}
+/// First building along a ray, with the distance to it.
+fn hit_building(g: &Game, o: Vec3, d: Vec3, ground: Option<Vec3>) -> Option<(BuildingId, f32)> {
+    let end = ground.map_or(2500.0, |p| p.distance(o)).min(4000.0);
+    // Nothing stands higher than this above the ground.
+    let start = if d.z < -0.01 { ((o.z - 330.0) / -d.z).max(0.0) } else { 0.0 };
+    let mut best: Option<(BuildingId, f32)> = None;
+    let mut t = start;
+    while t < end + 60.0 {
+        let (a, b) = ((o + d * t).truncate(), (o + d * (t + 60.0)).truncate());
+        let bb = lwr_core::grid::Aabb::of([a, b]).grow(2.0);
+        for id in g.world.grid.query(&bb) {
+            let Some(x) = g.world.buildings.get(id) else { continue };
+            let q = o - x.obb.c.extend(x.ground);
+            let l = left_of(x.obb.dir);
+            let local = |v: Vec3| vec3(v.truncate().dot(x.obb.dir), v.truncate().dot(l), v.z);
+            let (q, e) = (local(q), local(d));
+            let (lo, hi) = (vec3(-x.obb.half.x, -x.obb.half.y, 0.0), vec3(x.obb.half.x, x.obb.half.y, x.height + 1.5));
+            let inv = Vec3::ONE / e;
+            let (t1, t2) = ((lo - q) * inv, (hi - q) * inv);
+            let (near, far) = (t1.min(t2).max_element(), t1.max(t2).min_element());
+            if near < far && far > 0.0 && best.is_none_or(|b| near < b.1) {
+                best = Some((id, near.max(0.0)));
+            }
+        }
+        if best.is_some_and(|b| b.1 < t + 60.0) {
+            break;
+        }
+        t += 60.0;
+    }
+    best
+}

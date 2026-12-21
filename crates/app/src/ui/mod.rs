@@ -1,0 +1,466 @@
+//! Panels and windows drawn over the city.
+mod icons;
+mod inspect;
+mod menu;
+mod tooling;
+mod tutor;
+mod windows;
+
+use crate::app::{App, Pick, Screen, Toast};
+use crate::overlay::{self, Overlay};
+use crate::settings::{Act, Settings};
+use crate::tools::Tool;
+use egui::{Align, Align2, Color32, Context, CornerRadius, Frame, Id, Layout, Margin, RichText, Stroke, Ui, vec2};
+pub use inspect::SheetCache;
+use lwr_city::Game;
+use lwr_core::*;
+use std::sync::Arc;
+use std::time::Instant;
+pub use tooling::RoadDraft;
+pub use tutor::{Did, Tutor};
+
+pub const GOLD: Color32 = Color32::from_rgb(242, 176, 62);
+pub const GOOD: Color32 = Color32::from_rgb(112, 200, 140);
+pub const BAD: Color32 = Color32::from_rgb(238, 106, 92);
+pub const DIM: Color32 = Color32::from_rgb(160, 172, 186);
+pub const INK: Color32 = Color32::from_rgb(232, 237, 243);
+const PANEL: Color32 = Color32::from_rgba_premultiplied(17, 22, 30, 240);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Win {
+    Notices,
+    Briefs,
+    Budget,
+    City,
+    Rules,
+    Music,
+    Settings,
+    Saves,
+    Help,
+    RoadDesigner,
+}
+
+/// Which windows are open, and what is half typed in them.
+#[derive(Default)]
+pub struct Open {
+    pub wins: Vec<Win>,
+    pub menu: bool,
+    pub new_game: Option<menu::NewGame>,
+    pub new_design: Option<(String, Vec<SegId>)>,
+    pub designs: Vec<Arc<lwr_world::edit::Blueprint>>,
+    pub designs_read: bool,
+    pub save_name: String,
+    pub saves: Vec<crate::files::Saved>,
+    pub confirm: Option<Confirm>,
+    pub rebind: Option<Act>,
+    pub signals: Option<(NodeId, lwr_world::SignalPlan, String)>,
+    pub lanes: bool,
+    pub lane_from: Option<(SegId, u8)>,
+    pub bus_stops: Vec<StopId>,
+    pub bus_line: Option<LineId>,
+    pub draft: RoadDraft,
+    pub notice: Option<u32>,
+    pub budget_page: usize,
+    pub help_page: usize,
+    /// A saved city to open once this frame is over.
+    pub load: Option<std::path::PathBuf>,
+}
+pub enum Confirm {
+    DeleteSave(crate::files::Saved),
+    LeaveGame,
+    Quit,
+}
+impl Open {
+    pub fn flip(&mut self, w: Win) {
+        if let Some(i) = self.wins.iter().position(|x| *x == w) {
+            self.wins.remove(i);
+        } else {
+            self.wins.push(w);
+        }
+    }
+    pub fn has(&self, w: Win) -> bool {
+        self.wins.contains(&w)
+    }
+    pub fn close_top(&mut self) -> bool {
+        self.wins.pop().is_some()
+    }
+    pub fn editing_lanes(&self, p: Pick) -> bool {
+        self.lanes && matches!(p, Pick::Junction(_))
+    }
+}
+
+pub fn theme(ctx: &Context, s: &Settings) {
+    if (ctx.zoom_factor() - s.text_size).abs() > 0.001 {
+        ctx.set_zoom_factor(s.text_size);
+    }
+    let id = Id::unique("theme");
+    let key = s.strong_contrast as u8 + 1;
+    if ctx.data(|d| d.get_temp::<u8>(id)) == Some(key) {
+        return;
+    }
+    if ctx.data(|d| d.get_temp::<u8>(id)).is_none() {
+        let mut f = egui::FontDefinitions::empty();
+        f.font_data.insert("plain".into(), Arc::new(egui::FontData::from_static(include_bytes!("../../assets/fonts/Inter-Regular.otf"))));
+        f.font_data.insert("bold".into(), Arc::new(egui::FontData::from_static(include_bytes!("../../assets/fonts/Inter-SemiBold.otf"))));
+        for (k, v) in [(egui::FontFamily::Proportional, ["plain", "bold"]), (egui::FontFamily::Monospace, ["plain", "bold"]), (bold(), ["bold", "plain"])] {
+            f.families.insert(k, v.map(String::from).to_vec());
+        }
+        ctx.set_fonts(f);
+    }
+    ctx.data_mut(|d| d.insert_temp(id, key));
+    ctx.options_mut(|o| {
+        o.theme_preference = egui::ThemePreference::Dark;
+        o.zoom_with_keyboard = false;
+        o.max_passes = std::num::NonZeroUsize::new(1).unwrap();
+    });
+    ctx.all_styles_mut(|st| {
+        let v = &mut st.visuals;
+        *v = egui::Visuals::dark();
+        let strong = s.strong_contrast;
+        v.panel_fill = PANEL;
+        v.window_fill = if strong { Color32::BLACK } else { PANEL };
+        v.window_stroke = Stroke::new(1.0, if strong { Color32::WHITE } else { Color32::from_rgb(52, 62, 76) });
+        v.window_corner_radius = CornerRadius::same(10);
+        v.menu_corner_radius = CornerRadius::same(8);
+        v.override_text_color = Some(if strong { Color32::WHITE } else { INK });
+        v.selection.bg_fill = Color32::from_rgb(120, 82, 20);
+        v.selection.stroke = Stroke::new(1.0, GOLD);
+        v.extreme_bg_color = Color32::from_rgb(10, 14, 20);
+        v.hyperlink_color = GOLD;
+        v.slider_trailing_fill = true;
+        for (w, fill) in [(&mut v.widgets.inactive, 0x26303e), (&mut v.widgets.hovered, 0x344255), (&mut v.widgets.active, 0x44566d), (&mut v.widgets.open, 0x2d3949)] {
+            let c = Color32::from_rgb((fill >> 16) as u8, (fill >> 8) as u8, fill as u8);
+            w.bg_fill = c;
+            w.weak_bg_fill = c;
+            w.corner_radius = CornerRadius::same(6);
+            w.bg_stroke = if strong { Stroke::new(1.0, Color32::from_gray(190)) } else { Stroke::NONE };
+        }
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0, GOLD.gamma_multiply(0.7));
+        st.spacing.item_spacing = vec2(8.0, 6.0);
+        st.spacing.button_padding = vec2(9.0, 5.0);
+        st.spacing.window_margin = Margin::same(12);
+        st.spacing.slider_width = 150.0;
+        for (k, z) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 11.5)] {
+            st.text_styles.insert(k, egui::FontId::proportional(z));
+        }
+        st.text_styles.insert(egui::TextStyle::Heading, egui::FontId::new(19.0, bold()));
+        st.interaction.selectable_labels = false;
+    });
+}
+
+pub fn bold() -> egui::FontFamily {
+    egui::FontFamily::Name("bold".into())
+}
+pub fn card() -> Frame {
+    Frame::new().fill(PANEL).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(10)).stroke(Stroke::new(1.0, Color32::from_rgb(52, 62, 76)))
+}
+pub fn dim(t: impl Into<String>) -> RichText {
+    RichText::new(t).color(DIM)
+}
+/// A button that stays lit while its choice holds.
+pub fn choice(ui: &mut Ui, on: bool, text: impl Into<String>) -> egui::Response {
+    ui.add(egui::Button::selectable(on, RichText::new(text)))
+}
+pub fn header(ui: &mut Ui, t: &str) {
+    ui.add_space(4.0);
+    ui.label(RichText::new(t).color(GOLD).strong());
+}
+pub fn bar(ui: &mut Ui, share: f32, c: Color32, wide: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(wide, 7.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, 3.0, Color32::from_rgb(40, 50, 64));
+    p.rect_filled(egui::Rect::from_min_size(r.min, vec2(wide * share.clamp(0.0, 1.0), 7.0)), 3.0, c);
+}
+pub fn colour32(c: [u8; 3]) -> Color32 {
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+impl App {
+    pub(crate) fn interface(&mut self, ctx: &Context, game: Option<&mut Game>) {
+        match self.screen {
+            Screen::Title => self.title(ctx, game.as_deref()),
+            Screen::Settling => self.settling(ctx, game.as_deref()),
+            Screen::Play => {
+                if let Some(g) = game {
+                    if self.hidden {
+                        self.toast_list(ctx);
+                        return;
+                    }
+                    self.top_bar(ctx, g);
+                    self.tool_bar(ctx, g);
+                    self.tool_options(ctx, g);
+                    self.overlay_box(ctx, g);
+                    self.brief_box(ctx, g);
+                    self.inspector(ctx, g);
+                    self.windows(ctx, g);
+                    self.tutorial(ctx, g);
+                    self.pause_menu(ctx, g);
+                }
+            }
+        }
+        self.dialogs(ctx);
+        self.toast_list(ctx);
+    }
+
+    fn top_bar(&mut self, ctx: &Context, g: &mut Game) {
+        egui::Area::new(Id::unique("top")).anchor(Align2::CENTER_TOP, vec2(0.0, 8.0)).show(ctx, |ui| {
+            card().inner_margin(Margin::symmetric(12, 7)).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    let c = g.clock();
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(RichText::new(text::time(c)).size(18.0).strong());
+                        ui.label(dim(text::date(c)).small());
+                    })
+                    .response
+                    .on_hover_text("One day of traffic stands for one month on the calendar.");
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 3.0;
+                        for (s, t, a) in [(0, "II", Act::Pause), (1, "1×", Act::Speed1), (2, "2×", Act::Speed2), (4, "4×", Act::Speed3)] {
+                            let b = ui.add(egui::Button::selectable(self.speed == s, RichText::new(t).strong()).min_size(vec2(32.0, 28.0)));
+                            if b.on_hover_text(format!("{} ({})", a.text(), self.set.key(a).text())).clicked() {
+                                if s == 0 {
+                                    self.pause();
+                                } else {
+                                    self.speed = s;
+                                    self.last_speed = s;
+                                }
+                                self.tutor.did(Did::Speed);
+                            }
+                        }
+                    });
+                    ui.separator();
+                    let fact = |ui: &mut Ui, name: &str, value: String, c: Color32, tip: &str| {
+                        let r = ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.label(RichText::new(value).size(15.0).strong().color(c));
+                            ui.label(dim(name).small());
+                        });
+                        r.response.interact(egui::Sense::click()).on_hover_text(tip).clicked()
+                    };
+                    let short = self.set.text_size > 1.3 || ctx.content_rect().width() < 1150.0;
+                    let money = if short { format!("ZMW {:.1} M", g.money.balance.as_f64() / 1e6) } else { text::money(g.money.balance) };
+                    if fact(ui, "Budget", money, if g.money.balance < Money::zmw(3_000_000) { BAD } else { INK }, "What you can spend. Click for the budget.") {
+                        self.open.flip(Win::Budget);
+                    }
+                    let rep = g.reputation.score;
+                    if fact(ui, "Reputation", format!("{rep:.0}, {}", g.reputation.word().to_lowercase()), if rep < 30.0 { BAD } else if rep > 65.0 { GOOD } else { INK }, "How the council and the public see you. It sets most of your funding. Click for the record.") {
+                        self.open.budget_page = 1;
+                        self.open.flip(Win::Budget);
+                    }
+                    let r = g.city_ratio();
+                    if fact(ui, "Journeys", format!("{r:.2}×"), if r > 2.2 { BAD } else if r < 1.5 { GOOD } else { INK }, "How long journeys take compared with empty roads. 1.00 would be perfect. Click for the city report.") {
+                        self.open.flip(Win::City);
+                    }
+                    if !short {
+                        fact(ui, "On the road", text::number(g.traffic.flow.count() as i64), INK, "Vehicles being simulated right now.");
+                        fact(ui, "Weather", g.sky.now.name().into(), INK, "Rain and fog slow drivers and make crashes more likely.");
+                    }
+                    ui.separator();
+                    let n = g.unread();
+                    for (w, t, tip) in [(Win::Notices, if n > 0 { format!("Notices {n}") } else { "Notices".into() }, Act::Notices), (Win::Briefs, format!("Briefs {}", g.story.active.len()), Act::Briefs)] {
+                        let lit = w == Win::Notices && g.inbox.iter().any(|x| x.urgent && !x.read);
+                        let b = egui::Button::selectable(self.open.has(w), RichText::new(t).color(if lit { GOLD } else { INK }));
+                        if ui.add(b).on_hover_text(self.set.key(tip).text()).clicked() {
+                            self.open.flip(w);
+                        }
+                    }
+                    if ui.button("Menu").clicked() {
+                        self.open.menu = true;
+                    }
+                });
+            });
+        });
+        // A slow city is said out loud rather than hidden.
+        let behind = self.shared.step_ms() > g.tuning.dt * 1000.0 / self.speed.max(1) as f32;
+        if behind && self.speed > 0 && self.play_time > 5.0 {
+            egui::Area::new(Id::unique("slow")).anchor(Align2::CENTER_TOP, vec2(0.0, 74.0)).interactable(false).show(ctx, |ui| {
+                card().show(ui, |ui| ui.label(dim("The city is too busy for this speed, so the clock is running slower. Fewer vehicles can be set under Settings.")));
+            });
+        }
+    }
+
+    fn tool_bar(&mut self, ctx: &Context, g: &mut Game) {
+        let now = self.bench.as_ref().map(|b| b.tool.clone()).unwrap_or(Tool::Look);
+        egui::Area::new(Id::unique("tools")).anchor(Align2::LEFT_CENTER, vec2(8.0, 0.0)).show(ctx, |ui| {
+            card().inner_margin(Margin::same(6)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                ui.vertical(|ui| {
+                    for (t, a) in Tool::ALL {
+                        if icons::button(ui, &t, now == t).on_hover_text(format!("{} ({})\n{}", t.name(), self.set.key(a).text(), t.text())).clicked() {
+                            self.take_tool(t);
+                        }
+                    }
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for (redo, what, a) in [(false, g.can_undo().map(String::from), Act::Undo), (true, g.can_redo().map(String::from), Act::Redo)] {
+                            let r = icons::turn(ui, redo, what.is_some());
+                            let tip = what.map_or("Nothing to take back".into(), |w| format!("{}: {w} ({})", a.text(), self.set.key(a).text()));
+                            if r.on_hover_text(tip).clicked() {
+                                self.undo(g, redo);
+                            }
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    fn overlay_box(&mut self, ctx: &Context, _g: &Game) {
+        egui::Area::new(Id::unique("overlays")).anchor(Align2::RIGHT_BOTTOM, vec2(-8.0, -8.0)).show(ctx, |ui| {
+            card().show(ui, |ui| {
+                ui.set_width(236.0);
+                let mut o = self.overlay;
+                egui::ComboBox::from_id_salt("overlay").width(218.0).height(420.0).selected_text(if o == Overlay::Off { "Show on the map…" } else { o.name() }).show_ui(ui, |ui| {
+                    for x in Overlay::ALL {
+                        ui.selectable_value(&mut o, x, x.name());
+                    }
+                });
+                if o != self.overlay {
+                    self.set_overlay(o);
+                }
+                if o == Overlay::Off {
+                    return;
+                }
+                ui.label(dim(o.text()).small());
+                if let Some((a, b)) = o.ends() {
+                    let (r, _) = ui.allocate_exact_size(vec2(218.0, 12.0), egui::Sense::hover());
+                    let n = 40;
+                    for i in 0..n {
+                        let w = r.width() / n as f32;
+                        let c = self.set.palette.at(i as f32 / (n - 1) as f32);
+                        ui.painter().rect_filled(egui::Rect::from_min_size(r.min + vec2(i as f32 * w, 0.0), vec2(w + 0.6, r.height())), 0.0, colour32(c));
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(a).small());
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(b).small()));
+                    });
+                }
+                let key = |ui: &mut Ui, c: [u8; 3], t: &str| {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(14.0, 10.0), egui::Sense::hover());
+                        ui.painter().rect_filled(r, 2.0, colour32(c));
+                        ui.label(RichText::new(t).small());
+                    });
+                };
+                match o {
+                    Overlay::Areas => overlay::AREA_COLOURS.iter().for_each(|(a, c)| key(ui, *c, a.name())),
+                    Overlay::Lanes => overlay::TURN_COLOURS.iter().for_each(|(c, t)| key(ui, *c, t)),
+                    _ => {}
+                }
+            });
+        });
+    }
+
+    /// The briefs in hand, always in view.
+    fn brief_box(&mut self, ctx: &Context, g: &mut Game) {
+        if g.story.active.is_empty() || self.pick != Pick::None {
+            return;
+        }
+        let now = g.now();
+        egui::Area::new(Id::unique("brief box")).anchor(Align2::RIGHT_TOP, vec2(-8.0, 72.0)).show(ctx, |ui| {
+            card().show(ui, |ui| {
+                ui.set_width(250.0);
+                for (i, a) in g.story.active.iter().enumerate().take(3) {
+                    if i > 0 {
+                        ui.separator();
+                    }
+                    let left = (a.deadline - now).max(0.0);
+                    ui.horizontal(|ui| {
+                        let r = ui.add(egui::Label::new(RichText::new(&a.title).strong().color(GOLD)).truncate().sense(egui::Sense::click()));
+                        if r.on_hover_text("Click to go there").clicked() {
+                            self.cam.go(a.at, Some(260.0));
+                            self.follow = false;
+                        }
+                    });
+                    for p in &a.progress {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Label::new(RichText::new(&p.text).small()).wrap());
+                        });
+                        ui.horizontal(|ui| {
+                            bar(ui, p.share, if p.done { GOOD } else { GOLD }, 110.0);
+                            ui.label(RichText::new(format!("{} / {}", p.now, p.want)).small());
+                        });
+                    }
+                    ui.label(RichText::new(format!("{} left", text::plural(left.ceil() as usize, "month", "months"))).small().color(if left < 2.0 { BAD } else { DIM }));
+                }
+                if ui.small_button("All briefs").clicked() {
+                    self.open.flip(Win::Briefs);
+                }
+            });
+        });
+    }
+
+    pub(crate) fn toast_list(&mut self, ctx: &Context) {
+        if self.toasts.is_empty() {
+            return;
+        }
+        let mut go = None;
+        egui::Area::new(Id::unique("toasts")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, if self.hidden { 10.0 } else { 78.0 })).show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                for t in &self.toasts {
+                    let Toast { text, bad, at, place } = t;
+                    let left = (if *bad { 6.0 } else { 4.0 } - at.elapsed().as_secs_f32()).clamp(0.0, 1.0);
+                    ui.scope(|ui| {
+                        ui.set_opacity(left);
+                        let r = card().inner_margin(Margin::symmetric(14, 7)).stroke(Stroke::new(1.0, if *bad { BAD } else { Color32::from_rgb(70, 84, 102) })).show(ui, |ui| ui.label(text));
+                        if place.is_some() && r.response.interact(egui::Sense::click()).on_hover_text("Click to go there").clicked() {
+                            go = *place;
+                        }
+                    });
+                }
+            });
+        });
+        if let Some(p) = go {
+            self.cam.go(p, Some(300.0));
+        }
+    }
+    /// Small questions that must be answered.
+    fn dialogs(&mut self, ctx: &Context) {
+        let Some(c) = &self.open.confirm else { return };
+        let (q, yes) = match c {
+            Confirm::DeleteSave(s) => (format!("Delete the saved city \"{}\"? This cannot be undone.", s.name), "Delete"),
+            Confirm::LeaveGame => ("Leave this city? Anything since the last save will be lost.".into(), "Leave"),
+            Confirm::Quit if self.set.autosave > 0 => ("Close the game? This city will be kept as an automatic save.".into(), "Close"),
+            Confirm::Quit => ("Close the game? Anything since the last save will be lost.".into(), "Close"),
+        };
+        let mut answer = None;
+        egui::Modal::new(Id::unique("confirm")).show(ctx, |ui| {
+            ui.set_width(340.0);
+            ui.label(q);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button(yes).clicked() {
+                    answer = Some(true);
+                }
+                if ui.button("Go back").clicked() {
+                    answer = Some(false);
+                }
+            });
+        });
+        let Some(a) = answer else { return };
+        let c = self.open.confirm.take().unwrap();
+        if !a {
+            return;
+        }
+        match c {
+            Confirm::DeleteSave(s) => {
+                self.files.delete_save(&s);
+                self.open.saves = self.files.saves();
+            }
+            Confirm::LeaveGame => {
+                self.open = Default::default();
+                self.set_pick(Pick::None);
+                self.overlay = Overlay::Off;
+                self.tutor = Default::default();
+                self.open_title();
+            }
+            Confirm::Quit => self.asks.push(crate::app::Ask::Quit),
+        }
+    }
+    pub(crate) fn note_here(&mut self, text: String) {
+        self.toasts.push(Toast { text, bad: false, at: Instant::now(), place: None });
+    }
+}

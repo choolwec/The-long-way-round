@@ -3060,6 +3060,7 @@ dependencies = [
 name = "the-long-way-round"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "egui",
  "egui-wgpu",
  "egui-winit",
@@ -3071,8 +3072,8 @@ dependencies = [
  "lwr-render",
  "lwr-traffic",
  "lwr-world",
+ "png",
  "pollster",
- "rayon",
  "rfd",
  "serde",
  "serde_json",

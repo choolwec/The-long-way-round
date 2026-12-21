@@ -46,6 +46,21 @@ impl Game {
         let shape = self.world.net.revert(u);
         q.map(|q| (q, shape))
     }
+    /// Price of an action and a look at the result, then everything is put back.
+    pub fn trial<T>(&mut self, f: impl FnOnce(&mut Network, &Terrain) -> Result<Built, String>, look: impl FnOnce(&Network, &Terrain, &Built) -> T) -> Result<(Quote, T), String> {
+        self.world.net.begin();
+        let r = f(&mut self.world.net, &self.world.terrain).and_then(|b| self.world.net.check().map(|_| b));
+        let r = r.and_then(|b| {
+            let hit = self.in_the_way(&b.segs);
+            if let Some(s) = hit.iter().find_map(|x| self.world.buildings[*x].site.as_ref()) {
+                return Err(format!("{} is in the way.", s.1));
+            }
+            let t = look(&self.world.net, &self.world.terrain, &b);
+            Ok((Quote { cost: Money::from_f64(b.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: b.notes }, t))
+        });
+        self.world.net.rollback();
+        r
+    }
     /// Runs `f` on the network with an action applied, then takes it back. For previews.
     pub fn peek<T>(&mut self, edit: impl FnOnce(&mut Network, &Terrain) -> Result<Built, String>, look: impl FnOnce(&Network, &Built) -> T) -> Result<T, String> {
         self.world.net.begin();

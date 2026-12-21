@@ -1,0 +1,275 @@
+//! Title screen, new game, the months before the player arrives, and the pause menu.
+use super::{Confirm, DIM, GOLD, Win, bar, card, choice, dim, header};
+use crate::app::{App, Screen};
+use egui::{Align2, Context, Id, RichText, ScrollArea, Slider, vec2};
+use lwr_city::{Difficulty, Game};
+use lwr_core::text;
+
+pub struct NewGame {
+    name: String,
+    seed: String,
+    hard: Difficulty,
+}
+impl Default for NewGame {
+    fn default() -> Self {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64);
+        Self { name: "My city".into(), seed: (lwr_core::hash2(t, 5) % 1_000_000).to_string(), hard: Difficulty::presets()[1].clone() }
+    }
+}
+/// Words are welcome as a seed too.
+fn seed_of(s: &str) -> u64 {
+    s.trim().parse().unwrap_or_else(|_| s.bytes().fold(17, |h, b| lwr_core::hash2(h, b as u64)))
+}
+
+impl App {
+    pub(super) fn title(&mut self, ctx: &Context, _game: Option<&Game>) {
+        if self.open.new_game.is_some() {
+            return self.new_game(ctx);
+        }
+        if self.pressed(ctx, crate::settings::Act::Inspect) {
+            self.open.close_top();
+        }
+        egui::Area::new(Id::unique("title")).anchor(Align2::LEFT_CENTER, vec2(70.0, 0.0)).show(ctx, |ui| {
+            card().inner_margin(28).show(ui, |ui| {
+                ui.set_width(300.0);
+                ui.label(RichText::new("The Long").size(42.0).family(super::bold()).strong());
+                ui.label(RichText::new("Way Round").size(42.0).family(super::bold()).strong().color(GOLD));
+                ui.add_space(2.0);
+                ui.label(dim("Everybody is going somewhere. Get them there."));
+                ui.add_space(16.0);
+                let wide = |t: &str| egui::Button::new(RichText::new(t).size(17.0)).min_size(vec2(300.0, 38.0));
+                if !self.open.designs_read {
+                    self.open.designs_read = true;
+                    self.open.designs = self.files.designs().into_iter().map(std::sync::Arc::new).collect();
+                    self.open.saves = self.files.saves();
+                }
+                if let Some(s) = self.open.saves.first().cloned() {
+                    if ui.add(wide("Carry on")).on_hover_text(format!("{}\n{}", s.name, s.about)).clicked() {
+                        self.begin_load(s.path);
+                    }
+                }
+                if ui.add(wide("New city")).clicked() {
+                    self.open.wins.clear();
+                    self.open.new_game = Some(Default::default());
+                }
+                for (t, w) in [("Saved cities", Win::Saves), ("Settings", Win::Settings), ("Music", Win::Music), ("How to play", Win::Help)] {
+                    if ui.add(wide(t)).clicked() {
+                        let on = self.open.has(w);
+                        self.open.wins.clear();
+                        if !on {
+                            self.open.flip(w);
+                        }
+                    }
+                }
+                if ui.add(wide("Close the game")).clicked() {
+                    self.asks.push(crate::app::Ask::Quit);
+                }
+                if self.coming.is_some() {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(dim(&self.coming_text));
+                    });
+                }
+            });
+        });
+        self.loose_windows(ctx, None);
+    }
+    pub(crate) fn begin_load(&mut self, p: std::path::PathBuf) {
+        self.open = super::Open { designs: std::mem::take(&mut self.open.designs), designs_read: true, ..Default::default() };
+        self.overlay = Default::default();
+        self.load_game(p);
+        self.clear_city();
+    }
+    /// Takes the present city away, so that nothing of it is shown while the next one comes.
+    fn clear_city(&mut self) {
+        self.leave = true;
+        self.screen = Screen::Settling;
+    }
+
+    fn new_game(&mut self, ctx: &Context) {
+        let mut n = self.open.new_game.take().unwrap();
+        let (mut go, mut back) = (false, false);
+        egui::Area::new(Id::unique("new")).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+            card().inner_margin(24).show(ui, |ui| {
+                ui.set_width(520.0);
+                ui.heading("New city");
+                ui.add_space(6.0);
+                egui::Grid::new("new").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+                    ui.label("Name");
+                    ui.add(egui::TextEdit::singleline(&mut n.name).desired_width(280.0));
+                    ui.end_row();
+                    ui.label("Seed");
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut n.seed).desired_width(140.0));
+                        if ui.button("Another").clicked() {
+                            n.seed = NewGame::default().seed;
+                        }
+                    });
+                    ui.end_row();
+                });
+                ui.label(dim("The same seed always gives the same region: its river, hills, town and people.").small());
+                header(ui, "Difficulty");
+                ui.horizontal(|ui| {
+                    for p in Difficulty::presets() {
+                        if choice(ui, n.hard == p, p.name.clone()).clicked() {
+                            n.hard = p;
+                        }
+                    }
+                    let custom = !Difficulty::presets().contains(&n.hard);
+                    if choice(ui, custom, "Custom").clicked() {
+                        n.hard.name = "Custom".into();
+                    }
+                });
+                let was = n.hard.clone();
+                let h = &mut n.hard;
+                egui::Grid::new("hard").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
+                    for (t, v, lo, hi, tip) in [
+                        ("Traffic", &mut h.demand, 0.4, 1.3, "How many journeys people make"),
+                        ("Funding", &mut h.budget, 0.5, 2.0, "Starting money and the yearly grant"),
+                        ("Crashes and breakdowns", &mut h.incidents, 0.0, 2.0, "How often things go wrong on the road"),
+                        ("Events", &mut h.events, 0.3, 2.0, "How often events come and how large they are"),
+                        ("Notice", &mut h.notice, 0.5, 2.0, "How long you have before rules, events and deadlines"),
+                    ] {
+                        ui.label(t).on_hover_text(tip);
+                        ui.add(Slider::new(v, lo..=hi).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)));
+                        ui.end_row();
+                    }
+                });
+                if n.hard != was {
+                    n.hard.name = "Custom".into();
+                }
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    go = ui.add(egui::Button::new(RichText::new("Start").size(17.0).color(egui::Color32::BLACK)).fill(GOLD).min_size(vec2(140.0, 36.0))).clicked();
+                    back = ui.add(egui::Button::new("Go back").min_size(vec2(100.0, 36.0))).clicked();
+                });
+            });
+        });
+        if go {
+            self.city_name = if n.name.trim().is_empty() { "My city".into() } else { n.name.trim().into() };
+            self.overlay = Default::default();
+            self.start_game(seed_of(&n.seed), n.hard, "Laying out the region");
+            self.clear_city();
+        } else if !back {
+            self.open.new_game = Some(n);
+        }
+    }
+
+    pub(super) fn settling(&mut self, ctx: &Context, game: Option<&Game>) {
+        const FACTS: [&str; 6] = [
+            "Every driver has a name, a home and a reason to be on the road. Click one to find out.",
+            "Drivers choose their own way. Fix one junction and some of them will come to use it.",
+            "One day of traffic stands for one month on the calendar.",
+            "A queue usually starts at the junction after the one where you see it.",
+            "Local streets belong to the council. You can change them, but not remove them.",
+            "The city grows whether or not the roads are ready.",
+        ];
+        let screen = ctx.content_rect();
+        if game.is_none() {
+            ctx.layer_painter(egui::LayerId::background()).rect_filled(screen, 0.0, egui::Color32::from_rgb(17, 22, 30));
+        }
+        egui::Area::new(Id::unique("settling")).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -60.0)).show(ctx, |ui| {
+            card().inner_margin(20).show(ui, |ui| {
+                ui.set_width(480.0);
+                ui.label(RichText::new(&self.city_name).size(24.0).strong().color(GOLD));
+                let done = game.map_or(0.0, |g| g.lead_done());
+                ui.label(if game.is_none() { self.coming_text.clone() } else { "People are settling into their routines".into() });
+                bar(ui, done, GOLD, 480.0);
+                ui.add_space(4.0);
+                ui.label(RichText::new(FACTS[(ctx.input(|i| i.time) / 6.0) as usize % FACTS.len()]).color(DIM));
+            });
+        });
+    }
+
+    pub(super) fn pause_menu(&mut self, ctx: &Context, g: &mut Game) {
+        if !self.open.menu {
+            return;
+        }
+        let mut close = false;
+        let r = egui::Modal::new(Id::unique("menu")).show(ctx, |ui| {
+            ui.set_width(260.0);
+            ui.vertical_centered(|ui| {
+                ui.heading(&self.city_name);
+                ui.label(dim(format!("{}, {}", text::date(g.clock()), g.difficulty.name)));
+                ui.add_space(6.0);
+                let wide = |t: &str| egui::Button::new(RichText::new(t).size(15.0)).min_size(vec2(240.0, 32.0));
+                close |= ui.add(wide("Back to the city")).clicked();
+                if ui.add(wide("Save")).clicked() {
+                    let n = self.city_name.clone();
+                    self.save_game(g, &n, false);
+                    close = true;
+                }
+                for (t, w) in [("Saved cities", Win::Saves), ("Settings", Win::Settings), ("Music", Win::Music), ("How to play", Win::Help)] {
+                    if ui.add(wide(t)).clicked() {
+                        if !self.open.has(w) {
+                            self.open.flip(w);
+                        }
+                        close = true;
+                    }
+                }
+                if ui.add(wide("Leave this city")).clicked() {
+                    self.open.confirm = Some(Confirm::LeaveGame);
+                    close = true;
+                }
+                if ui.add(wide("Close the game")).clicked() {
+                    self.open.confirm = Some(Confirm::Quit);
+                    close = true;
+                }
+            });
+        });
+        if close || r.should_close() {
+            self.open.menu = false;
+        }
+    }
+}
+
+/// Lists the saved games; used from the title and in play.
+pub(super) fn saves(app: &mut App, ui: &mut egui::Ui, g: Option<&Game>) {
+    if let Some(g) = g {
+        ui.horizontal(|ui| {
+            if app.open.save_name.is_empty() {
+                app.open.save_name = app.city_name.clone();
+            }
+            ui.add(egui::TextEdit::singleline(&mut app.open.save_name).desired_width(240.0));
+            if ui.button("Save here").clicked() {
+                let n = app.open.save_name.clone();
+                app.city_name = n.clone();
+                app.save_game(g, &n, false);
+                app.open.saves = app.files.saves();
+            }
+        });
+        ui.separator();
+    }
+    if app.open.saves.is_empty() {
+        ui.label(dim("No cities have been saved yet."));
+        return;
+    }
+    let mut go = None;
+    ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+        for s in app.open.saves.clone() {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(330.0);
+                    ui.label(RichText::new(&s.name).strong());
+                    let ago = s.when.elapsed().map_or(String::new(), |d| match d.as_secs() / 60 {
+                        0..=1 => "just now".into(),
+                        m @ 2..=119 => format!("{m} minutes ago"),
+                        m @ 120..=2879 => format!("{} hours ago", m / 60),
+                        m => format!("{} days ago", m / 1440),
+                    });
+                    ui.label(dim(format!("{}\nSaved {ago}", s.about)).small());
+                });
+                if ui.button("Open").clicked() {
+                    go = Some(s.path.clone());
+                }
+                if ui.button("Delete").clicked() {
+                    app.open.confirm = Some(Confirm::DeleteSave(s));
+                }
+            });
+            ui.separator();
+        }
+    });
+    // The city in play is still held by the caller, so opening waits until the frame is over.
+    app.open.load = go.or(app.open.load.take());
+}
