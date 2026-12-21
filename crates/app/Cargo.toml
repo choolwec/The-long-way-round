@@ -1,0 +1,25 @@
+[package]
+name = "the-long-way-round"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+lwr-core.workspace = true
+lwr-world.workspace = true
+lwr-people.workspace = true
+lwr-traffic.workspace = true
+lwr-city.workspace = true
+lwr-render.workspace = true
+lwr-audio.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+pollster.workspace = true
+rfd.workspace = true
+rayon.workspace = true

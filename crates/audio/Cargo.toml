@@ -1,0 +1,9 @@
+[package]
+name = "lwr-audio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+lwr-core.workspace = true
+rodio.workspace = true
