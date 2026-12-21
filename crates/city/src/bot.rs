@@ -33,7 +33,9 @@ impl Hand {
         let mut list: Vec<NodeId> = g.story.active.iter().filter_map(|a| a.base.node).filter(|n| g.world.net.nodes().contains(*n)).collect();
         list.extend(g.worst_junctions(12).iter().filter(|x| x.1 > 12.0).map(|x| x.0));
         list.retain(|n| self.last.get(n).is_none_or(|t| now - t > 5.0));
-        for n in list.into_iter().take(2) {
+        // A full purse is no use to anybody: more teams go out when there is money for them.
+        let teams = 2 + (g.money.balance.as_f64() / 60e6).clamp(0.0, 6.0) as usize;
+        for n in list.into_iter().take(teams) {
             // The first piece of work may have swallowed the second junction.
             if g.world.net.nodes().contains(n) {
                 self.last.insert(n, now);

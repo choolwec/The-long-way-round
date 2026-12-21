@@ -240,7 +240,7 @@ mod tests {
         let c = Clock::at(2028, 2, 18.0);
         assert_eq!(c.ymd(), (2028, 2, 1));
         assert!((c.hour() - 18.0).abs() < 1e-3);
-        assert_eq!(c.day(), 13);
+        assert_eq!(c.day(), LEAD + 13);
     }
     #[test]
     fn masks() {

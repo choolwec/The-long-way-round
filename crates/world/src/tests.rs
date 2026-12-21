@@ -248,9 +248,14 @@ fn adaptive_templates_replace_a_live_junction() {
     for t in template::library().iter().filter(|t| t.adaptive) {
         let mut net = Network::default();
         let (c, _) = star(&mut net, &["coll_2"; 4], 160.0);
-        let p = template::Params { scale: 1.0, arms: 4, ..Default::default() };
+        let mut p = template::Params { scale: 1.0, arms: 4, ..Default::default() };
         net.begin();
-        let r = template::place(&mut net, &Terrain::flat(), &Tuning::default(), t, &p, vec2(0.0, 0.0), Some(c));
+        let mut r = template::place(&mut net, &Terrain::flat(), &Tuning::default(), t, &p, vec2(0.0, 0.0), Some(c));
+        // A refusal that names a size must be right about it.
+        if let Some(size) = r.as_ref().err().and_then(|e| e.split("size to ").nth(1)).and_then(|e| e.split('×').next()).and_then(|x| x.parse().ok()) {
+            p.scale = size;
+            r = template::place(&mut net, &Terrain::flat(), &Tuning::default(), t, &p, vec2(0.0, 0.0), Some(c));
+        }
         let u = net.commit();
         if let Err(e) = r.map(|_| ()).and_then(|_| net.check()) {
             bad.push(format!("{}: {e}", t.id));

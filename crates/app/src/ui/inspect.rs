@@ -11,7 +11,7 @@ use lwr_world::{Ban, Control, LaneLink, LaneRule, Merge, Owner, Sign, SignalPlan
 #[derive(Default)]
 pub struct SheetCache {
     at: Option<Instant>,
-    sheet: Option<Sheet>,
+    pub(super) sheet: Option<Sheet>,
     price: Option<(u16, Result<Money, String>)>,
     want: u16,
     days: u32,

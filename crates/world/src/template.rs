@@ -415,9 +415,15 @@ pub fn place(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template
                 })
                 .collect();
             arms.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let tight = (0..k).map(|i| (arms[i], arms[(i + 1) % k])).map(|(a, b)| r * (b.0 - a.0).rem_euclid(std::f32::consts::TAU) - a.1 - b.1).fold(f32::MAX, f32::min);
-            if tight < 6.0 {
-                return Err("The roads here are too wide or too close together for this ring. Make it larger.".into());
+            let tight = (0..k).map(|i| (arms[i], arms[(i + 1) % k])).map(|(a, b)| (6.0 + a.1 + b.1) / (b.0 - a.0).rem_euclid(std::f32::consts::TAU).max(0.01)).fold(0.0, f32::max);
+            if r < tight {
+                // Rounded up to the step the size slider shows.
+                let fits = (tight / r * p.scale * 20.0).ceil() / 20.0;
+                return Err(if fits <= t.size[2] {
+                    format!("The roads here are too wide or too close together for this ring. Set the size to {fits:.2}× or more.")
+                } else {
+                    "The roads here are too wide or too close together for this ring. Choose a larger roundabout.".into()
+                });
             }
         }
         let need = t.ops.iter().find_map(|o| if let Op::Ring { r, .. } = o { Some(*r * p.scale + 8.0) } else { None }).unwrap_or(0.0);

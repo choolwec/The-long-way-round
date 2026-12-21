@@ -20,3 +20,12 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 17. Four months are simulated before the player arrives, so that briefs are measured against ordinary traffic.
 18. Junction delay and journey times in briefs are running means over about a month, not the moment's reading.
 19. Starting funds ZMW 40 million and grant ZMW 30 million a year on Standard. These are balance values, not real costs.
+20. Delegated: the look was approved from software-rendered pictures. Haze hides the edge of the map, paving and lamps follow the road class, and rivers keep full terrain detail so that banks stay smooth.
+21. Three graphics choices, "Feel first" (default, draws at 720 lines and scales up), "Balanced" and "Look first". Quality also steps down by itself when frames are late.
+22. The typeface is Inter, bundled, so that text looks the same on every machine.
+23. Demand limits itself: when journeys take much longer than on empty roads, some people stay at home. This keeps a neglected city slow, not locked solid.
+24. Reputation drifts back towards 50 a little every year, so that old failures and old successes both fade.
+25. Goals for junction delay never ask for less than 12 seconds.
+26. The title screen shows a bundled, already busy city, so that it opens at once.
+27. Vulkan is tried first, then Direct3D 12, because Vulkan is what the game is tested with.
+28. The game is a zip with one program file, not an installer. It is unsigned, so Windows may warn before the first run.

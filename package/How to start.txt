@@ -1,0 +1,26 @@
+THE LONG WAY ROUND
+Version 1.0, for Windows 11
+
+STARTING
+1. Right-click the zip file and choose "Extract All". Do not run the game from inside the zip.
+2. Open the new folder and double-click "The Long Way Round.exe". Nothing is installed.
+3. Windows may say that it protected your PC, because the game is not signed by a
+   registered publisher. If you are happy to run it, choose "More info", then "Run anyway".
+4. Choose "New city" and leave the tutorial on. The first city takes a little while to prepare.
+
+IF IT IS SLOW
+Open Settings, and under Picture choose "Feel first".
+You can also lower the most vehicles allowed. Plug the laptop in: on battery, Windows slows it down.
+
+YOUR MUSIC
+In the game, open Music and choose your folder. MP3, OGG, FLAC and WAV files work.
+
+YOUR FILES
+Saved cities, designs, pictures and settings are kept in:
+   %APPDATA%\The Long Way Round
+Paste that into the File Explorer address bar to open it.
+If the game stops with a fault, it tries to save a rescued copy of your city there,
+and writes the details to crash.txt.
+
+REMOVING THE GAME
+Delete the game folder. To remove your cities as well, delete the folder above.

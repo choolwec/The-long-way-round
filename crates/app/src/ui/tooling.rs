@@ -138,9 +138,13 @@ impl App {
     pub(super) fn tool_options(&mut self, ctx: &Context, g: &mut Game) {
         let Some(mut b) = self.bench.take() else { return };
         if b.tool != Tool::Look {
-            egui::Area::new(Id::unique("options")).anchor(Align2::CENTER_BOTTOM, vec2(-40.0, -8.0)).show(ctx, |ui| {
+            // Beside an open inspector, not under it.
+            let taken = if self.sheet.sheet.is_some() && self.pick != Pick::None { 386.0 } else { 0.0 };
+            let free = ctx.content_rect().width() - taken;
+            let shift = if taken > 0.0 { -taken / 2.0 } else { -40.0 };
+            egui::Area::new(Id::unique("options")).anchor(Align2::CENTER_BOTTOM, vec2(shift, -8.0)).show(ctx, |ui| {
                 card().show(ui, |ui| {
-                    ui.set_max_width(700.0);
+                    ui.set_max_width((free - 40.0).clamp(420.0, 700.0));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(b.tool.name()).strong().color(GOLD));
                         ui.label(dim(b.tool.text()).small());
