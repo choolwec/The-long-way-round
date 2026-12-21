@@ -1,0 +1,297 @@
+//! What moves: vehicles, people, signals and drawn lines, gathered for one frame.
+use crate::mesh::rgb;
+use crate::models::*;
+use bytemuck::{Pod, Zeroable};
+use lwr_core::geom::left_of;
+use lwr_core::*;
+use lwr_traffic::{Flow, Phase, Vehicle};
+use lwr_world::{Control, LaneGraph, World};
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
+pub struct LineVert {
+    pub pos: [f32; 3],
+    pub col: [u8; 4],
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
+pub struct Glow {
+    pub pos: [f32; 3],
+    pub dir: [f32; 2],
+    pub size: [f32; 2],
+    /// Alpha 1 for a round pool, 0 for a cone.
+    pub col: [u8; 4],
+}
+
+/// One frame's worth of moving things.
+#[derive(Default)]
+pub struct Scene {
+    /// By model, then near or far.
+    pub models: Vec<[Vec<Inst>; 2]>,
+    pub glows: Vec<Glow>,
+    pub lines: Vec<LineVert>,
+}
+
+/// Where a vehicle is at one moment, enough to draw it.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub id: VehId,
+    pub pos: Vec3,
+    pub dir: Vec2,
+    pub pitch: f32,
+    pub class: VehClass,
+    pub seed: u64,
+    pub len: f32,
+    pub flags: u32,
+}
+
+pub fn colour_of(class: VehClass, seed: u64) -> [u8; 4] {
+    let c = lwr_people::names::COLOURS[lwr_people::names::colour(class, seed)].1;
+    [c[0], c[1], c[2], 255]
+}
+
+/// Poses of everything on the road.
+pub fn poses(f: &Flow, g: &LaneGraph, night: bool) -> Vec<Pose> {
+    f.veh.iter().filter(|(_, v)| v.track != lwr_traffic::TRACK_NONE).map(|(id, v)| pose(f, g, id, v, night)).collect()
+}
+fn pose(f: &Flow, g: &LaneGraph, id: VehId, v: &Vehicle, night: bool) -> Pose {
+    let (pos, dir) = f.pos(g, v);
+    let nl = g.lanes.len() as u32;
+    let path = if v.track < nl { &g.lanes[v.track as usize].path } else { &g.conns[(v.track - nl) as usize].path };
+    let mid = v.s - v.len * 0.5;
+    let (a, b) = (path.at((mid - 2.0).max(0.0)), path.at((mid + 2.0).min(path.len())));
+    let run = a.truncate().distance(b.truncate());
+    let mut flags = STRETCH;
+    if v.a < -0.6 || v.v < 0.3 {
+        flags |= BRAKE;
+    }
+    if night {
+        flags |= LIGHTS;
+    }
+    if v.siren {
+        flags |= SIREN;
+    }
+    // Indicators: turning now, about to turn, or wanting the next lane.
+    let turn = if v.track >= nl {
+        Some(g.conns[(v.track - nl) as usize].turn)
+    } else {
+        let lane = &g.lanes[v.track as usize];
+        let next = (lane.len - v.s < 45.0).then(|| f.turn_of(g, v)).flatten();
+        match v.want {
+            1 => Some(Turn::Left),
+            -1 => Some(Turn::Right),
+            _ => next,
+        }
+    };
+    match turn {
+        Some(Turn::Left) => flags |= LEFT,
+        Some(Turn::Right | Turn::UTurn) => flags |= RIGHT,
+        _ => {}
+    }
+    Pose { id, pos, dir, pitch: if run > 1.0 { ((b.z - a.z) / run).atan() } else { 0.0 }, class: v.class, seed: v.seed, len: v.len, flags }
+}
+
+impl Scene {
+    pub fn clear(&mut self) {
+        self.models.resize_with(Model::COUNT, Default::default);
+        self.models.iter_mut().for_each(|m| m.iter_mut().for_each(|v| v.clear()));
+        self.glows.clear();
+        self.lines.clear();
+    }
+    pub fn add(&mut self, m: Model, near: bool, i: Inst) {
+        self.models[m as usize][!near as usize].push(i);
+    }
+
+    pub fn vehicle(&mut self, p: &Pose, eye: Vec3, night: f32, picked: bool) {
+        let d = p.pos.distance(eye);
+        let m = Model::of(p.class, p.seed);
+        let i = Inst { pos: p.pos.to_array(), scale: p.len / m.length(), dir: p.dir.to_array(), pitch: p.pitch, flags: p.flags | if picked { PICKED } else { 0 }, col: colour_of(p.class, p.seed) };
+        self.add(m, d < 170.0, i);
+        if night > 0.3 && d < 420.0 && p.flags & LIGHTS != 0 {
+            let front = p.pos + (p.dir * (p.len * 0.5 + 11.0)).extend(0.1 + p.pitch * 11.0);
+            let k = night * (1.0 - d / 420.0);
+            self.glows.push(Glow { pos: front.to_array(), dir: p.dir.to_array(), size: [11.0, 6.0], col: [(62.0 * k) as u8, (57.0 * k) as u8, (46.0 * k) as u8, 0] });
+        }
+    }
+
+    /// Parked cars along the kerb, more of them where parking is full.
+    pub fn parked(&mut self, bays: &[(Vec3, Vec2)], eye: Vec3, reach: f32, full: impl Fn(Vec2) -> f32) {
+        for (p, d) in bays {
+            let dist = p.distance(eye);
+            if dist > reach {
+                continue;
+            }
+            let h = hash2(p.x.to_bits() as u64, p.y.to_bits() as u64);
+            if rng::unit(h) > full(p.truncate()) {
+                continue;
+            }
+            let m = [Model::Hatch, Model::Saloon, Model::Suv, Model::Pickup][(h >> 9) as usize % 4];
+            self.add(m, dist < 120.0, Inst { pos: p.to_array(), scale: 1.0, dir: d.to_array(), pitch: 0.0, flags: STRETCH, col: colour_of(VehClass::Car, hash2(h, 7)) });
+        }
+    }
+
+    pub fn signals(&mut self, w: &World, g: &LaneGraph, f: &Flow, eye: Vec3) {
+        for (n, l) in &f.lights {
+            let node = w.net.node(*n);
+            let Control::Signals(_) = &node.control else { continue };
+            if node.pos.distance(eye.truncate()) > 650.0 {
+                continue;
+            }
+            let Some(j) = g.junction(*n) else { continue };
+            let mut seen: Vec<u32> = vec![];
+            for c in &j.conns {
+                let c = &g.conns[*c as usize];
+                let link = g.lanes[c.from as usize].link;
+                if seen.contains(&link) {
+                    continue;
+                }
+                seen.push(link);
+                let k = &g.links[link as usize];
+                // Green when any movement from this road may go.
+                let mine = k.lanes.clone().flat_map(|x| g.lanes[x as usize].conns.iter()).any(|c| g.conns[*c as usize].green & 1 << l.stage != 0);
+                let state = match l.phase {
+                    _ if !mine => 1,
+                    Phase::Green => 3,
+                    Phase::Amber => 2,
+                    Phase::Red => 1,
+                };
+                let first = &g.lanes[k.lanes.start as usize];
+                let last = &g.lanes[k.lanes.end as usize - 1];
+                let d = first.path.end_dir();
+                let side = left_of(d);
+                for (lane, s) in [(first, 1.0f32), (last, -1.0)] {
+                    if s < 0.0 && k.lanes.len() < 2 {
+                        continue;
+                    }
+                    let p = lane.path.end() + (side * s * (lane.width * 0.5 + 0.55) + d * 0.6).extend(0.1);
+                    self.add(Model::SignalHead, true, Inst { pos: p.to_array(), scale: 1.0, dir: d.to_array(), pitch: 0.0, flags: state << SIGNAL_SHIFT, col: [255; 4] });
+                }
+            }
+        }
+    }
+
+    pub fn stops(&mut self, w: &World, g: &LaneGraph, t: &lwr_traffic::transit::Transit, eye: Vec3) {
+        for s in t.stops.values() {
+            if s.pos.distance(eye.truncate()) > 700.0 {
+                continue;
+            }
+            let id = s.seg;
+            let Some(q) = g.seg(id) else { continue };
+            let along = q.centre.nearest(s.pos).0;
+            let (p, d) = (q.centre.at(along), q.centre.dir(along));
+            let left = d.dot(s.dir) >= 0.0;
+            let half = w.net.road(id).half();
+            let l = left_of(d) * if left { 1.0 } else { -1.0 };
+            let dir = if left { -d } else { d };
+            let at = p + (l * (half - 0.2)).extend(0.13);
+            self.add(Model::Shelter, true, Inst { pos: at.to_array(), scale: 1.0, dir: dir.to_array(), pitch: 0.0, flags: 0, col: [47, 127, 143, 255] });
+            // Those who wait.
+            for k in 0..s.waiting.len().min(14) {
+                let h = hash2(at.x.to_bits() as u64, k as u64);
+                let q = at + (dir * (rng::unit(h) * 5.0 - 2.5) + -l * (0.5 - rng::unit(hash2(h, 1)) * 0.9)).extend(0.0);
+                let a = rng::unit(hash2(h, 2)) * 6.28;
+                self.add(Model::Person, true, Inst { pos: q.to_array(), scale: 0.94 + 0.12 * rng::unit(hash2(h, 4)), dir: [a.cos(), a.sin()], pitch: 0.0, flags: 0, col: cloth(h) });
+            }
+        }
+    }
+
+    /// People out walking near the camera. They are scenery: where they are depends only on the time.
+    pub fn walkers(&mut self, w: &World, g: &LaneGraph, eye: Vec3, look: Vec2, time: f32, hour: f32, calm: bool) {
+        let reach = 190.0;
+        if eye.z > 260.0 {
+            return;
+        }
+        let busy = if (6.0..20.5).contains(&hour) { 1.0 } else { 0.18 };
+        for s in g.grid.query(&lwr_core::grid::Aabb::around(look, reach)) {
+            let rt = w.net.road(s);
+            let Some(q) = g.seg(s) else { continue };
+            if w.net.seg(s).structure == Structure::Tunnel || !(rt.has_pavement() || rt.class == lwr_world::RoadClass::Path) {
+                continue;
+            }
+            let len = q.centre.len() - q.trim[0] - q.trim[1];
+            if len < 8.0 {
+                continue;
+            }
+            let mid = q.centre.pos(q.centre.len() * 0.5);
+            let c = w.areas.at(mid);
+            let crowd = match c.kind {
+                AreaType::Commercial => 0.09,
+                AreaType::Residential => 0.04,
+                _ => 0.02,
+            } * busy;
+            let n = (len * crowd) as u64;
+            for k in 0..n {
+                let h = hash3(q.centre.start().x.to_bits() as u64, q.centre.start().y.to_bits() as u64, k);
+                let speed = 1.1 + 0.5 * rng::unit(h);
+                let along = (rng::unit(hash2(h, 1)) * 2.0 * len + if calm { 0.0 } else { time * speed }) % (2.0 * len);
+                let (s, back) = if along > len { (2.0 * len - along, true) } else { (along, false) };
+                let s = s + q.trim[0];
+                let (p, d) = (q.centre.at(s), q.centre.dir(s));
+                let side = if h & 64 == 0 { 1.0 } else { -1.0 };
+                let (cl, cr) = rt.carriageway();
+                let edge = if side > 0.0 { cl } else { cr };
+                let off = (edge + 0.4 + rng::unit(hash2(h, 2)) * (rt.half() - edge - 0.6).max(0.1)) * side;
+                let pos = p + (left_of(d) * off).extend(crate::roads::KERB);
+                if pos.distance(eye) > 330.0 {
+                    continue;
+                }
+                let dir = if back { -d } else { d };
+                self.add(Model::Person, pos.distance(eye) < 90.0, Inst { pos: pos.to_array(), scale: 0.92 + 0.14 * rng::unit(hash2(h, 4)), dir: dir.to_array(), pitch: (time * speed * 5.0).sin() * 0.03, flags: 0, col: cloth(h) });
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ drawn lines
+    fn strip(&mut self, a: [Vec3; 2], b: [Vec3; 2], c: [u8; 4]) {
+        let v = |p: Vec3| LineVert { pos: p.to_array(), col: c };
+        self.lines.extend([v(a[0]), v(a[1]), v(b[1]), v(a[0]), v(b[1]), v(b[0])]);
+    }
+    /// A band along a path, `half` metres either side.
+    pub fn band(&mut self, path: &Path, offset: f32, half: f32, lift: f32, c: [u8; 4]) {
+        let mut prev: Option<[Vec3; 2]> = None;
+        for (p, s) in path.points().iter().zip(path.distances()) {
+            let l = left_of(path.dir(*s));
+            let q = [*p + (l * (offset + half)).extend(lift), *p + (l * (offset - half)).extend(lift)];
+            if let Some(a) = prev {
+                self.strip(a, q, c);
+            }
+            prev = Some(q);
+        }
+    }
+    pub fn segment(&mut self, a: Vec3, b: Vec3, half: f32, c: [u8; 4]) {
+        let l = (left_of((b - a).truncate().normalize_or(Vec2::X)) * half).extend(0.0);
+        self.strip([a + l, a - l], [b + l, b - l], c);
+    }
+    pub fn ring(&mut self, centre: Vec3, r: f32, half: f32, c: [u8; 4]) {
+        let n = ((r * 1.5) as usize).clamp(16, 96);
+        let p = |i: usize, r: f32| {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU;
+            centre + vec3(a.cos() * r, a.sin() * r, 0.0)
+        };
+        for i in 0..n {
+            self.strip([p(i, r - half), p(i, r + half)], [p(i + 1, r - half), p(i + 1, r + half)], c);
+        }
+    }
+    pub fn disc(&mut self, centre: Vec3, r: f32, c: [u8; 4]) {
+        self.ring(centre, r * 0.5, r * 0.5, c);
+    }
+    pub fn outline(&mut self, pts: &[Vec3], half: f32, c: [u8; 4]) {
+        for i in 0..pts.len() {
+            self.segment(pts[i], pts[(i + 1) % pts.len()], half, c);
+        }
+    }
+    /// Arrow heads along a path to show direction.
+    pub fn chevrons(&mut self, path: &Path, every: f32, size: f32, shift: f32, c: [u8; 4]) {
+        let mut s = every * 0.5 + shift % every;
+        while s < path.len() {
+            let (p, d) = (path.at(s), path.dir(s));
+            let l = left_of(d);
+            let v = |x: f32, y: f32| LineVert { pos: (p + (d * x + l * y).extend(0.12)).to_array(), col: c };
+            self.lines.extend([v(size, 0.0), v(-size * 0.6, size * 0.8), v(-size * 0.6, -size * 0.8)]);
+            s += every;
+        }
+    }
+}
+fn cloth(h: u64) -> [u8; 4] {
+    rgb([0xb8433a, 0x2f5f9a, 0xe0c24a, 0x3f7f5a, 0xe8e4da, 0x7a4a8a, 0xd98a3a, 0x3a3f4a, 0x9a5a3a, 0x4fa0a8][(h >> 13) as usize % 10])
+}

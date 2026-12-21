@@ -1,0 +1,90 @@
+struct Globals {
+    view_proj: mat4x4f,
+    inv_view_proj: mat4x4f,
+    prev_view_proj: mat4x4f,
+    still_view_proj: mat4x4f,
+    shadow: array<mat4x4f, 2>,
+    cam: vec4f,       // position, time in seconds
+    sun: vec4f,       // direction to the light, strength
+    sun_col: vec4f,   // colour, night 0..1
+    zenith: vec4f,    // colour, cloud cover
+    horizon: vec4f,   // colour, fog density
+    ground: vec4f,    // bounce colour, wetness
+    screen: vec4f,    // internal size and its inverse
+    jitter: vec4f,    // this frame's offset in internal pixels, output size
+    misc: vec4f,      // overlay strength, area overlay strength, shadow reach near, far
+    look: vec4f,      // forward, rain
+};
+@group(0) @binding(0) var<uniform> G: Globals;
+@group(0) @binding(1) var noise_tex: texture_2d<f32>;
+@group(0) @binding(2) var wrap: sampler;
+@group(0) @binding(3) var clampy: sampler;
+@group(0) @binding(4) var zone_tex: texture_2d<f32>;
+@group(0) @binding(5) var<storage, read> lane_col: array<u32>;
+@group(1) @binding(0) var shadow_tex: texture_depth_2d_array;
+@group(1) @binding(1) var shadow_cmp: sampler_comparison;
+
+fn srgb(c: vec3f) -> vec3f { return c * c * (c * 0.305 + 0.695); }
+
+fn sky(d: vec3f) -> vec3f {
+    let up = max(d.z, 0.0);
+    var c = mix(G.horizon.rgb, G.zenith.rgb, 1.0 - exp(-up * 3.6));
+    let s = max(dot(d, G.sun.xyz), 0.0);
+    let night = G.sun_col.w;
+    c += G.sun_col.rgb * (pow(s, 6.0) * 0.05 + pow(s, 64.0) * 0.12) * (1.0 - night * 0.8);
+    return c;
+}
+fn shadow_at(p: vec3f, n: vec3f, dist: f32) -> f32 {
+    var layer = 0;
+    if (dist > G.misc.z) { layer = 1; }
+    if (dist > G.misc.w) { return 1.0; }
+    let lift = select(0.05, 0.55, layer == 1) * (1.6 - clamp(dot(n, G.sun.xyz), 0.0, 1.0));
+    let q = G.shadow[layer] * vec4f(p + n * lift, 1.0);
+    let uv = q.xy * vec2f(0.5, -0.5) + 0.5;
+    if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998))) {
+        return 1.0;
+    }
+    let t = 1.0 / f32(textureDimensions(shadow_tex).x);
+    var s = 0.0;
+    // Four taps in a turned square; the temporal filter smooths the rest.
+    s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(-0.9, 0.4) * t, layer, q.z);
+    s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(0.4, 0.9) * t, layer, q.z);
+    s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(0.9, -0.4) * t, layer, q.z);
+    s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(-0.4, -0.9) * t, layer, q.z);
+    let fade = smoothstep(G.misc.w * 0.8, G.misc.w, dist);
+    return mix(s * 0.25, 1.0, fade);
+}
+struct Surf { albedo: vec3f, n: vec3f, gloss: f32, metal: f32, glow: vec3f };
+fn light(p: vec3f, s: Surf) -> vec3f {
+    let to = G.cam.xyz - p;
+    let dist = length(to);
+    let v = to / dist;
+    let ndl = max(dot(s.n, G.sun.xyz), 0.0);
+    var sh = 1.0;
+    if (ndl > 0.0) { sh = shadow_at(p, s.n, dist); }
+    let up = s.n.z * 0.5 + 0.5;
+    let amb = mix(G.ground.rgb, mix(G.horizon.rgb, G.zenith.rgb, 0.55), up);
+    var c = s.albedo * (amb + G.sun_col.rgb * G.sun.w * ndl * sh) * (1.0 - s.metal * 0.5);
+    if (s.gloss > 0.01) {
+        let r = reflect(-v, s.n);
+        let f = 0.04 + 0.5 * s.metal + (0.96 - 0.5 * s.metal) * pow(1.0 - max(dot(v, s.n), 0.0), 5.0);
+        let h = normalize(v + G.sun.xyz);
+        let spec = pow(max(dot(s.n, h), 0.0), 16.0 + s.gloss * 240.0) * (0.3 + s.gloss * 2.2);
+        c += (sky(vec3f(r.xy, abs(r.z))) * s.gloss + G.sun_col.rgb * G.sun.w * spec * sh * ndl) * f;
+    }
+    c += s.glow;
+    return haze(p, c);
+}
+fn haze(p: vec3f, c: vec3f) -> vec3f {
+    let to = p - G.cam.xyz;
+    let dist = length(to);
+    // Thicker near the ground.
+    let k = 1.0 - exp(-dist * G.horizon.w * exp(-max(p.z, 0.0) * 0.004));
+    let d = to / max(dist, 0.01);
+    return mix(c, sky(vec3f(d.xy, max(d.z, 0.02))), clamp(k, 0.0, 1.0));
+}
+fn hash21(p: vec2f) -> f32 {
+    var q = fract(p * vec2f(0.1031, 0.1130));
+    q += dot(q, q.yx + 33.33);
+    return fract((q.x + q.y) * q.x * 7.31);
+}

@@ -1,0 +1,864 @@
+//! Road surfaces, kerbs, markings, bridges and street furniture, made from the lane graph.
+use crate::mesh::*;
+use bytemuck::{Pod, Zeroable};
+use lwr_core::geom::{left_of, rotate};
+use lwr_core::*;
+use lwr_world::graph::{Junction, SegGeom};
+use lwr_world::roads::{StripKind, Surface};
+use lwr_world::{Control, LaneGraph, Network, RoadClass, Segment, Terrain};
+
+pub const KERB: f32 = 0.13;
+const WHITE: [u8; 4] = [226, 226, 218, 255];
+const YELLOW: [u8; 4] = [226, 176, 52, 255];
+const CONCRETE: [u8; 4] = [158, 154, 146, 255];
+const KERBSTONE: [u8; 4] = [172, 168, 160, 255];
+const PAVING: [u8; 4] = [150, 138, 126, 255];
+const GRASS: [u8; 4] = [110, 118, 62, 255];
+
+/// Overlay ribbon: a lane or connector with its number, coloured from a table each frame.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct LaneVert {
+    pub pos: [f32; 3],
+    pub id: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TreeSpot {
+    pub pos: Vec3,
+    pub kind: u8,
+    pub size: f32,
+    pub seed: u64,
+}
+
+#[derive(Default)]
+pub struct RoadMesh {
+    /// Seen from any distance.
+    pub base: Mesh,
+    /// Markings, kerbs, posts: only near the camera.
+    pub detail: Mesh,
+    pub lanes: Vec<LaneVert>,
+    pub lane_ix: Vec<u32>,
+    pub trees: Vec<TreeSpot>,
+    /// Spaces along the kerb where cars may stand: place and heading.
+    pub bays: Vec<(Vec3, Vec2)>,
+    /// Street lamp heads, for pools of light.
+    pub lamps: Vec<Vec3>,
+}
+
+struct Span {
+    a: (f32, f32),
+    b: (f32, f32),
+    m: Mat,
+    c: [u8; 4],
+}
+fn span(a: (f32, f32), b: (f32, f32), m: Mat, c: [u8; 4]) -> Span {
+    Span { a, b, m, c }
+}
+
+/// Pulls a cross-section along a path. Spans run from left to right, seen from above.
+fn loft(out: &mut Mesh, path: &Path, spans: &[Span], start: f32) {
+    let pts = path.points();
+    let dist = path.distances();
+    let n = pts.len();
+    let side: Vec<Vec2> = (0..n)
+        .map(|i| {
+            let d0 = if i > 0 { (pts[i] - pts[i - 1]).truncate().normalize_or_zero() } else { (pts[1] - pts[0]).truncate().normalize_or_zero() };
+            let d1 = if i + 1 < n { (pts[i + 1] - pts[i]).truncate().normalize_or_zero() } else { d0 };
+            let m = (d0 + d1).normalize_or(d0);
+            left_of(m) / m.dot(d0).max(0.5)
+        })
+        .collect();
+    for s in spans {
+        let mut prev = [0u32; 2];
+        for i in 0..n {
+            let at = |o: (f32, f32)| pts[i] + (side[i] * o.0).extend(o.1);
+            let (p, q) = (at(s.a), at(s.b));
+            let f = if i + 1 < n { pts[i + 1] - pts[i] } else { pts[i] - pts[i - 1] };
+            let nrm = f.cross(p - q).normalize_or(Vec3::Z);
+            let l = start + dist[i];
+            // Upright faces are measured by height.
+            let across = |o: (f32, f32)| if (s.a.0 - s.b.0).abs() < 0.02 { o.1 } else { o.0 };
+            let k = [out.vert(p, nrm, s.m, s.c, vec2(l, across(s.a))), out.vert(q, nrm, s.m, s.c, vec2(l, across(s.b)))];
+            if i > 0 {
+                out.i.extend([prev[0], prev[1], k[1], prev[0], k[1], k[0]]);
+            }
+            prev = k;
+        }
+    }
+}
+fn stripe(out: &mut Mesh, path: &Path, from: f32, to: f32, off: f32, width: f32, c: [u8; 4]) {
+    if to - from < 0.05 {
+        return;
+    }
+    let p = path.sub(from.max(0.0), to.min(path.len()));
+    loft(out, &p, &[span((off + width * 0.5, 0.012), (off - width * 0.5, 0.012), Mat::Paint, c)], 0.0);
+}
+fn dashes(out: &mut Mesh, path: &Path, from: f32, to: f32, off: f32, width: f32, on: f32, gap: f32, c: [u8; 4]) {
+    let mut s = from + gap * 0.5;
+    while s < to {
+        stripe(out, path, s, (s + on).min(to), off, width, c);
+        s += on + gap;
+    }
+}
+
+/// Marks on the ground at a point, in local coordinates: x forward, y left.
+struct Pad<'a> {
+    out: &'a mut Mesh,
+    o: Vec3,
+    d: Vec2,
+    /// Climb per metre forward.
+    grade: f32,
+}
+impl Pad<'_> {
+    fn at(&self, p: [f32; 2]) -> Vec3 {
+        self.o + (self.d * p[0] + left_of(self.d) * p[1]).extend(p[0] * self.grade + 0.014)
+    }
+    fn quad(&mut self, p: [[f32; 2]; 4], c: [u8; 4]) {
+        let q = p.map(|x| self.at(x));
+        self.out.quad(q, Mat::Paint, c);
+    }
+    fn tri(&mut self, p: [[f32; 2]; 3], c: [u8; 4]) {
+        let q = p.map(|x| self.at(x));
+        self.out.tri(q, Mat::Paint, c);
+    }
+    /// Turn arrows, tip about 5 m past the origin.
+    fn arrow(&mut self, turns: TurnMask) {
+        let c = WHITE;
+        self.quad([[0.0, -0.08], [2.9, -0.08], [2.9, 0.08], [0.0, 0.08]], c);
+        if turns & Turn::Ahead.bit() != 0 || turns == 0 {
+            self.quad([[2.9, -0.08], [3.6, -0.08], [3.6, 0.08], [2.9, 0.08]], c);
+            self.tri([[3.6, -0.34], [5.0, 0.0], [3.6, 0.34]], c);
+        }
+        for (t, s) in [(Turn::Left, 1.0f32), (Turn::Right, -1.0)] {
+            if turns & t.bit() != 0 {
+                let y = |v: f32| v * s;
+                let mut q = |a: [[f32; 2]; 4]| if s > 0.0 { self.quad(a, c) } else { self.quad([a[3], a[2], a[1], a[0]], c) };
+                q([[2.0, y(0.08)], [2.9, y(0.62)], [2.75, y(0.72)], [1.75, y(0.08)]]);
+                let (a, b, e) = ([2.35, y(0.62)], [3.3, y(0.62)], [2.82, y(1.25)]);
+                if s > 0.0 { self.tri([a, b, e], c) } else { self.tri([b, a, e], c) }
+            }
+        }
+        if turns & Turn::UTurn.bit() != 0 {
+            self.quad([[1.9, -0.75], [2.05, -0.75], [2.05, 0.08], [1.9, 0.08]], c);
+            self.tri([[1.98, -1.05], [1.2, -0.72], [1.98, -0.45]], c);
+        }
+    }
+}
+
+pub struct Maker<'a> {
+    pub net: &'a Network,
+    pub g: &'a LaneGraph,
+    pub terrain: &'a Terrain,
+    /// Roads by night: whether an area is lit.
+    pub urban: &'a (dyn Fn(Vec2) -> bool + Sync),
+}
+
+impl Maker<'_> {
+    pub fn segment(&self, id: SegId, out: &mut RoadMesh) {
+        let (Some(q), seg) = (self.g.seg(id), self.net.seg(id)) else { return };
+        let rt = self.net.road(id);
+        let len = q.centre.len();
+        self.ribbons(q, out);
+        if seg.structure == Structure::Tunnel {
+            self.portals(id, seg, q, out);
+            return;
+        }
+        let body = q.centre.sub(q.trim[0], (len - q.trim[1]).max(q.trim[0] + 0.05));
+        let half = rt.half();
+        let bridge = seg.structure == Structure::Bridge;
+        if rt.class == RoadClass::Path {
+            self.footbridge(&body, half, out);
+            return;
+        }
+        // Surface: one span per run of strips of the same kind.
+        let (asphalt, tint) = match rt.surface {
+            Surface::Asphalt => (Mat::Asphalt, [74, 74, 76, 255]),
+            Surface::Heavy => (Mat::Asphalt, [92, 90, 88, 255]),
+            Surface::Paved => (Mat::Paving, [142, 104, 86, 255]),
+            Surface::Dirt => (Mat::Dirt, [150, 104, 72, 255]),
+        };
+        let mut base = vec![];
+        let mut fine = vec![];
+        let strips: Vec<_> = rt.placed().collect();
+        let high = |k: StripKind| matches!(k, StripKind::Pavement | StripKind::Median) || k == StripKind::Verge && rt.has_pavement();
+        let z = |k: StripKind| if high(k) { KERB } else { 0.0 };
+        for (i, (s, c)) in strips.iter().enumerate() {
+            let (l, r) = (c + s.width * 0.5, c - s.width * 0.5);
+            let h = z(s.kind);
+            let (m, col) = match s.kind {
+                StripKind::Pavement if rt.class == RoadClass::Local && s.width < 1.7 => (Mat::Dirt, [156, 120, 92, 255]),
+                StripKind::Pavement => (Mat::Paving, PAVING),
+                StripKind::Verge => (Mat::Grass, GRASS),
+                StripKind::Median if s.width >= 2.0 => (Mat::Grass, GRASS),
+                StripKind::Median => (Mat::Concrete, CONCRETE),
+                StripKind::Shoulder => (asphalt, shade(tint, 1.12)),
+                StripKind::Parking => (asphalt, shade(tint, 1.08)),
+                _ if s.mask == ClassMask::TRANSIT || s.mask == ClassMask::BUS_ONLY => (asphalt, [128, 62, 54, 255]),
+                _ => (asphalt, tint),
+            };
+            let same = base.last_mut().filter(|b: &&mut Span| b.m == m && b.c == col && (b.b.1 - h).abs() < 0.01 && (b.b.0 - l).abs() < 0.01);
+            if let Some(b) = same { b.b.0 = r } else { base.push(span((l, h), (r, h), m, col)) }
+            // Kerb face towards the lower neighbour.
+            if let Some((n, _)) = strips.get(i + 1) {
+                let (a, b) = (h, z(n.kind));
+                if (a - b).abs() > 0.01 {
+                    fine.push(span((r, a), (r, b), Mat::Concrete, KERBSTONE));
+                }
+            }
+        }
+        let edge = [z(strips[0].0.kind), z(strips[strips.len() - 1].0.kind)];
+        if bridge {
+            let c = CONCRETE;
+            base.extend([
+                span((half + 0.35, edge[0] - 1.2), (half + 0.35, 0.95), Mat::Concrete, c),
+                span((half + 0.35, 0.95), (half + 0.05, 0.95), Mat::Concrete, c),
+                span((half + 0.05, 0.95), (half + 0.05, edge[0]), Mat::Concrete, c),
+                span((-half - 0.05, edge[1]), (-half - 0.05, 0.95), Mat::Concrete, c),
+                span((-half - 0.05, 0.95), (-half - 0.35, 0.95), Mat::Concrete, c),
+                span((-half - 0.35, 0.95), (-half - 0.35, edge[1] - 1.2), Mat::Concrete, c),
+                span((-half - 0.35, -1.2), (half + 0.35, -1.2), Mat::Concrete, shade(c, 0.7)),
+            ]);
+            self.piers(&body, half, out);
+        } else {
+            // Shoulders of earth hide the join with the ground.
+            base.push(span((half + 2.6, -1.1), (half, edge[0]), Mat::Grass, GRASS));
+            base.push(span((-half, edge[1]), (-half - 2.6, -1.1), Mat::Grass, GRASS));
+        }
+        loft(&mut out.base, &body, &base, q.trim[0]);
+        loft(&mut out.detail, &body, &fine, q.trim[0]);
+        self.markings(id, seg, q, &body, out);
+        self.furniture(id, seg, q, &body, out);
+    }
+
+    fn ribbons(&self, q: &SegGeom, out: &mut RoadMesh) {
+        for l in q.links.iter().filter(|l| **l != NO_IX) {
+            for x in self.g.links[*l as usize].lanes.clone() {
+                let lane = &self.g.lanes[x as usize];
+                ribbon(out, &lane.path, lane.width * 0.42, x);
+            }
+        }
+    }
+
+    fn markings(&self, id: SegId, seg: &Segment, q: &SegGeom, body: &Path, out: &mut RoadMesh) {
+        let rt = self.net.road(id);
+        if matches!(rt.surface, Surface::Dirt) || matches!(rt.class, RoadClass::Path) {
+            return;
+        }
+        let len = body.len();
+        let o = &mut out.detail;
+        let strips: Vec<_> = rt.placed().collect();
+        // Centre line where the two directions touch.
+        for w in strips.windows(2) {
+            if w[0].0.kind == StripKind::Forward && w[1].0.kind == StripKind::Back {
+                let x = w[1].1 + w[1].0.width * 0.5;
+                let hold = if rt.class == RoadClass::Local { 12.0f32 } else { 28.0 }.min(len * 0.5);
+                let wide = rt.count(true) > 1 || rt.count(false) > 1;
+                if seg.no_overtaking || wide {
+                    let gap = if wide { 0.14 } else { 0.0 };
+                    stripe(o, body, 0.0, len, x + gap, 0.11, WHITE);
+                    if wide {
+                        stripe(o, body, 0.0, len, x - gap, 0.11, WHITE);
+                    }
+                } else if rt.class != RoadClass::Local || len > 40.0 {
+                    let solid = |n: NodeId| self.net.node(n).segs().len() > 2;
+                    let (a, b) = (if solid(seg.a) { hold } else { 0.0 }, if solid(seg.b) { hold } else { 0.0 });
+                    stripe(o, body, 0.0, a, x, 0.11, WHITE);
+                    stripe(o, body, len - b, len, x, 0.11, WHITE);
+                    dashes(o, body, a, len - b, x, 0.11, 3.0, 6.0, WHITE);
+                }
+            }
+        }
+        // Yellow edges on open roads.
+        if matches!(rt.class, RoadClass::Motorway | RoadClass::Rural | RoadClass::Ramp) || strips.iter().any(|s| s.0.kind == StripKind::Shoulder) {
+            for (i, (s, c)) in strips.iter().enumerate().filter(|x| x.1.0.is_lane()) {
+                if i == 0 || !strips[i - 1].0.is_lane() {
+                    stripe(o, body, 0.0, len, c + s.width * 0.5 - 0.1, 0.13, YELLOW);
+                }
+                if i + 1 == strips.len() || !strips[i + 1].0.is_lane() {
+                    stripe(o, body, 0.0, len, c - s.width * 0.5 + 0.1, 0.13, YELLOW);
+                }
+            }
+        }
+        // Parking bays.
+        if !seg.parking_removed {
+            for (s, c) in strips.iter().filter(|s| s.0.kind == StripKind::Parking) {
+                let left = *c > 0.0;
+                let n = ((len - 14.0) / 6.5).floor().max(0.0) as usize;
+                for k in 0..=n {
+                    let d = 7.0 + k as f32 * 6.5;
+                    if d > len - 6.0 {
+                        break;
+                    }
+                    let inner = if left { c - s.width * 0.5 } else { c + s.width * 0.5 };
+                    let (p, dir) = (body.at(d), body.dir(d));
+                    let m = p + (left_of(dir) * c).extend(0.0);
+                    let mut pad = Pad { out: o, o: m, d: dir, grade: 0.0 };
+                    let h = s.width * 0.5;
+                    pad.quad([[-0.05, -h], [0.05, -h], [0.05, h], [-0.05, h]], WHITE);
+                    let _ = inner;
+                    if k < n {
+                        let e = body.at(d + 3.25);
+                        let dir = body.dir(d + 3.25);
+                        out.bays.push((e + (left_of(dir) * c).extend(0.0), if left { dir } else { -dir }));
+                    }
+                }
+            }
+        }
+        // Lane by lane.
+        for l in q.links.iter().filter(|l| **l != NO_IX) {
+            let link = &self.g.links[*l as usize];
+            let node = self.net.node(link.to);
+            let joint = node.segs().len() <= 2 && !node.crossing;
+            let signals = matches!(node.control, Control::Signals(_));
+            let many = link.lanes.len() > 1;
+            for x in link.lanes.clone() {
+                let lane = &self.g.lanes[x as usize];
+                let n = lane.len;
+                if lane.right != NO_IX {
+                    let solid = lane.solid_right.min(n);
+                    let (on, gap) = if rt.class == RoadClass::Motorway { (4.0, 8.0) } else { (2.0, 4.0) };
+                    dashes(o, &lane.path, 0.0, n - solid, -lane.width * 0.5, 0.11, on, gap, WHITE);
+                    stripe(o, &lane.path, n - solid, n, -lane.width * 0.5, 0.11, WHITE);
+                }
+                if rt.class == RoadClass::Ring && lane.conns.len() < 2 && !signals {
+                    continue;
+                }
+                let end = Pad { out: o, o: lane.path.at(n - 0.2), d: lane.path.end_dir(), grade: 0.0 };
+                let mut end = end;
+                let w = lane.width * 0.5 - 0.1;
+                let conns = || lane.conns.iter().map(|c| &self.g.conns[*c as usize]);
+                let stop = conns().any(|c| c.stop) || signals;
+                let yields = conns().any(|c| c.rank >= 4) && conns().all(|c| c.rank >= 4);
+                if !joint && stop {
+                    end.quad([[-0.45, -w], [0.0, -w], [0.0, w], [-0.45, w]], WHITE);
+                } else if !joint && yields {
+                    let k = (w * 2.0 / 0.9).floor().max(1.0);
+                    for i in 0..k as i32 {
+                        let y = -w + (i as f32 + 0.2) * 2.0 * w / k;
+                        end.quad([[-0.25, y], [0.0, y], [0.0, y + 0.55], [-0.25, y + 0.55]], WHITE);
+                    }
+                }
+                // Arrows where lanes differ.
+                let all = conns().fold(0, |a, c| a | c.turn.bit());
+                if !joint && many && all != 0 && n > 22.0 && !matches!(rt.class, RoadClass::Ring) {
+                    for d in [7.0, 34.0, 61.0] {
+                        if n > d + 14.0 {
+                            let s = n - d - 5.0;
+                            let z = lane.path.at((s + 5.0).min(n)).z - lane.path.at(s).z;
+                            Pad { out: o, o: lane.path.at(s), d: lane.path.dir(s), grade: z / 5.0 }.arrow(all);
+                        }
+                    }
+                }
+                let bus = lane.rule_mask.map(|m| m.0).unwrap_or(lane.mask);
+                if (bus == ClassMask::TRANSIT || bus == ClassMask::BUS_ONLY) && lane.rule_mask.is_some() {
+                    let p = lane.path.sub(1.0, n - 1.0);
+                    loft(o, &p, &[span((w, 0.006), (-w, 0.006), Mat::Asphalt, [128, 62, 54, 255])], 0.0);
+                }
+            }
+        }
+    }
+
+    fn furniture(&self, id: SegId, seg: &Segment, q: &SegGeom, body: &Path, out: &mut RoadMesh) {
+        let rt = self.net.road(id);
+        let len = body.len();
+        let half = rt.half();
+        let mid = body.pos(len * 0.5);
+        let town = (self.urban)(mid);
+        let seed = hash2(q.centre.start().x.to_bits() as u64, q.centre.start().y.to_bits() as u64);
+        let bridge = seg.structure == Structure::Bridge;
+        // Lamps.
+        let lit = town && rt.surface != Surface::Dirt || matches!(rt.class, RoadClass::Ring | RoadClass::Motorway) || half > 9.0;
+        if lit && len > 12.0 && rt.class != RoadClass::Path {
+            let gap = if rt.class == RoadClass::Motorway { 44.0 } else { 34.0 };
+            let n = (len / gap).round().max(1.0) as usize;
+            let both = half > 9.0;
+            for k in 0..n {
+                let s = (k as f32 + 0.5) * len / n as f32;
+                for side in if both { vec![1.0, -1.0] } else { vec![if k % 2 == 0 { 1.0f32 } else { -1.0 }] } {
+                    let (p, d) = (body.at(s), body.dir(s));
+                    let off = half - 0.35;
+                    let foot = p + (left_of(d) * off * side).extend(KERB);
+                    self.lamp(foot, -left_of(d) * side, if both { 9.0 } else { 7.0 }, out);
+                }
+            }
+        }
+        // Street trees on verges and wide medians.
+        if !bridge {
+            for (s, c) in rt.placed().filter(|s| matches!(s.0.kind, StripKind::Verge | StripKind::Median) && s.0.width >= 1.0) {
+                if rt.surface == Surface::Dirt || rt.class == RoadClass::Ring || rt.class == RoadClass::Rural {
+                    continue;
+                }
+                let mut d = 9.0;
+                let mut k = 0u64;
+                while d < len - 12.0 {
+                    let h = hash3(seed, k, (c * 10.0) as i64 as u64);
+                    if rng::unit(h) < 0.62 {
+                        let p = body.at(d) + (left_of(body.dir(d)) * c).extend(KERB);
+                        out.trees.push(TreeSpot { pos: p, kind: if s.kind == StripKind::Median { 2 } else { (seed % 2) as u8 }, size: 0.55 + 0.25 * rng::unit(hash2(h, 1)), seed: h });
+                    }
+                    d += 13.0 + 8.0 * rng::unit(hash2(h, 2));
+                    k += 1;
+                }
+            }
+        }
+        // Barriers on fast roads.
+        if matches!(rt.class, RoadClass::Motorway) && !bridge {
+            let rail = |x: f32| [span((x + 0.03, 0.42), (x + 0.03, 0.78), Mat::Metal, rgb(0xa9adb1)), span((x - 0.03, 0.78), (x - 0.03, 0.42), Mat::Metal, rgb(0xa9adb1))];
+            for (_, c) in rt.placed().filter(|s| s.0.kind == StripKind::Median) {
+                loft(&mut out.detail, body, &rail(c), 0.0);
+                let mut d = 2.0;
+                while d < len {
+                    let p = body.at(d) + (left_of(body.dir(d)) * c).extend(0.0);
+                    out.detail.block(p, body.dir(d), vec3(0.05, 0.05, 0.36), Mat::Metal, rgb(0x8b8f93));
+                    d += 6.0;
+                }
+            }
+        }
+        // Signs, gantries, tolls.
+        for (k, l) in q.links.iter().enumerate().filter(|l| *l.1 != NO_IX) {
+            let link = &self.g.links[*l as usize];
+            let first = &self.g.lanes[link.lanes.start as usize];
+            if seg.ends[if k == 0 { 1 } else { 0 }].gantry && link.len > 60.0 {
+                let s = (link.len - 90.0).max(link.len * 0.3);
+                self.gantry(id, link, s, out);
+            }
+            if link.lanes.is_empty() {
+                continue;
+            }
+            let node = self.net.node(link.to);
+            let give = first.conns.iter().any(|c| self.g.conns[*c as usize].rank >= 4) && !matches!(node.control, Control::Signals(_));
+            let stop = first.conns.iter().any(|c| self.g.conns[*c as usize].stop);
+            if node.segs().len() > 2 && (give || stop) && link.len > 15.0 && link.class != RoadClass::Ring {
+                let d = first.path.end_dir();
+                let foot = first.path.at(first.len - 1.5) + (left_of(d) * (first.width * 0.5 + 0.6)).extend(KERB);
+                self.sign(foot, d, stop, out);
+            }
+            if let Some(t) = &seg.toll {
+                self.toll(link, t.booths, out);
+            }
+        }
+    }
+    fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
+        let c = rgb(0x6d7378);
+        out.detail.drum(foot, 0.09, 0.05, h, 5, Mat::Metal, c);
+        let head = foot + (arm * 1.5).extend(h);
+        out.detail.block(foot + (arm * 0.75).extend(h - 0.06), arm, vec3(0.75, 0.035, 0.035), Mat::Metal, c);
+        out.detail.block(head - Vec3::Z * 0.1, arm, vec3(0.32, 0.13, 0.05), Mat::Lamp, [255, 214, 150, 255]);
+        out.lamps.push(head);
+    }
+    fn sign(&self, foot: Vec3, d: Vec2, stop: bool, out: &mut RoadMesh) {
+        let o = &mut out.detail;
+        o.drum(foot, 0.035, 0.035, 2.3, 4, Mat::Metal, rgb(0x9a9ea2));
+        let c = foot + Vec3::Z * 2.35 - (d * 0.05).extend(0.0);
+        let l = left_of(d).extend(0.0);
+        let face = |o: &mut Mesh, r: f32, k: usize, turn: f32, col: [u8; 4], out: f32| {
+            let p = |i: usize| {
+                let a = turn + i as f32 / k as f32 * std::f32::consts::TAU;
+                c - (d * out).extend(0.0) + l * (a.cos() * r) + Vec3::Z * (a.sin() * r)
+            };
+            for i in 0..k {
+                // Drivers come from behind the sign's back, so both faces are drawn.
+                o.tri([p(i + 1), p(i), c - (d * out).extend(0.0)], Mat::Matte, col);
+                o.tri([p(i), p(i + 1), c - (d * out).extend(0.0)], Mat::Matte, if out > 0.0 { col } else { rgb(0x8b8f93) });
+            }
+        };
+        let red = rgb(0xc02a26);
+        if stop {
+            face(o, 0.42, 8, std::f32::consts::PI / 8.0, red, 0.0);
+            face(o, 0.34, 8, std::f32::consts::PI / 8.0, rgb(0xd4352f), 0.012);
+        } else {
+            let down = -std::f32::consts::FRAC_PI_2;
+            face(o, 0.52, 3, down, red, 0.0);
+            face(o, 0.32, 3, down, rgb(0xf2f0ea), 0.012);
+        }
+    }
+    fn gantry(&self, id: SegId, link: &lwr_world::Link, s: f32, out: &mut RoadMesh) {
+        let lanes: Vec<_> = link.lanes.clone().map(|x| &self.g.lanes[x as usize]).collect();
+        let (Some(first), Some(last)) = (lanes.first(), lanes.last()) else { return };
+        let _ = id;
+        let d = first.path.dir(s);
+        let l = left_of(d);
+        let a = first.path.at(s) + (l * (first.width * 0.5 + 1.1)).extend(0.0);
+        let b = last.path.at(s) - (l * (last.width * 0.5 + 0.8)).extend(0.0);
+        let o = &mut out.detail;
+        let grey = rgb(0x7c8287);
+        for p in [a, b] {
+            o.block(p, d, vec3(0.16, 0.16, 3.3), Mat::Metal, grey);
+        }
+        let m = (a + b) * 0.5;
+        o.block(m + Vec3::Z * 6.4, l, vec3(a.distance(b) * 0.5, 0.18, 0.18), Mat::Metal, grey);
+        for lane in &lanes {
+            let p = lane.path.at(s) + Vec3::Z * 5.5;
+            let w = lane.width * 0.42;
+            o.block(p, d, vec3(0.06, w, 0.85), Mat::Matte, rgb(0x1d6b3c));
+            // Arrow on the board.
+            let turns = lane.conns.iter().fold(0, |a, c| a | self.g.conns[*c as usize].turn.bit());
+            let front = p - (d * 0.075).extend(-0.85);
+            let q = |y: f32, z: f32| front + (l * y).extend(z);
+            let mut bar = |a: [f32; 2], b: [f32; 2]| o.quad([q(b[0], a[1]), q(a[0], a[1]), q(a[0], b[1]), q(b[0], b[1])], Mat::Matte, WHITE);
+            bar([-0.06, -0.6], [0.06, 0.2]);
+            let mut head = |x: f32, z: f32, dx: f32, dz: f32| {
+                let side = [-dz, dx];
+                let t = [q(x + dx * 0.4, z + dz * 0.4), q(x + side[0] * 0.24, z + side[1] * 0.24), q(x - side[0] * 0.24, z - side[1] * 0.24)];
+                o.tri(t, Mat::Matte, WHITE);
+                o.tri([t[0], t[2], t[1]], Mat::Matte, WHITE);
+            };
+            if turns & Turn::Ahead.bit() != 0 || turns == 0 {
+                head(0.0, 0.2, 0.0, 1.0);
+            }
+            if turns & Turn::Left.bit() != 0 {
+                head(0.12, -0.05, 1.0, 0.25);
+            }
+            if turns & Turn::Right.bit() != 0 {
+                head(-0.12, -0.05, -1.0, 0.25);
+            }
+        }
+    }
+    fn toll(&self, link: &lwr_world::Link, booths: bool, out: &mut RoadMesh) {
+        let s = link.len * 0.5;
+        let o = &mut out.detail;
+        let lanes: Vec<_> = link.lanes.clone().map(|x| &self.g.lanes[x as usize]).collect();
+        let (Some(a), Some(b)) = (lanes.first(), lanes.last()) else { return };
+        let d = a.path.dir(s);
+        let l = left_of(d);
+        let mid = (a.path.at(s) + b.path.at(s)) * 0.5;
+        let wide = a.path.at(s).distance(b.path.at(s)) * 0.5 + a.width;
+        if booths {
+            o.block(mid + Vec3::Z * 5.0, d, vec3(4.5, wide + 0.8, 0.3), Mat::Roof, rgb(0x2f6f8f));
+            for k in 0..=lanes.len() {
+                let y = if k == 0 { a.width * 0.5 + 0.1 } else { 0.0 };
+                let p = if k == 0 { a.path.at(s) + (l * y).extend(0.0) } else { lanes[k - 1].path.at(s) - (l * lanes[k - 1].width * 0.5).extend(0.0) };
+                o.block(p, d, vec3(5.0, 0.28, 0.09), Mat::Concrete, KERBSTONE);
+                o.drum(p + (d * 2.6).extend(0.0), 0.12, 0.12, 5.0, 6, Mat::Metal, rgb(0xd8dadc));
+                o.drum(p - (d * 2.6).extend(0.0), 0.12, 0.12, 5.0, 6, Mat::Metal, rgb(0xd8dadc));
+                if k > 0 {
+                    o.block(p + Vec3::Z * 0.1, d, vec3(0.95, 0.3, 1.2), Mat::Body, rgb(0xe9e4d6));
+                    o.block(p + Vec3::Z * 1.1, d, vec3(0.97, 0.32, 0.45), Mat::Glass, rgb(0x2a3a44));
+                    let arm = p + (d * 1.5).extend(1.0);
+                    o.block(arm + (l * 1.2).extend(0.0), l, vec3(1.2, 0.04, 0.05), Mat::Matte, rgb(0xd13a30));
+                }
+            }
+        } else {
+            for (y, lane) in [(1.0f32, a), (-1.0, b)] {
+                let p = lane.path.at(s) + (l * y * (lane.width * 0.5 + 0.7)).extend(0.0);
+                o.block(p, d, vec3(0.18, 0.18, 3.0), Mat::Metal, rgb(0x5b6570));
+            }
+            o.block(mid + Vec3::Z * 5.9, l, vec3(wide, 0.22, 0.2), Mat::Metal, rgb(0x5b6570));
+            for lane in &lanes {
+                o.block(lane.path.at(s) + Vec3::Z * 5.5, d, vec3(0.3, 0.2, 0.18), Mat::Lamp, [90, 200, 255, 255]);
+            }
+        }
+    }
+    fn piers(&self, body: &Path, half: f32, out: &mut RoadMesh) {
+        let len = body.len();
+        let n = (len / 32.0).floor() as usize;
+        for k in 1..=n {
+            let s = k as f32 * len / (n + 1) as f32;
+            let (p, d) = (body.at(s), body.dir(s));
+            let ground = self.terrain.height(p.truncate()).min(p.z);
+            let h = p.z - 1.2 - ground + 1.0;
+            // No column where another road passes below.
+            let clear = |q: Vec2| self.g.nearest_seg(q, 16.0, |x| self.net.seg(x).structure == Structure::Ground && self.g.seg(x).is_some_and(|c| c.centre.nearest(q).1 < self.net.road(x).half() + 0.8 && c.centre.at(c.centre.nearest(q).0).z < p.z - 3.0)).is_none();
+            if h < 2.0 {
+                continue;
+            }
+            let ys = if half > 7.0 { vec![half * 0.55, -half * 0.55] } else { vec![0.0] };
+            for y in ys {
+                let q = p.truncate() + left_of(d) * y;
+                if clear(q) {
+                    out.base.drum(q.extend(ground - 1.0), 0.75, 0.75, h, 8, Mat::Concrete, shade(CONCRETE, 0.9));
+                }
+            }
+            out.base.block((p.truncate()).extend(p.z - 1.9), d, vec3(0.8, half * 0.85, 0.36), Mat::Concrete, shade(CONCRETE, 0.86));
+        }
+    }
+    fn portals(&self, id: SegId, seg: &Segment, q: &SegGeom, out: &mut RoadMesh) {
+        for (n, end) in [(seg.a, 0), (seg.b, 1)] {
+            // Only where the road comes up into the open.
+            if self.net.node(n).segs().iter().all(|s| *s == id || self.net.seg(*s).structure == Structure::Tunnel) {
+                continue;
+            }
+            let c = &q.centre;
+            let half = self.net.road(id).half();
+            let (p, d) = if end == 0 { (c.at(q.trim[0]), c.dir(q.trim[0])) } else { (c.at(c.len() - q.trim[1]), -c.dir(c.len() - q.trim[1])) };
+            let l = left_of(d).extend(0.0);
+            let col = shade(CONCRETE, 0.95);
+            for y in [half + 0.5, -half - 0.5] {
+                out.base.block(p + l * y - Vec3::Z * 0.5, d, vec3(1.0, 0.5, 3.4), Mat::Concrete, col);
+            }
+            out.base.block(p + Vec3::Z * 5.6, d, vec3(1.1, half + 1.2, 0.8), Mat::Concrete, col);
+            // The dark inside.
+            let deep = c.sub(if end == 0 { q.trim[0] } else { (c.len() - q.trim[1] - 30.0).max(0.0) }, if end == 0 { (q.trim[0] + 30.0).min(c.len()) } else { c.len() - q.trim[1] });
+            let dark = [26, 26, 28, 255];
+            loft(&mut out.base, &deep, &[span((half, 0.0), (-half, 0.0), Mat::Matte, dark), span((half, 5.6), (half, 0.0), Mat::Matte, dark), span((-half, 0.0), (-half, 5.6), Mat::Matte, dark), span((-half, 5.6), (half, 5.6), Mat::Matte, dark)], 0.0);
+        }
+    }
+    fn footbridge(&self, body: &Path, half: f32, out: &mut RoadMesh) {
+        let c = rgb(0x8a6f58);
+        let rail = rgb(0x4a6a78);
+        loft(&mut out.base, body, &[
+            span((half, 0.0), (-half, 0.0), Mat::Concrete, CONCRETE),
+            span((half, -0.5), (half, 0.0), Mat::Metal, rail),
+            span((-half, 0.0), (-half, -0.5), Mat::Metal, rail),
+            span((-half, -0.5), (half, -0.5), Mat::Concrete, c),
+            span((half, 1.0), (half, 1.1), Mat::Metal, rail),
+            span((half, 1.1), (half, 1.0), Mat::Metal, rail),
+            span((-half, 1.0), (-half, 1.1), Mat::Metal, rail),
+            span((-half, 1.1), (-half, 1.0), Mat::Metal, rail),
+        ], 0.0);
+        let mut d = 0.5;
+        while d < body.len() {
+            let (p, f) = (body.at(d), body.dir(d));
+            for y in [half, -half] {
+                out.detail.block(p + (left_of(f) * y).extend(0.0), f, vec3(0.03, 0.03, 0.55), Mat::Metal, rail);
+            }
+            d += 2.0;
+        }
+        self.piers(body, half, out);
+    }
+
+    // ------------------------------------------------------------------ junctions
+    pub fn junction(&self, n: NodeId, out: &mut RoadMesh) {
+        let Some(j) = self.g.junction(n) else { return };
+        for c in &j.conns {
+            let k = &self.g.conns[*c as usize];
+            ribbon(out, &k.path, 1.2, self.g.lanes.len() as u32 + *c);
+        }
+        let node = self.net.node(n);
+        if j.arms.is_empty() || j.arms.iter().all(|a| self.net.seg(a.seg).structure == Structure::Tunnel) {
+            return;
+        }
+        let raised = j.arms.iter().any(|a| self.net.seg(a.seg).structure == Structure::Bridge);
+        let edges: Vec<ArmEdge> = j.arms.iter().filter_map(|a| self.arm_edge(a)).collect();
+        if edges.len() < 2 {
+            if let Some(e) = edges.first() {
+                self.dead_end(e, out);
+            }
+            return;
+        }
+        let path_only = j.arms.iter().all(|a| self.net.road(a.seg).class == RoadClass::Path);
+        let wearing = j.arms.iter().map(|a| self.net.road(a.seg)).max_by_key(|r| r.class).unwrap();
+        let (mat, tint) = match wearing.surface {
+            Surface::Dirt => (Mat::Dirt, [150, 104, 72, 255]),
+            Surface::Paved => (Mat::Paving, [142, 104, 86, 255]),
+            _ if path_only => (Mat::Concrete, CONCRETE),
+            _ => (Mat::Asphalt, [74, 74, 76, 255]),
+        };
+        let mut inner: Vec<Vec3> = vec![];
+        let k = edges.len();
+        for i in 0..k {
+            let (a, b) = (&edges[i], &edges[(i + 1) % k]);
+            inner.push(a.right);
+            inner.push(a.left);
+            let low = corner(a.left, a.dir, b.right, b.dir);
+            let high = corner(a.outer_left, a.dir, b.outer_right, b.dir);
+            // Pavement round the corner, or a grass edge on open roads.
+            let paved = a.pave_left || b.pave_right;
+            let (m, c, h) = if paved { (Mat::Paving, PAVING, KERB) } else { (Mat::Grass, GRASS, 0.0) };
+            let steps = low.len();
+            for s in 0..steps - 1 {
+                let up = |p: Vec3| p + Vec3::Z * h;
+                let (l0, l1, h0, h1) = (low[s], low[s + 1], high[s], high[s + 1]);
+                if l0.distance(h0) + l1.distance(h1) > 0.05 {
+                    out.base.quad([up(l0), up(h0), up(h1), up(l1)], m, c);
+                    if paved {
+                        out.detail.quad([up(l0), up(l1), l1, l0], Mat::Concrete, KERBSTONE);
+                    }
+                }
+                // Skirt or deck edge outside.
+                let away = |p: Vec3, q: Vec3| {
+                    let t = (q - p).truncate().normalize_or_zero();
+                    vec2(-t.y, t.x)
+                };
+                let o = -away(h0, h1);
+                if raised {
+                    let low0 = h0 - Vec3::Z * 1.2;
+                    let low1 = h1 - Vec3::Z * 1.2;
+                    if h0.distance(h1) > 0.3 {
+                        out.base.quad([low1, low0, up(h0), up(h1)], Mat::Concrete, CONCRETE);
+                    }
+                } else if h0.distance(h1) > 0.05 {
+                    let e = (o * 2.6).extend(-1.1);
+                    out.base.quad([up(h1), up(h0), h0 + e, h1 + e], Mat::Grass, GRASS);
+                }
+            }
+            inner.extend(&low[1..steps - 1]);
+        }
+        let centre = node.pos.extend(edges.iter().map(|e| e.mid.z).sum::<f32>() / k as f32);
+        let start = out.base.v.len() as u32;
+        out.base.vert(centre, Vec3::Z, mat, tint, centre.truncate());
+        for p in &inner {
+            out.base.vert(*p, Vec3::Z, mat, tint, p.truncate());
+        }
+        let m = inner.len() as u32;
+        for i in 0..m {
+            out.base.i.extend([start, start + 1 + i, start + 1 + (i + 1) % m]);
+        }
+        if raised {
+            for i in 0..inner.len() {
+                let d = Vec3::Z * 1.2;
+                out.base.tri([centre - d, inner[(i + 1) % inner.len()] - d, inner[i] - d], Mat::Concrete, shade(CONCRETE, 0.7));
+            }
+        }
+        // Merges and slip roads can leave the outline: pave under every path.
+        if mat == Mat::Asphalt {
+            for c in &j.conns {
+                let c = &self.g.conns[*c as usize];
+                loft(&mut out.base, &c.path, &[span((1.9, -0.012), (-1.9, -0.012), mat, tint)], 0.0);
+            }
+        }
+        self.junction_marks(n, j, &edges, &inner, centre, out);
+    }
+    fn junction_marks(&self, n: NodeId, j: &Junction, edges: &[ArmEdge], inner: &[Vec3], centre: Vec3, out: &mut RoadMesh) {
+        let node = self.net.node(n);
+        if node.crossing {
+            for e in edges.iter().filter(|e| e.pave_left || e.pave_right) {
+                let w = e.left.distance(e.right);
+                let count = (w / 1.0).floor().max(2.0) as i32;
+                let mut pad = Pad { out: &mut out.detail, o: e.mid, d: e.dir, grade: 0.0 };
+                let from = left_of(e.dir).dot((e.right - e.mid).truncate());
+                for i in 0..count {
+                    let y = from + (i as f32 + 0.25) * w / count as f32;
+                    pad.quad([[-3.2, y], [-0.7, y], [-0.7, y + 0.5], [-3.2, y + 0.5]], WHITE);
+                }
+            }
+        }
+        if node.keep_clear {
+            // Yellow hatching, clipped to the junction outline.
+            let poly: Vec<Vec2> = inner.iter().map(|p| centre.truncate() + (p.truncate() - centre.truncate()) * 0.86).collect();
+            let d = edges[0].dir;
+            for turn in [0.785, -0.785] {
+                let f = rotate(d, turn);
+                let l = left_of(f);
+                for k in -14..=14 {
+                    let o = centre.truncate() + l * k as f32 * 1.9;
+                    let mut cuts: Vec<f32> = vec![];
+                    for i in 0..poly.len() {
+                        let (a, b) = (poly[i] - o, poly[(i + 1) % poly.len()] - o);
+                        let (sa, sb) = (a.dot(l), b.dot(l));
+                        if (sa > 0.0) != (sb > 0.0) {
+                            cuts.push(a.lerp(b, sa / (sa - sb)).dot(f));
+                        }
+                    }
+                    cuts.sort_by(f32::total_cmp);
+                    for c in cuts.chunks_exact(2) {
+                        let p = |x: f32, y: f32| (o + f * x + l * y).extend(centre.z + 0.014);
+                        out.detail.quad([p(c[0], -0.07), p(c[1], -0.07), p(c[1], 0.07), p(c[0], 0.07)], Mat::Paint, YELLOW);
+                    }
+                }
+            }
+        }
+        // The island of a roundabout is planted by its ring; mini islands get a painted dot.
+        let _ = j;
+    }
+    fn dead_end(&self, e: &ArmEdge, out: &mut RoadMesh) {
+        // A closed end gets a row of bollards.
+        let w = e.outer_left.distance(e.outer_right);
+        let l = left_of(e.dir);
+        if e.gate {
+            return;
+        }
+        for i in 0..(w / 1.8) as i32 {
+            let p = e.outer_right + (l * (0.9 + i as f32 * 1.8)).extend(0.0) + (e.dir * 0.4).extend(0.0);
+            out.detail.drum(p, 0.1, 0.08, 0.8, 5, Mat::Matte, if i % 2 == 0 { rgb(0xc7372f) } else { rgb(0xe8e6de) });
+        }
+    }
+    fn arm_edge(&self, a: &lwr_world::graph::Arm) -> Option<ArmEdge> {
+        let q = self.g.seg(a.seg)?;
+        let rt = self.net.road(a.seg);
+        let len = q.centre.len();
+        let s = if a.end == 0 { q.trim[0] } else { len - q.trim[1] };
+        let mid = q.centre.at(s);
+        let f = q.centre.dir(s);
+        let (dir, (l, r)) = if a.end == 0 { (f, rt.carriageway()) } else { (-f, { let c = rt.carriageway(); (c.1, c.0) }) };
+        let side = left_of(dir);
+        let off = |x: f32| mid + (side * x).extend(0.0);
+        let half = rt.half();
+        let at_edge = mid.truncate().abs().max_element() > lwr_world::terrain::HALF - 60.0;
+        let pave = |outer: f32, inner: f32| outer - inner > 0.3 && rt.has_pavement();
+        Some(ArmEdge { mid, dir, left: off(l), right: off(-r), outer_left: off(half), outer_right: off(-half), pave_left: pave(half, l), pave_right: pave(half, r), gate: at_edge })
+    }
+
+    /// Grass, planting or water on the island of a roundabout.
+    pub fn island(&self, ring: &[SegId], out: &mut RoadMesh) {
+        let pts: Vec<Vec3> = ring.iter().filter_map(|s| self.g.seg(*s).map(|q| (q, self.net.road(*s).half()))).flat_map(|(q, h)| q.centre.points().iter().enumerate().map(move |(i, p)| *p - (left_of(q.centre.dir(q.centre.distances()[i])) * h).extend(0.0)).collect::<Vec<_>>()).collect();
+        if pts.len() < 6 {
+            return;
+        }
+        let c = pts.iter().sum::<Vec3>() / pts.len() as f32;
+        let mut order: Vec<Vec3> = pts.clone();
+        order.sort_by(|a, b| {
+            let g = |p: &Vec3| (p.y - c.y).atan2(p.x - c.x);
+            g(a).total_cmp(&g(b))
+        });
+        let r = pts.iter().map(|p| p.distance(c)).fold(f32::MAX, f32::min);
+        let h = if r < 6.0 { 0.12 } else { 0.35 };
+        for i in 0..order.len() {
+            let (a, b) = (order[i], order[(i + 1) % order.len()]);
+            let up = Vec3::Z * h;
+            let (ia, ib) = (a.lerp(c, 0.12) + up, b.lerp(c, 0.12) + up);
+            out.base.quad([a, b, ib, ia], Mat::Concrete, KERBSTONE);
+            out.base.tri([ia, ib, c + up * 1.6], if r < 6.0 { Mat::Paving } else { Mat::Grass }, if r < 6.0 { PAVING } else { GRASS });
+        }
+        if r > 9.0 {
+            let n = (r / 4.0) as u64;
+            for i in 0..n {
+                let h2 = hash3(c.x.to_bits() as u64, c.y.to_bits() as u64, i);
+                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let d = r * (0.25 + 0.35 * rng::unit(h2));
+                out.trees.push(TreeSpot { pos: c + vec3(a.cos() * d, a.sin() * d, h), kind: (h2 >> 8 & 1) as u8 + 1, size: 0.6 + 0.3 * rng::unit(hash2(h2, 3)), seed: h2 });
+            }
+        }
+    }
+}
+
+struct ArmEdge {
+    mid: Vec3,
+    /// Leaving the junction.
+    dir: Vec2,
+    left: Vec3,
+    right: Vec3,
+    outer_left: Vec3,
+    outer_right: Vec3,
+    pave_left: bool,
+    pave_right: bool,
+    /// Edge of the map.
+    gate: bool,
+}
+
+/// A rounded corner from one road edge to the next, always the same number of points.
+fn corner(a: Vec3, da: Vec2, b: Vec3, db: Vec2) -> Vec<Vec3> {
+    const N: usize = 7;
+    let (p, q) = (a.truncate(), b.truncate());
+    let den = lwr_core::geom::cross(da, db);
+    let mut c = (p + q) * 0.5;
+    if den.abs() > 0.05 {
+        // Follow both edges back towards the junction until they meet.
+        let s = lwr_core::geom::cross(q - p, db) / den;
+        let t = lwr_core::geom::cross(q - p, da) / den;
+        if s < 0.5 && t < 0.5 && s > -70.0 && t > -70.0 {
+            c = p + da * s;
+        }
+    }
+    (0..N)
+        .map(|i| {
+            let t = i as f32 / (N - 1) as f32;
+            (p * (1.0 - t) * (1.0 - t) + c * 2.0 * t * (1.0 - t) + q * t * t).extend(a.z + (b.z - a.z) * t)
+        })
+        .collect()
+}
+
+fn ribbon(out: &mut RoadMesh, path: &Path, half: f32, id: u32) {
+    let mut prev = [0u32; 2];
+    for (i, (p, s)) in path.points().iter().zip(path.distances()).enumerate() {
+        let l = left_of(path.dir(*s)) * half;
+        let k = [out.lanes.len() as u32, out.lanes.len() as u32 + 1];
+        out.lanes.push(LaneVert { pos: (*p + l.extend(0.05)).to_array(), id });
+        out.lanes.push(LaneVert { pos: (*p - l.extend(-0.05)).to_array(), id });
+        if i > 0 {
+            out.lane_ix.extend([prev[0], prev[1], k[1], prev[0], k[1], k[0]]);
+        }
+        prev = k;
+    }
+}

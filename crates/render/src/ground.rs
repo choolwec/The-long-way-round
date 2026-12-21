@@ -1,0 +1,283 @@
+//! Terrain fitted to the roads, land colours and water.
+use crate::mesh::*;
+use bytemuck::{Pod, Zeroable};
+use lwr_core::grid::Aabb;
+use lwr_core::*;
+use lwr_world::terrain::{HALF, N, STEP};
+use lwr_world::{AreaMap, LaneGraph, World};
+use rayon::prelude::*;
+
+/// Tiles along one side; each has `CELLS` grid cells a side.
+pub const TILES: usize = 10;
+pub const CELLS: usize = (N - 1) / TILES;
+/// Vertices along a tile side, with a ring that hangs down to hide cracks.
+const SIDE: usize = CELLS + 3;
+pub const STEPS: [usize; 4] = [1, 2, 5, 10];
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct WaterVert {
+    pub pos: [f32; 2],
+    pub depth: f32,
+}
+
+pub struct Ground {
+    pub height: Vec<f32>,
+}
+
+impl Ground {
+    /// Cuts and fills the land to meet every road.
+    pub fn new(w: &World, g: &LaneGraph) -> Self {
+        let t = &w.terrain;
+        let mut height: Vec<f32> = (0..N * N).map(|i| t.sample(i % N, i / N)).collect();
+        // Height of the nearest road, by distance to its edge.
+        let mut near: Vec<(f32, f32)> = vec![(f32::MAX, 0.0); N * N];
+        let mut low: Vec<f32> = vec![f32::MAX; N * N];
+        for (id, s) in w.net.segs().iter() {
+            if s.structure == Structure::Tunnel {
+                continue;
+            }
+            let Some(q) = g.seg(id) else { continue };
+            let half = w.net.road(id).half();
+            let bridge = s.structure == Structure::Bridge;
+            let bb = Aabb::of(q.centre.points().iter().map(|p| p.truncate())).grow(half + 30.0);
+            let ix = |v: f32| (((v + HALF) / STEP).floor().max(0.0) as usize).min(N - 1);
+            for y in ix(bb.min.y)..=ix(bb.max.y) {
+                for x in ix(bb.min.x)..=ix(bb.max.x) {
+                    let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
+                    let (along, d) = q.centre.nearest(p);
+                    let d = d - half;
+                    let z = q.centre.at(along).z;
+                    let k = y * N + x;
+                    if bridge {
+                        // A bridge only needs headroom beneath it.
+                        if d < 17.0 {
+                            low[k] = low[k].min(z - 1.7);
+                        }
+                        continue;
+                    }
+                    if d < 17.0 {
+                        low[k] = low[k].min(z - 0.22);
+                    }
+                    if d < near[k].0 {
+                        near[k] = (d, z);
+                    }
+                }
+            }
+        }
+        for k in 0..N * N {
+            let (d, z) = near[k];
+            if d < 26.0 {
+                let f = ((26.0 - d) / 22.0).clamp(0.0, 1.0);
+                let f = f * f * (3.0 - 2.0 * f);
+                height[k] += (z - 0.3 - height[k]) * f;
+            }
+            height[k] = height[k].min(low[k]);
+        }
+        Self { height }
+    }
+    fn at(&self, x: isize, y: isize) -> f32 {
+        let c = |v: isize| v.clamp(0, N as isize - 1) as usize;
+        self.height[c(y) * N + c(x)]
+    }
+    pub fn sample(&self, p: Vec2) -> f32 {
+        let q = ((p + Vec2::splat(HALF)) / STEP).clamp(Vec2::ZERO, Vec2::splat((N - 1) as f32 - 0.001));
+        let (x, y) = (q.x as isize, q.y as isize);
+        let f = q - vec2(x as f32, y as f32);
+        let a = self.at(x, y) + (self.at(x + 1, y) - self.at(x, y)) * f.x;
+        let b = self.at(x, y + 1) + (self.at(x + 1, y + 1) - self.at(x, y + 1)) * f.x;
+        a + (b - a) * f.y
+    }
+
+    pub fn tile(&self, w: &World, tx: usize, ty: usize) -> Vec<Vert> {
+        let mut v = Vec::with_capacity(SIDE * SIDE);
+        for j in 0..SIDE {
+            for i in 0..SIDE {
+                let ci = (i as isize - 1).clamp(0, CELLS as isize);
+                let cj = (j as isize - 1).clamp(0, CELLS as isize);
+                let hang = i == 0 || j == 0 || i == SIDE - 1 || j == SIDE - 1;
+                let (x, y) = ((tx * CELLS) as isize + ci, (ty * CELLS) as isize + cj);
+                let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
+                let z = self.at(x, y);
+                let n = vec3(self.at(x - 1, y) - self.at(x + 1, y), self.at(x, y - 1) - self.at(x, y + 1), 2.0 * STEP).normalize();
+                let (c, town) = land(w, p, z, n.z);
+                let mut m = Mesh::default();
+                m.vert(p.extend(if hang { z - 8.0 } else { z }), n, Mat::Grass, [c[0], c[1], c[2], (town * 255.0) as u8], Vec2::ZERO);
+                v.push(m.v[0]);
+            }
+        }
+        v
+    }
+    /// Index list for each detail level of a tile.
+    pub fn indices() -> Vec<Vec<u32>> {
+        STEPS
+            .iter()
+            .map(|s| {
+                let at = |i: usize, j: usize| (j * SIDE + i) as u32;
+                let mut line: Vec<usize> = (0..=CELLS / s).map(|k| k * s + 1).collect();
+                line.insert(0, 0);
+                line.push(SIDE - 1);
+                let mut v = vec![];
+                for b in line.windows(2) {
+                    for a in line.windows(2) {
+                        let (p, q, r, t) = (at(a[0], b[0]), at(a[1], b[0]), at(a[1], b[1]), at(a[0], b[1]));
+                        v.extend([p, q, r, p, r, t]);
+                    }
+                }
+                v
+            })
+            .collect()
+    }
+
+    /// The land beyond the map, so the horizon is not a cliff.
+    pub fn apron(&self, w: &World) -> Mesh {
+        let mut m = Mesh::default();
+        let far = 3.4;
+        let e = N - 1;
+        let step = 5;
+        let edge: Vec<(usize, usize)> = (0..e).step_by(step).map(|i| (i, 0)).chain((0..e).step_by(step).map(|i| (e, i))).chain((0..e).step_by(step).map(|i| (e - i, e))).chain((0..e).step_by(step).map(|i| (0, e - i))).collect();
+        let ids: Vec<[u32; 2]> = edge
+            .iter()
+            .map(|(x, y)| {
+                let p = vec2(*x as f32 * STEP - HALF, *y as f32 * STEP - HALF);
+                let z = self.at(*x as isize, *y as isize);
+                let (c, _) = land(w, p, z, 1.0);
+                let out = z + if z > 1.0 { 25.0 + 60.0 * rng::fbm(77, p.x / 900.0, p.y / 900.0, 2).max(0.0) } else { 0.0 };
+                [m.vert(p.extend(z), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO), m.vert((p * far).extend(out), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO)]
+            })
+            .collect();
+        for i in 0..ids.len() {
+            let (a, b) = (ids[i], ids[(i + 1) % ids.len()]);
+            m.i.extend([a[0], a[1], b[1], a[0], b[1], b[0]]);
+        }
+        m
+    }
+
+    pub fn water(&self) -> (Vec<WaterVert>, Vec<u32>) {
+        const S: usize = 2;
+        let n = (N - 1) / S;
+        let wet: Vec<bool> = (0..n * n).into_par_iter().map(|k| (0..=S).any(|j| (0..=S).any(|i| self.at(((k % n) * S + i) as isize, ((k / n) * S + j) as isize) < 0.4))).collect();
+        let mut v = vec![];
+        let mut ix = vec![];
+        let mut map = vec![u32::MAX; (n + 1) * (n + 1)];
+        let mut vert = |x: usize, y: usize, v: &mut Vec<WaterVert>| {
+            let k = y * (n + 1) + x;
+            if map[k] == u32::MAX {
+                map[k] = v.len() as u32;
+                let mut p = vec2((x * S) as f32 * STEP - HALF, (y * S) as f32 * STEP - HALF);
+                let depth = -self.at((x * S) as isize, (y * S) as isize);
+                // Water at the edge runs on to the horizon.
+                for a in 0..2 {
+                    if p[a].abs() >= HALF - 1.0 {
+                        p[a] *= 3.4;
+                    }
+                }
+                v.push(WaterVert { pos: p.to_array(), depth });
+            }
+            map[k]
+        };
+        for y in 0..n {
+            for x in 0..n {
+                if wet[y * n + x] {
+                    let (a, b, c, d) = (vert(x, y, &mut v), vert(x + 1, y, &mut v), vert(x + 1, y + 1, &mut v), vert(x, y + 1, &mut v));
+                    ix.extend([a, b, c, a, c, d]);
+                }
+            }
+        }
+        (v, ix)
+    }
+}
+
+/// Ground colour and how built-up it is.
+fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32) {
+    // Areas fade into each other.
+    let mut c = Vec3::ZERO;
+    let mut town = 0.0;
+    let j = vec2(rng::noise(5, p.x / 60.0, p.y / 60.0), rng::noise(6, p.x / 60.0, p.y / 60.0)) * 26.0;
+    for o in [vec2(-28.0, -28.0), vec2(28.0, -28.0), vec2(28.0, 28.0), vec2(-28.0, 28.0)] {
+        let q = (p + o + j).clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0));
+        let a = w.areas.cells[AreaMap::index(q)];
+        let (k, t) = match a.kind {
+            AreaType::Residential if a.level <= 1 => (vec3(0.57, 0.46, 0.32), 0.5),
+            AreaType::Residential => (vec3(0.41, 0.47, 0.25), 0.3),
+            AreaType::Commercial => (vec3(0.53, 0.50, 0.45), 0.9),
+            AreaType::Industry => (vec3(0.55, 0.49, 0.42), 0.8),
+            AreaType::Escarpment => (vec3(0.40, 0.45, 0.24), 0.0),
+            AreaType::Water => (vec3(0.45, 0.47, 0.28), 0.0),
+            AreaType::Countryside => (field(q), 0.0),
+        };
+        c += k * 0.25;
+        town += t * 0.25;
+    }
+    // Damp green by the water, sand at the edge, red rock on steep slopes.
+    let wet = (1.0 - (z - 1.5) / 7.0).clamp(0.0, 1.0);
+    c = c.lerp(vec3(0.33, 0.44, 0.19), wet * 0.55 * (1.0 - town));
+    c = c.lerp(vec3(0.72, 0.62, 0.45), ((1.6 - z) / 1.4).clamp(0.0, 1.0) * 0.8);
+    c = c.lerp(vec3(0.50, 0.34, 0.25), ((0.95 - up) * 9.0).clamp(0.0, 1.0));
+    c *= 0.94 + 0.1 * rng::fbm(8, p.x / 230.0, p.y / 230.0, 2);
+    let f = |x: f32| (x.clamp(0.0, 1.0) * 255.0) as u8;
+    ([f(c.x), f(c.y), f(c.z), 255], town)
+}
+/// Patchwork of fields and bush.
+fn field(p: Vec2) -> Vec3 {
+    let a = 0.35f32;
+    let q = vec2(p.x * a.cos() - p.y * a.sin(), p.x * a.sin() + p.y * a.cos());
+    let bush = rng::fbm(41, p.x / 700.0, p.y / 700.0, 2);
+    if bush > 0.02 {
+        return vec3(0.44, 0.45, 0.23);
+    }
+    let cell = (q / vec2(210.0, 130.0)).floor();
+    match hash3(9, cell.x as i64 as u64, cell.y as i64 as u64) % 6 {
+        0 => vec3(0.34, 0.46, 0.18),
+        1 => vec3(0.67, 0.58, 0.32),
+        2 => vec3(0.53, 0.36, 0.25),
+        3 => vec3(0.40, 0.48, 0.21),
+        4 => vec3(0.72, 0.63, 0.38),
+        _ => vec3(0.56, 0.50, 0.28),
+    }
+}
+
+/// Wild and garden trees, the same every time for the same map.
+pub fn trees(w: &World, g: &LaneGraph, ground: &Ground) -> Vec<crate::roads::TreeSpot> {
+    let gap = 16.0;
+    let n = (2.0 * HALF / gap) as usize;
+    (0..n * n)
+        .into_par_iter()
+        .filter_map(|k| {
+            let h = hash2(w.seed ^ 0x7ee, k as u64);
+            let p = vec2((k % n) as f32 + rng::unit(h), (k / n) as f32 + rng::unit(hash2(h, 1))) * gap - Vec2::splat(HALF);
+            let c = w.areas.cells[AreaMap::index(p.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))];
+            let thick = rng::fbm(41, p.x / 700.0, p.y / 700.0, 2) * 0.5 + rng::fbm(43, p.x / 160.0, p.y / 160.0, 2) * 0.5;
+            let share = match c.kind {
+                AreaType::Countryside => (0.10 + thick * 1.1).clamp(0.012, 0.6),
+                AreaType::Escarpment => (0.28 + thick).clamp(0.05, 0.75),
+                // Gardens everywhere, thickening into small groves.
+                AreaType::Residential => [0.10, 0.26, 0.24, 0.20][c.level.min(3) as usize] + (thick * 1.6).max(0.0),
+                AreaType::Commercial => 0.10 + (thick * 1.3).max(0.0),
+                AreaType::Industry => 0.05 + (thick * 0.5).max(0.0),
+                AreaType::Water => 0.0,
+            };
+            if rng::unit(hash2(h, 2)) > share {
+                return None;
+            }
+            let z = ground.sample(p);
+            if z < 1.0 || w.terrain.slope(p) > 0.55 {
+                return None;
+            }
+            if w.grid.query(&Aabb::around(p, 4.0)).into_iter().any(|b| w.buildings[b].obb.distance(p) < 2.6) {
+                return None;
+            }
+            if g.nearest_seg(p, 24.0, |s| w.net.seg(s).structure != Structure::Tunnel && g.seg(s).is_some_and(|q| q.centre.nearest(p).1 < w.net.road(s).half() + 2.5)).is_some() {
+                return None;
+            }
+            let r = rng::unit(hash2(h, 3));
+            let by_water = z < 5.0;
+            let kind = match c.kind {
+                AreaType::Countryside => if by_water && r < 0.4 { 2 } else if r < 0.72 { 0 } else { 1 },
+                AreaType::Escarpment => if by_water && r < 0.5 { 2 } else if r < 0.4 { 0 } else { 1 },
+                _ => if r < 0.2 { 2 } else if r < 0.4 { 0 } else { 1 },
+            };
+            Some(crate::roads::TreeSpot { pos: p.extend(z - 0.1), kind, size: 0.75 + 0.6 * rng::unit(hash2(h, 4)), seed: h })
+        })
+        .collect()
+}

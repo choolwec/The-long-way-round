@@ -1,0 +1,955 @@
+//! Owns the GPU side: buffers for the standing city, pipelines and the passes of a frame.
+use crate::camera::{self, Camera};
+use crate::gpu::*;
+use crate::ground::{self, Ground};
+use crate::houses::{self, Part, Parts, SHAPES};
+use crate::mesh::*;
+use crate::models::*;
+use crate::roads::{LaneVert, Maker, RoadMesh, TreeSpot};
+use crate::scene::{Glow, Scene};
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Vec4};
+use lwr_core::slab::Key;
+use lwr_core::*;
+use lwr_world::terrain::HALF;
+use lwr_world::{AreaMap, LaneGraph, World};
+use rayon::prelude::*;
+use std::hash::{Hash, Hasher};
+use wgpu::*;
+
+const CHUNK: f32 = 500.0;
+const CHUNKS: usize = 12;
+const HDR: TextureFormat = TextureFormat::Rgba16Float;
+const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quality {
+    /// Internal size as a share of the window.
+    pub scale: f32,
+    /// Shadow map size; 0 turns shadows off.
+    pub shadows: u32,
+    pub occlusion: bool,
+    /// Multiplies how far small things are drawn.
+    pub reach: f32,
+}
+impl Default for Quality {
+    fn default() -> Self {
+        Self { scale: 0.67, shadows: 2048, occlusion: true, reach: 1.0 }
+    }
+}
+
+/// How the city is looked at this frame.
+#[derive(Clone, Debug)]
+pub struct View {
+    pub camera: Camera,
+    /// Seconds since the game was opened, for water, clouds and lamps.
+    pub time: f32,
+    pub hour: f32,
+    /// Cloud, rain and fog, 0 to 1.
+    pub weather: Vec3,
+    /// Greys the city so overlay colours stand out.
+    pub overlay: f32,
+    /// Shows the area map on the ground.
+    pub zones: f32,
+}
+impl Default for View {
+    fn default() -> Self {
+        Self { camera: Camera::default(), time: 0.0, hour: 12.0, weather: Vec3::ZERO, overlay: 0.0, zones: 0.0 }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Globals {
+    view_proj: Mat4,
+    inv_view_proj: Mat4,
+    prev_view_proj: Mat4,
+    still_view_proj: Mat4,
+    shadow: [Mat4; 2],
+    cam: Vec4,
+    sun: Vec4,
+    sun_col: Vec4,
+    zenith: Vec4,
+    horizon: Vec4,
+    ground: Vec4,
+    screen: Vec4,
+    jitter: Vec4,
+    misc: Vec4,
+    look: Vec4,
+}
+
+struct Chunk {
+    key: u64,
+    house_key: u64,
+    lo: Vec3,
+    hi: Vec3,
+    base: [Bag; 2],
+    detail: [Bag; 2],
+    lanes: [Bag; 2],
+    /// Parts by shape, then far and near.
+    parts: [[Bag; 2]; SHAPES],
+    trees: [Bag; 3],
+    street_trees: Vec<TreeSpot>,
+    lamps: Vec<Vec3>,
+    pub bays: Vec<(Vec3, Vec2)>,
+}
+
+struct Targets {
+    scene: TextureView,
+    depth: TextureView,
+    ao: TextureView,
+    history: [TextureView; 2],
+    ao_bind: BindGroup,
+    shade_bind: BindGroup,
+    resolve_bind: [BindGroup; 2],
+    final_bind: [BindGroup; 2],
+    size: (u32, u32),
+    out: (u32, u32),
+}
+
+struct Pipes {
+    stat: RenderPipeline,
+    inst: RenderPipeline,
+    facade: RenderPipeline,
+    sky: RenderPipeline,
+    water: RenderPipeline,
+    glow: RenderPipeline,
+    lane: RenderPipeline,
+    line: RenderPipeline,
+    faint: RenderPipeline,
+    rain: RenderPipeline,
+    sh_stat: RenderPipeline,
+    sh_inst: RenderPipeline,
+    sh_facade: RenderPipeline,
+    ao: RenderPipeline,
+    shade: RenderPipeline,
+    resolve: RenderPipeline,
+    last: RenderPipeline,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Counts {
+    pub triangles: u64,
+    pub draws: u32,
+}
+
+pub struct Renderer {
+    pub device: Device,
+    pub queue: Queue,
+    pub quality: Quality,
+    pub counts: Counts,
+    pipes: Pipes,
+    globals: Buffer,
+    bind0: BindGroup,
+    layout0: BindGroupLayout,
+    noise: TextureView,
+    wrap: Sampler,
+    clampy: Sampler,
+    cmp: Sampler,
+    zone_tex: Texture,
+    lane_col: Bag,
+    shadow_views: Vec<TextureView>,
+    shadow_bind: BindGroup,
+    shadow_layout: BindGroupLayout,
+    shadow_pick: [BindGroup; 2],
+    shadow_size: u32,
+    post_layout: BindGroupLayout,
+    targets: Option<Targets>,
+    flip: usize,
+    fresh: bool,
+    frame: u32,
+    prev: Mat4,
+    far_shadow: Option<(Vec3, Vec2, Mat4)>,
+    // Standing things.
+    chunks: Vec<Chunk>,
+    ground: Option<Ground>,
+    tiles: Vec<(Bag, Vec3, Vec3, u64)>,
+    tile_ix: Vec<Bag>,
+    apron: [Bag; 2],
+    water: [Bag; 2],
+    wild: Vec<Vec<TreeSpot>>,
+    shapes: Vec<[Bag; 2]>,
+    models: Vec<[[Bag; 2]; 2]>,
+    insts: Bag,
+    glows: Bag,
+    lines: Bag,
+    zone_px: Vec<u8>,
+}
+
+const fn attr(format: VertexFormat, offset: u64, shader_location: u32) -> VertexAttribute {
+    VertexAttribute { format, offset, shader_location }
+}
+const VERT: [VertexAttribute; 4] = [attr(VertexFormat::Float32x3, 0, 0), attr(VertexFormat::Snorm8x4, 12, 1), attr(VertexFormat::Unorm8x4, 16, 2), attr(VertexFormat::Sint16x2, 20, 3)];
+const INST: [VertexAttribute; 6] = [attr(VertexFormat::Float32x3, 0, 4), attr(VertexFormat::Float32, 12, 5), attr(VertexFormat::Float32x2, 16, 6), attr(VertexFormat::Float32, 24, 7), attr(VertexFormat::Uint32, 28, 8), attr(VertexFormat::Unorm8x4, 32, 9)];
+const PART: [VertexAttribute; 8] = [attr(VertexFormat::Float32x3, 0, 4), attr(VertexFormat::Float32, 12, 5), attr(VertexFormat::Float32x2, 16, 6), attr(VertexFormat::Float32x2, 24, 7), attr(VertexFormat::Unorm8x4, 32, 8), attr(VertexFormat::Unorm8x4, 36, 9), attr(VertexFormat::Uint32, 40, 10), attr(VertexFormat::Uint32, 44, 11)];
+fn buffers(per: u64, step: VertexStepMode, attributes: &[VertexAttribute]) -> Option<VertexBufferLayout<'_>> {
+    Some(VertexBufferLayout { array_stride: per, step_mode: step, attributes })
+}
+
+impl Renderer {
+    /// `out` must be a plain format, not an sRGB one: the last pass encodes colours itself.
+    pub fn new(device: Device, queue: Queue, out: TextureFormat) -> Self {
+        let d = &device;
+        let entry = |binding, visibility, ty| BindGroupLayoutEntry { binding, visibility, ty, count: None };
+        let both = ShaderStages::VERTEX_FRAGMENT;
+        let tex = |depth: bool, dim| BindingType::Texture { sample_type: if depth { TextureSampleType::Depth } else { TextureSampleType::Float { filterable: true } }, view_dimension: dim, multisampled: false };
+        let uniform = BindingType::Buffer { ty: BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None };
+        let layout0 = d.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("shared"),
+            entries: &[
+                entry(0, both, uniform),
+                entry(1, both, tex(false, TextureViewDimension::D2)),
+                entry(2, both, BindingType::Sampler(SamplerBindingType::Filtering)),
+                entry(3, both, BindingType::Sampler(SamplerBindingType::Filtering)),
+                entry(4, both, tex(false, TextureViewDimension::D2)),
+                entry(5, ShaderStages::VERTEX, BindingType::Buffer { ty: BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }),
+            ],
+        });
+        let shadow_layout = d.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("shadow"), entries: &[entry(0, ShaderStages::FRAGMENT, tex(true, TextureViewDimension::D2Array)), entry(1, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Comparison))] });
+        let pick_layout = d.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("shadow pick"), entries: &[entry(0, ShaderStages::VERTEX, uniform)] });
+        let post_layout = d.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("post"), entries: &[entry(0, ShaderStages::FRAGMENT, tex(false, TextureViewDimension::D2)), entry(1, ShaderStages::FRAGMENT, tex(true, TextureViewDimension::D2)), entry(2, ShaderStages::FRAGMENT, tex(false, TextureViewDimension::D2))] });
+        let sampler = |mode, compare| d.create_sampler(&SamplerDescriptor { address_mode_u: mode, address_mode_v: mode, mag_filter: FilterMode::Linear, min_filter: FilterMode::Linear, mipmap_filter: MipmapFilterMode::Linear, compare, ..Default::default() });
+        let (wrap, clampy, cmp) = (sampler(AddressMode::Repeat, None), sampler(AddressMode::ClampToEdge, None), sampler(AddressMode::ClampToEdge, Some(CompareFunction::LessEqual)));
+        let globals = d.create_buffer(&BufferDescriptor { label: Some("globals"), size: size_of::<Globals>() as u64, usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST, mapped_at_creation: false });
+        let noise = noise(d, &queue);
+        let zone_tex = d.create_texture(&TextureDescriptor { label: Some("zones"), size: Extent3d { width: 60, height: 60, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format: TextureFormat::Rgba8Unorm, usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST, view_formats: &[] });
+        let lane_col = Bag::new(d, BufferUsages::STORAGE, 1 << 18);
+        let bind0 = Self::shared(d, &layout0, &globals, &noise, &wrap, &clampy, &zone_tex, &lane_col);
+        let shadow_pick = [0u32, 1].map(|k| {
+            let b = fixed(d, &queue, BufferUsages::UNIFORM, &[[k, 0, 0, 0]]);
+            d.create_bind_group(&BindGroupDescriptor { label: None, layout: &pick_layout, entries: &[BindGroupEntry { binding: 0, resource: b.buf.as_entire_binding() }] })
+        });
+        let (shadow_views, shadow_bind) = Self::shadow_maps(d, &shadow_layout, &cmp, 2048);
+
+        // Shaders: one shared head, then each file.
+        let common = include_str!("shaders/common.wgsl");
+        // Passes that do not read shadows must not declare them.
+        let bare = &common[..common.find("@group(1)").unwrap()];
+        let helpers = {
+            let a = common.find("fn srgb").unwrap();
+            let b = common.find("fn sky(").unwrap();
+            let c = common.find("fn hash21").unwrap();
+            format!("{}{}", &common[a..b], &common[c..])
+        };
+        let module = |s: String| d.create_shader_module(ShaderModuleDescriptor { label: None, source: ShaderSource::Wgsl(s.into()) });
+        let scene = include_str!("shaders/scene.wgsl");
+        let facade = include_str!("shaders/facade.wgsl");
+        let m_scene = module(format!("{common}{scene}"));
+        let m_facade = module(format!("{common}{facade}"));
+        let m_extra = module(format!("{common}{}", include_str!("shaders/extra.wgsl")));
+        let m_post = module(format!("{bare}{helpers}{}", include_str!("shaders/post.wgsl")));
+        let shadow_head = format!("{bare}{helpers}{}", include_str!("shaders/shadow.wgsl"));
+        let cut = |s: &str| s[..s.find("@vertex").unwrap()].to_string();
+        let place = &scene[scene.find("fn place").unwrap()..scene.find("@vertex fn vs_inst").unwrap()];
+        let m_sh_scene = module(format!(
+            "{shadow_head}{}{place}
+            @vertex fn vs_static(v: VIn) -> @builtin(position) vec4f {{ return G.shadow[which.layer.x] * vec4f(v.pos, 1.0); }}
+            @vertex fn vs_inst(v: VIn, i: IIn) -> @builtin(position) vec4f {{ return G.shadow[which.layer.x] * vec4f(place(v, i).p, 1.0); }}",
+            cut(scene)
+        ));
+        let m_sh_facade = module(format!("{shadow_head}{}@vertex fn vs(v: VIn, i: PIn) -> @builtin(position) vec4f {{ return G.shadow[which.layer.x] * vec4f(put(v, i).p, 1.0); }}", cut(facade)));
+
+        let lay = |g: &[&BindGroupLayout]| d.create_pipeline_layout(&PipelineLayoutDescriptor { label: None, bind_group_layouts: &g.iter().map(|x| Some(*x)).collect::<Vec<_>>(), immediate_size: 0 });
+        let l_scene = lay(&[&layout0, &shadow_layout]);
+        let l_shadow = lay(&[&layout0, &pick_layout]);
+        let l_post = lay(&[&layout0, &post_layout]);
+        let vert = buffers(24, VertexStepMode::Vertex, &VERT);
+        let inst = buffers(size_of::<Inst>() as u64, VertexStepMode::Instance, &INST);
+        let part = buffers(size_of::<Part>() as u64, VertexStepMode::Instance, &PART);
+        let two = |a| [attr(VertexFormat::Float32x3, 0, 0), attr(a, 12, 1)];
+        let (lane_a, line_a) = (two(VertexFormat::Uint32), two(VertexFormat::Unorm8x4));
+        let water_a = [attr(VertexFormat::Float32x2, 0, 0), attr(VertexFormat::Float32, 8, 1)];
+        let glow_a = [attr(VertexFormat::Float32x3, 0, 0), attr(VertexFormat::Float32x2, 12, 1), attr(VertexFormat::Float32x2, 20, 2), attr(VertexFormat::Unorm8x4, 28, 3)];
+        let add = BlendState { color: BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add }, alpha: BlendComponent::REPLACE };
+        let mul = BlendState { color: BlendComponent { src_factor: BlendFactor::Dst, dst_factor: BlendFactor::Zero, operation: BlendOperation::Add }, alpha: BlendComponent { src_factor: BlendFactor::Zero, dst_factor: BlendFactor::One, operation: BlendOperation::Add } };
+        #[allow(clippy::too_many_arguments)]
+        let pipe = |layout: &PipelineLayout, m: &ShaderModule, vs: &str, fs: Option<&str>, bufs: &[Option<VertexBufferLayout>], format: Option<TextureFormat>, blend: Option<BlendState>, depth: Option<(bool, CompareFunction, i32)>, cull: Option<Face>| {
+            let targets = [format.map(|format| ColorTargetState { format, blend, write_mask: ColorWrites::ALL })];
+            d.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(vs),
+                layout: Some(layout),
+                vertex: VertexState { module: m, entry_point: Some(vs), compilation_options: Default::default(), buffers: bufs },
+                primitive: PrimitiveState { cull_mode: cull, ..Default::default() },
+                depth_stencil: depth.map(|(write, compare, bias)| DepthStencilState { format: DEPTH, depth_write_enabled: Some(write), depth_compare: Some(compare), stencil: Default::default(), bias: DepthBiasState { constant: bias, slope_scale: if bias != 0 { 2.0 } else { 0.0 }, clamp: 0.0 } }),
+                multisample: Default::default(),
+                fragment: fs.map(|f| FragmentState { module: m, entry_point: Some(f), compilation_options: Default::default(), targets: &targets }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        use CompareFunction::*;
+        let back = Some(Face::Back);
+        let solid = Some((true, GreaterEqual, 0));
+        let test = Some((false, GreaterEqual, 0));
+        let through = Some((false, Always, 0));
+        let cast = Some((true, LessEqual, 1));
+        let alpha = Some(BlendState::ALPHA_BLENDING);
+        let hdr = Some(HDR);
+        let lane_b = [buffers(16, VertexStepMode::Vertex, &lane_a)];
+        let line_b = [buffers(16, VertexStepMode::Vertex, &line_a)];
+        let pipes = Pipes {
+            stat: pipe(&l_scene, &m_scene, "vs_static", Some("fs"), std::slice::from_ref(&vert), hdr, None, solid, back),
+            inst: pipe(&l_scene, &m_scene, "vs_inst", Some("fs"), &[vert.clone(), inst.clone()], hdr, None, solid, back),
+            facade: pipe(&l_scene, &m_facade, "vs", Some("fs"), &[vert.clone(), part.clone()], hdr, None, solid, back),
+            sky: pipe(&l_scene, &m_extra, "vs_sky", Some("fs_sky"), &[], hdr, None, test, None),
+            water: pipe(&l_scene, &m_extra, "vs_water", Some("fs_water"), &[buffers(12, VertexStepMode::Vertex, &water_a)], hdr, alpha, solid, None),
+            glow: pipe(&l_scene, &m_extra, "vs_glow", Some("fs_glow"), &[buffers(32, VertexStepMode::Instance, &glow_a)], hdr, Some(add), test, None),
+            lane: pipe(&l_scene, &m_extra, "vs_lane", Some("fs_line"), &lane_b, hdr, alpha, test, None),
+            line: pipe(&l_scene, &m_extra, "vs_line", Some("fs_line"), &line_b, hdr, alpha, test, None),
+            faint: pipe(&l_scene, &m_extra, "vs_line", Some("fs_faint"), &line_b, hdr, alpha, through, None),
+            rain: pipe(&l_scene, &m_extra, "vs_rain", Some("fs_rain"), &[], hdr, alpha, test, None),
+            sh_stat: pipe(&l_shadow, &m_sh_scene, "vs_static", None, std::slice::from_ref(&vert), None, None, cast, None),
+            sh_inst: pipe(&l_shadow, &m_sh_scene, "vs_inst", None, &[vert.clone(), inst], None, None, cast, None),
+            sh_facade: pipe(&l_shadow, &m_sh_facade, "vs", None, &[vert, part], None, None, cast, None),
+            ao: pipe(&l_post, &m_post, "vs_full", Some("fs_ao"), &[], Some(TextureFormat::R8Unorm), None, None, None),
+            shade: pipe(&l_post, &m_post, "vs_full", Some("fs_shade"), &[], hdr, Some(mul), None, None),
+            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], hdr, None, None, None),
+            last: pipe(&l_post, &m_post, "vs_full", Some("fs_final"), &[], Some(out), None, None, None),
+        };
+        let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
+        let shapes = shape_meshes().iter().map(mesh).collect();
+        let models = crate::models::all().iter().map(|p| [mesh(&p[0]), mesh(&p[1])]).collect();
+        let v = BufferUsages::VERTEX;
+        let pair = || [Bag::new(d, v, 64), Bag::new(d, BufferUsages::INDEX, 64)];
+        let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
+        let (apron, water) = (pair(), pair());
+        let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
+        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), device, queue }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: &TextureView, wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
+        let z = zones.create_view(&Default::default());
+        d.create_bind_group(&BindGroupDescriptor {
+            label: Some("shared"),
+            layout: l,
+            entries: &[
+                BindGroupEntry { binding: 0, resource: g.as_entire_binding() },
+                BindGroupEntry { binding: 1, resource: BindingResource::TextureView(noise) },
+                BindGroupEntry { binding: 2, resource: BindingResource::Sampler(wrap) },
+                BindGroupEntry { binding: 3, resource: BindingResource::Sampler(clampy) },
+                BindGroupEntry { binding: 4, resource: BindingResource::TextureView(&z) },
+                BindGroupEntry { binding: 5, resource: lanes.buf.as_entire_binding() },
+            ],
+        })
+    }
+    fn shadow_maps(d: &Device, l: &BindGroupLayout, cmp: &Sampler, size: u32) -> (Vec<TextureView>, BindGroup) {
+        let t = d.create_texture(&TextureDescriptor { label: Some("shadows"), size: Extent3d { width: size, height: size, depth_or_array_layers: 2 }, mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format: DEPTH, usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+        let layers = (0..2).map(|k| t.create_view(&TextureViewDescriptor { dimension: Some(TextureViewDimension::D2), base_array_layer: k, array_layer_count: Some(1), ..Default::default() })).collect();
+        let all = t.create_view(&TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..Default::default() });
+        let bind = d.create_bind_group(&BindGroupDescriptor { label: None, layout: l, entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureView(&all) }, BindGroupEntry { binding: 1, resource: BindingResource::Sampler(cmp) }] });
+        (layers, bind)
+    }
+
+    /// Prepares images for an output size at the current quality.
+    fn fit(&mut self, w: u32, h: u32) {
+        let s = self.quality.scale.clamp(0.35, 1.0);
+        let size = (((w as f32 * s) as u32).max(16), ((h as f32 * s) as u32).max(16));
+        if self.targets.as_ref().is_some_and(|t| t.size == size && t.out == (w, h)) {
+            return;
+        }
+        let d = &self.device;
+        let scene = target(d, size.0, size.1, HDR);
+        let depth = target(d, size.0, size.1, DEPTH);
+        let ao = target(d, size.0 / 2, size.1 / 2, TextureFormat::R8Unorm);
+        let history = [target(d, w, h, HDR), target(d, w, h, HDR)];
+        let bind = |a: &TextureView, c: &TextureView| d.create_bind_group(&BindGroupDescriptor { label: None, layout: &self.post_layout, entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureView(a) }, BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&depth) }, BindGroupEntry { binding: 2, resource: BindingResource::TextureView(c) }] });
+        self.targets = Some(Targets {
+            ao_bind: bind(&self.noise, &self.noise),
+            shade_bind: bind(&self.noise, &ao),
+            resolve_bind: [bind(&scene, &history[1]), bind(&scene, &history[0])],
+            final_bind: [bind(&history[0], &self.noise), bind(&history[1], &self.noise)],
+            scene,
+            depth,
+            ao,
+            history,
+            size,
+            out: (w, h),
+        });
+        self.fresh = true;
+    }
+
+    // ------------------------------------------------------------------ the standing city
+    /// Brings meshes up to date with the world. Only parts of the city that changed are rebuilt.
+    pub fn set_world(&mut self, w: &World, g: &LaneGraph, now: f64) {
+        let first = self.chunks.is_empty();
+        let mut segs: Vec<Vec<SegId>> = vec![vec![]; CHUNKS * CHUNKS];
+        let mut nodes: Vec<Vec<NodeId>> = vec![vec![]; CHUNKS * CHUNKS];
+        let mut homes: Vec<Vec<BuildingId>> = vec![vec![]; CHUNKS * CHUNKS];
+        w.net.segs().iter().for_each(|(k, s)| segs[chunk_of(s.curve.at(0.5))].push(k));
+        w.net.nodes().iter().for_each(|(k, n)| nodes[chunk_of(n.pos)].push(k));
+        w.buildings.iter().for_each(|(k, b)| homes[chunk_of(b.obb.c)].push(k));
+        // Roundabout islands: closed one-way loops of ring segments.
+        let islands = rings(w);
+        let keys: Vec<(u64, u64)> = (0..CHUNKS * CHUNKS)
+            .into_par_iter()
+            .map(|c| {
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                for s in &segs[c] {
+                    let x = w.net.seg(*s);
+                    (s.slot(), x.road, x.structure as u8, x.no_overtaking, x.parking_removed, x.toll.is_some_and(|t| t.booths), x.toll.is_some()).hash(&mut h);
+                    x.ends.iter().for_each(|e| e.gantry.hash(&mut h));
+                    if let Some(q) = g.seg(*s) {
+                        q.centre.points().iter().for_each(|p| p.to_array().map(f32::to_bits).hash(&mut h));
+                        q.trim.map(f32::to_bits).hash(&mut h);
+                        for l in q.links.iter().filter(|l| **l != NO_IX) {
+                            for x in g.links[*l as usize].lanes.clone() {
+                                let lane = &g.lanes[x as usize];
+                                (x, lane.solid_right.to_bits(), lane.rule_mask.map(|m| m.0.0)).hash(&mut h);
+                                lane.conns.iter().for_each(|c| {
+                                    let c = &g.conns[*c as usize];
+                                    (c.turn as u8, c.stop, c.rank >= 4).hash(&mut h)
+                                });
+                            }
+                        }
+                    }
+                }
+                for n in &nodes[c] {
+                    let x = w.net.node(*n);
+                    (x.crossing, x.keep_clear, matches!(x.control, lwr_world::Control::Signals(_))).hash(&mut h);
+                    if let Some(j) = g.junction(*n) {
+                        j.arms.iter().for_each(|a| (a.seg.slot(), w.net.seg(a.seg).road, a.trim.to_bits()).hash(&mut h));
+                        j.conns.iter().for_each(|c| (*c, g.conns[*c as usize].path.end().to_array().map(f32::to_bits)).hash(&mut h));
+                    }
+                }
+                let mut b = std::collections::hash_map::DefaultHasher::new();
+                for x in &homes[c] {
+                    let o = &w.buildings[*x];
+                    (x.slot(), o.seed, o.height.to_bits(), if o.ready > now { ((o.ready - now) * 4.0) as i64 } else { -1 }).hash(&mut b);
+                }
+                (h.finish(), b.finish())
+            })
+            .collect();
+        let urban = |p: Vec2| w.areas.cells[AreaMap::index(p.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))].urban();
+        let maker = Maker { net: &w.net, g, terrain: &w.terrain, urban: &urban };
+        let stale = |c: usize| self.chunks.get(c).is_none_or(|x| x.key != keys[c].0);
+        let made: Vec<Option<RoadMesh>> = (0..CHUNKS * CHUNKS)
+            .into_par_iter()
+            .map(|c| {
+                stale(c).then(|| {
+                    let mut m = RoadMesh::default();
+                    segs[c].iter().for_each(|s| maker.segment(*s, &mut m));
+                    nodes[c].iter().for_each(|n| maker.junction(*n, &mut m));
+                    islands.iter().filter(|r| chunk_of(w.net.seg(r[0]).curve.at(0.5)) == c).for_each(|r| maker.island(r, &mut m));
+                    m
+                })
+            })
+            .collect();
+        let roads_changed = made.iter().any(|m| m.is_some());
+        let (d, q) = (&self.device, &self.queue);
+        let v = BufferUsages::VERTEX;
+        let empty = |u| Bag::new(d, u, 64);
+        if first {
+            self.chunks = (0..CHUNKS * CHUNKS)
+                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), street_trees: vec![], lamps: vec![], bays: vec![] })
+                .collect();
+        }
+        for (c, m) in made.into_iter().enumerate() {
+            let Some(m) = m else { continue };
+            let x = &mut self.chunks[c];
+            x.key = keys[c].0;
+            x.base[0].set(d, q, &m.base.v);
+            x.base[1].set(d, q, &m.base.i);
+            x.detail[0].set(d, q, &m.detail.v);
+            x.detail[1].set(d, q, &m.detail.i);
+            x.lanes[0].set::<LaneVert>(d, q, &m.lanes);
+            x.lanes[1].set(d, q, &m.lane_ix);
+            (x.street_trees, x.lamps, x.bays) = (m.trees, m.lamps, m.bays);
+        }
+        // Land follows the roads.
+        if roads_changed {
+            let ground = Ground::new(w, g);
+            let tiles: Vec<(Vec<Vert>, u64)> = (0..ground::TILES * ground::TILES)
+                .into_par_iter()
+                .map(|k| {
+                    let v = ground.tile(w, k % ground::TILES, k / ground::TILES);
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    bytemuck::cast_slice::<Vert, u8>(&v).hash(&mut h);
+                    let key = h.finish();
+                    (v, key)
+                })
+                .collect();
+            for (k, (t, key)) in tiles.into_iter().enumerate() {
+                if self.tiles.get(k).is_some_and(|x| x.3 == key) {
+                    continue;
+                }
+                let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+                t.iter().for_each(|x| (lo, hi) = (lo.min(x.pos.into()), hi.max(x.pos.into())));
+                if self.tiles.len() <= k {
+                    self.tiles.push((Bag::new(d, v, t.len() as u64 * 24), lo, hi, key));
+                }
+                self.tiles[k].0.set(d, q, &t);
+                (self.tiles[k].1, self.tiles[k].2, self.tiles[k].3) = (lo, hi, key);
+            }
+            if first {
+                let a = ground.apron(w);
+                self.apron[0].set(d, q, &a.v);
+                self.apron[1].set(d, q, &a.i);
+            }
+            let (wv, wi) = ground.water();
+            self.water[0].set(d, q, &wv);
+            self.water[1].set(d, q, &wi);
+            self.ground = Some(ground);
+        }
+        let homes_changed: Vec<bool> = (0..CHUNKS * CHUNKS).map(|c| self.chunks[c].house_key != keys[c].1).collect();
+        let parts: Vec<Option<Parts>> = (0..CHUNKS * CHUNKS)
+            .into_par_iter()
+            .map(|c| {
+                homes_changed[c].then(|| {
+                    let mut p = Parts::default();
+                    homes[c].iter().for_each(|b| houses::building(&w.buildings[*b], now, &mut p));
+                    p
+                })
+            })
+            .collect();
+        for (c, p) in parts.into_iter().enumerate() {
+            let Some(p) = p else { continue };
+            let x = &mut self.chunks[c];
+            x.house_key = keys[c].1;
+            for s in 0..SHAPES {
+                x.parts[s][0].set(d, q, &p.far[s]);
+                x.parts[s][1].set(d, q, &p.near[s]);
+            }
+        }
+        if roads_changed || homes_changed.iter().any(|x| *x) {
+            let wild = ground::trees(w, g, self.ground.as_ref().unwrap());
+            self.wild = vec![vec![]; CHUNKS * CHUNKS];
+            wild.into_iter().for_each(|t| self.wild[chunk_of(t.pos.truncate())].push(t));
+            for (c, x) in self.chunks.iter_mut().enumerate() {
+                let mut by: [Vec<Inst>; 3] = Default::default();
+                for t in self.wild[c].iter().chain(&x.street_trees) {
+                    let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
+                    // One jacaranda in seven is in flower.
+                    let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
+                    by[t.kind as usize].push(Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col });
+                }
+                by.iter().enumerate().for_each(|(k, v)| {
+                    x.trees[k].set(d, q, v);
+                });
+                let (cx, cy) = ((c % CHUNKS) as f32, (c / CHUNKS) as f32);
+                let lo = vec2(cx, cy) * CHUNK - Vec2::splat(HALF);
+                let tall = homes[c].iter().map(|b| w.buildings[*b].ground + w.buildings[*b].height * 1.4).fold(14.0f32, f32::max);
+                let land = self.ground.as_ref().unwrap();
+                let floor = [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(0.5, 0.5)].map(|o| land.sample(lo + o * CHUNK));
+                x.lo = (lo - Vec2::splat(60.0)).extend(floor.iter().fold(f32::MAX, |a, b| a.min(*b)) - 25.0);
+                x.hi = (lo + Vec2::splat(CHUNK + 60.0)).extend(floor.iter().fold(f32::MIN, |a, b| a.max(*b)) + 25.0 + tall);
+            }
+        }
+        self.far_shadow = None;
+    }
+    /// Height of the drawn land.
+    pub fn land(&self, p: Vec2) -> f32 {
+        self.ground.as_ref().map_or(0.0, |g| g.sample(p))
+    }
+    /// Where the ray from the eye meets the land.
+    pub fn pick(&self, c: &Camera, at: Vec2, aspect: f32) -> Option<Vec3> {
+        let (o, d) = (c.eye(), c.ray(at, aspect));
+        let mut t = 0.0;
+        let mut last = 0.0;
+        while t < 9000.0 {
+            let p = o + d * t;
+            let h = p.z - self.land(p.truncate()).max(0.0);
+            if h < 0.0 {
+                let (mut a, mut b) = (last, t);
+                for _ in 0..14 {
+                    let m = (a + b) * 0.5;
+                    let q = o + d * m;
+                    if q.z < self.land(q.truncate()).max(0.0) { b = m } else { a = m }
+                }
+                return Some(o + d * b);
+            }
+            last = t;
+            t += (h * 0.6).clamp(1.5, 60.0);
+        }
+        None
+    }
+    /// Kerbside spaces near a point.
+    pub fn bays(&self, p: Vec2, r: f32) -> impl Iterator<Item = &[(Vec3, Vec2)]> {
+        self.chunks.iter().filter(move |c| c.lo.truncate().cmplt(p + Vec2::splat(r)).all() && c.hi.truncate().cmpgt(p - Vec2::splat(r)).all()).map(|c| c.bays.as_slice())
+    }
+    /// Colour per lane, then per connector, as 0xAABBGGRR; alpha 0 hides it.
+    pub fn set_lane_colours(&mut self, c: &[u32]) {
+        if !c.is_empty() && self.lane_col.set(&self.device, &self.queue, c) {
+            self.bind0 = Self::shared(&self.device, &self.layout0, &self.globals, &self.noise, &self.wrap, &self.clampy, &self.zone_tex, &self.lane_col);
+        }
+    }
+    /// Colour per area cell for the ground overlay.
+    pub fn set_zones(&mut self, c: &[[u8; 4]]) {
+        let bytes: Vec<u8> = c.iter().flatten().copied().collect();
+        if bytes.len() == 60 * 60 * 4 && bytes != self.zone_px {
+            self.queue.write_texture(self.zone_tex.as_image_copy(), &bytes, TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(240), rows_per_image: None }, Extent3d { width: 60, height: 60, depth_or_array_layers: 1 });
+            self.zone_px = bytes;
+        }
+    }
+
+    // ------------------------------------------------------------------ a frame
+    pub fn draw(&mut self, enc: &mut CommandEncoder, out: &TextureView, size: (u32, u32), view: &View, scene: &Scene) {
+        self.fit(size.0, size.1);
+        if self.quality.shadows > 0 && self.quality.shadows != self.shadow_size {
+            self.shadow_size = self.quality.shadows;
+            (self.shadow_views, self.shadow_bind) = Self::shadow_maps(&self.device, &self.shadow_layout, &self.cmp, self.shadow_size);
+            self.far_shadow = None;
+        }
+        let cam = &view.camera;
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let eye = cam.eye();
+        let l = camera::light(view.hour, view.weather.x, view.weather.y, view.weather.z);
+        let still = cam.matrix(aspect);
+        // Sixteen-step sub-pixel pattern.
+        self.frame = self.frame.wrapping_add(1);
+        let k = self.frame % 16 + 1;
+        let halton = |b: u32| {
+            let (mut i, mut f, mut r) = (k, 1.0, 0.0);
+            while i > 0 {
+                f /= b as f32;
+                r += f * (i % b) as f32;
+                i /= b;
+            }
+            r - 0.5
+        };
+        let j = vec2(halton(2), halton(3));
+        let t = self.targets.as_ref().unwrap();
+        let inner = vec2(t.size.0 as f32, t.size.1 as f32);
+        let shift = Mat4::from_translation((j * 2.0 / inner).extend(0.0));
+        let vp = shift * still;
+
+        // Shadows: a close map every frame, a wide one only when the light or the view has moved.
+        let near_r = (cam.distance * 0.62).clamp(70.0, 420.0);
+        let far_r = (cam.distance * 2.6).clamp(700.0, 2400.0);
+        let light_at = |c: Vec3, r: f32| {
+            let up = if l.dir.z > 0.98 { Vec3::Y } else { Vec3::Z };
+            let v = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, -l.dir, up);
+            // Move in whole texels so edges do not crawl.
+            let texel = 2.0 * r / self.shadow_size as f32;
+            let mut q = v.transform_point3(c);
+            q.x = (q.x / texel).round() * texel;
+            q.y = (q.y / texel).round() * texel;
+            glam::camera::rh::proj::directx::orthographic(q.x - r, q.x + r, q.y - r, q.y + r, -q.z - 900.0, -q.z + 900.0) * v
+        };
+        let ahead = cam.forward().truncate().normalize_or_zero();
+        let near_at = cam.target + (ahead * near_r * 0.25).extend(0.0);
+        let far_at = cam.target + (ahead * far_r * 0.3).extend(0.0);
+        let shadows = self.quality.shadows > 0 && l.strength > 0.02;
+        let stale = self.far_shadow.is_none_or(|(d, c, _)| d.dot(l.dir) < 0.999_94 || c.distance(far_at.truncate()) > far_r * 0.12);
+        let near_m = light_at(near_at, near_r);
+        if stale && shadows {
+            self.far_shadow = Some((l.dir, far_at.truncate(), light_at(far_at, far_r)));
+        }
+        let far_m = self.far_shadow.map_or(near_m, |f| f.2);
+        let g = Globals {
+            view_proj: vp,
+            inv_view_proj: still.inverse(),
+            prev_view_proj: self.prev,
+            still_view_proj: still,
+            shadow: [near_m, far_m],
+            cam: eye.extend(view.time),
+            sun: l.dir.extend(l.strength),
+            sun_col: l.sun.extend(l.night),
+            zenith: l.zenith.extend(l.cloud),
+            horizon: l.horizon.extend(l.fog),
+            ground: l.bounce.extend(view.weather.y),
+            screen: Vec4::new(inner.x, inner.y, 1.0 / inner.x, 1.0 / inner.y),
+            jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
+            misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
+            look: cam.forward().extend(view.weather.y),
+        };
+        self.prev = still;
+        self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
+
+        // Moving things share one instance buffer.
+        let mut all: Vec<Inst> = vec![];
+        let mut runs: Vec<(usize, usize, std::ops::Range<u32>)> = vec![];
+        for (m, v) in scene.models.iter().enumerate() {
+            for (lod, list) in v.iter().enumerate().filter(|x| !x.1.is_empty()) {
+                let a = all.len() as u32;
+                all.extend_from_slice(list);
+                runs.push((m, lod, a..all.len() as u32));
+            }
+        }
+        self.insts.set(&self.device, &self.queue, &all);
+        let planes = frustum(&still);
+        let seen: Vec<(usize, f32)> = self.chunks.iter().enumerate().filter(|(_, c)| visible(&planes, c.lo, c.hi)).map(|(i, c)| (i, gap(eye, c.lo + vec3(60.0, 60.0, 0.0), c.hi - vec3(60.0, 60.0, 0.0)))).collect();
+        let mut glows = scene.glows.clone();
+        if l.night > 0.15 {
+            for (c, _) in seen.iter().filter(|x| x.1 < 1100.0) {
+                for p in self.chunks[*c].lamps.iter().filter(|p| p.distance(eye) < 1300.0) {
+                    let k = l.night * 0.62;
+                    glows.push(Glow { pos: [p.x, p.y, p.z - 8.0 + 0.9], dir: [1.0, 0.0], size: [15.0, 15.0], col: [(150.0 * k) as u8, (108.0 * k) as u8, (62.0 * k) as u8, 255] });
+                }
+            }
+        }
+        // Pools lie on the ground, whatever the height of the lamp.
+        for w in glows.iter_mut().filter(|w| w.col[3] == 255) {
+            w.pos[2] = w.pos[2].max(self.ground.as_ref().map_or(0.0, |g| g.sample(vec2(w.pos[0], w.pos[1]))) + 0.45);
+        }
+        self.glows.set(&self.device, &self.queue, &glows);
+        self.lines.set(&self.device, &self.queue, &scene.lines);
+        let mut n = Counts::default();
+        let t = self.targets.as_ref().unwrap();
+        let reach = self.quality.reach;
+
+        if shadows {
+            for layer in 0..2 {
+                if layer == 1 && !stale {
+                    continue;
+                }
+                let (m, r, c) = if layer == 0 { (near_m, near_r, near_at) } else { (far_m, far_r, far_at) };
+                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("shadow"), color_attachments: &[], depth_stencil_attachment: Some(depth_at(&self.shadow_views[layer], 1.0)), ..Default::default() });
+                p.set_bind_group(0, &self.bind0, &[]);
+                p.set_bind_group(1, &self.shadow_pick[layer], &[]);
+                let box_planes = frustum_box(&m);
+                let _ = c;
+                let in_light: Vec<usize> = (0..self.chunks.len()).filter(|i| visible(&box_planes, self.chunks[*i].lo, self.chunks[*i].hi)).collect();
+                p.set_pipeline(&self.pipes.sh_stat);
+                for i in &in_light {
+                    mesh_draw(&mut p, &self.chunks[*i].base, &mut n);
+                    if layer == 0 && r < 260.0 {
+                        mesh_draw(&mut p, &self.chunks[*i].detail, &mut n);
+                    }
+                }
+                p.set_pipeline(&self.pipes.sh_facade);
+                for i in &in_light {
+                    for s in 0..SHAPES {
+                        self.solids(&mut p, *i, s, 0, &mut n);
+                        if layer == 0 && r < 200.0 {
+                            self.solids(&mut p, *i, s, 1, &mut n);
+                        }
+                    }
+                }
+                p.set_pipeline(&self.pipes.sh_inst);
+                for i in &in_light {
+                    for k in 0..3 {
+                        let near = layer == 0 && r < 160.0;
+                        self.wood(&mut p, *i, k, !near as usize, &mut n);
+                    }
+                }
+                if layer == 0 {
+                    p.set_vertex_buffer(1, self.insts.buf.slice(..));
+                    for (m, lod, range) in runs.iter().filter(|r| r.0 != Model::Pin as usize) {
+                        inst_draw(&mut p, &self.models[*m][(*lod).max((r > 160.0) as usize)], range.clone(), &mut n);
+                    }
+                }
+            }
+        }
+        {
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("scene"), color_attachments: &[colour(&t.scene, true)], depth_stencil_attachment: Some(depth_at(&t.depth, 0.0)), ..Default::default() });
+            p.set_bind_group(0, &self.bind0, &[]);
+            p.set_bind_group(1, &self.shadow_bind, &[]);
+            // Nearest first, so hidden pixels are cheap.
+            let mut seen = seen.clone();
+            seen.sort_by(|a, b| a.1.total_cmp(&b.1));
+            p.set_pipeline(&self.pipes.facade);
+            for (i, d) in &seen {
+                for s in 0..SHAPES {
+                    self.solids(&mut p, *i, s, 0, &mut n);
+                    if *d < 650.0 * reach {
+                        self.solids(&mut p, *i, s, 1, &mut n);
+                    }
+                }
+            }
+            p.set_pipeline(&self.pipes.inst);
+            p.set_vertex_buffer(1, self.insts.buf.slice(..));
+            for (m, lod, range) in &runs {
+                inst_draw(&mut p, &self.models[*m][*lod], range.clone(), &mut n);
+            }
+            for (i, d) in &seen {
+                for k in 0..3 {
+                    if *d < 2600.0 * reach {
+                        self.wood(&mut p, *i, k, (*d > 190.0 * reach) as usize, &mut n);
+                    }
+                }
+            }
+            p.set_pipeline(&self.pipes.stat);
+            for (i, d) in &seen {
+                mesh_draw(&mut p, &self.chunks[*i].base, &mut n);
+                if *d < 1100.0 * reach {
+                    mesh_draw(&mut p, &self.chunks[*i].detail, &mut n);
+                }
+            }
+            for (b, lo, hi, _) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
+                let d = gap(eye, *lo, *hi);
+                let lod = [500.0, 1500.0, 3200.0].iter().filter(|x| d > **x * reach).count();
+                let ix = &self.tile_ix[lod];
+                p.set_vertex_buffer(0, b.buf.slice(..));
+                p.set_index_buffer(ix.buf.slice(..), IndexFormat::Uint32);
+                p.draw_indexed(0..ix.count, 0, 0..1);
+                n.draws += 1;
+                n.triangles += ix.count as u64 / 3;
+            }
+            mesh_draw(&mut p, &self.apron, &mut n);
+            p.set_pipeline(&self.pipes.sky);
+            p.draw(0..3, 0..1);
+            p.set_pipeline(&self.pipes.water);
+            mesh_draw(&mut p, &self.water, &mut n);
+        }
+        if self.quality.occlusion {
+            {
+                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("occlusion"), color_attachments: &[colour(&t.ao, true)], ..Default::default() });
+                p.set_pipeline(&self.pipes.ao);
+                p.set_bind_group(0, &self.bind0, &[]);
+                p.set_bind_group(1, &t.ao_bind, &[]);
+                p.draw(0..3, 0..1);
+            }
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("shade"), color_attachments: &[colour(&t.scene, false)], ..Default::default() });
+            p.set_pipeline(&self.pipes.shade);
+            p.set_bind_group(0, &self.bind0, &[]);
+            p.set_bind_group(1, &t.shade_bind, &[]);
+            p.draw(0..3, 0..1);
+        }
+        {
+            // See-through things, after occlusion so they stay clean.
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("overlay"), color_attachments: &[colour(&t.scene, false)], depth_stencil_attachment: Some(RenderPassDepthStencilAttachment { view: &t.depth, depth_ops: Some(Operations { load: LoadOp::Load, store: StoreOp::Store }), stencil_ops: None }), ..Default::default() });
+            p.set_bind_group(0, &self.bind0, &[]);
+            p.set_bind_group(1, &self.shadow_bind, &[]);
+            if self.glows.count > 0 {
+                p.set_pipeline(&self.pipes.glow);
+                p.set_vertex_buffer(0, self.glows.buf.slice(..));
+                p.draw(0..6, 0..self.glows.count);
+            }
+            if view.overlay > 0.0 {
+                p.set_pipeline(&self.pipes.lane);
+                for (i, _) in &seen {
+                    mesh_draw(&mut p, &self.chunks[*i].lanes, &mut n);
+                }
+            }
+            if self.lines.count > 0 {
+                p.set_vertex_buffer(0, self.lines.buf.slice(..));
+                for pipe in [&self.pipes.faint, &self.pipes.line] {
+                    p.set_pipeline(pipe);
+                    p.draw(0..self.lines.count, 0..1);
+                }
+            }
+            if view.weather.y > 0.05 {
+                p.set_pipeline(&self.pipes.rain);
+                p.draw(0..6, 0..(view.weather.y * 5000.0) as u32);
+            }
+        }
+        {
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("resolve"), color_attachments: &[colour(&t.history[self.flip], true)], ..Default::default() });
+            p.set_pipeline(&self.pipes.resolve);
+            p.set_bind_group(0, &self.bind0, &[]);
+            p.set_bind_group(1, &t.resolve_bind[self.flip], &[]);
+            p.draw(0..3, 0..1);
+        }
+        {
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("final"), color_attachments: &[colour(out, true)], ..Default::default() });
+            p.set_pipeline(&self.pipes.last);
+            p.set_bind_group(0, &self.bind0, &[]);
+            p.set_bind_group(1, &t.final_bind[self.flip], &[]);
+            p.draw(0..3, 0..1);
+        }
+        self.flip ^= 1;
+        self.fresh = false;
+        self.counts = n;
+    }
+    /// Forget the past picture, after a jump of the camera.
+    pub fn cut(&mut self) {
+        self.fresh = true;
+    }
+    fn solids(&self, p: &mut RenderPass, chunk: usize, shape: usize, near: usize, n: &mut Counts) {
+        let b = &self.chunks[chunk].parts[shape][near];
+        if b.count > 0 {
+            p.set_vertex_buffer(1, b.buf.slice(..));
+            inst_draw(p, &self.shapes[shape], 0..b.count, n);
+        }
+    }
+    fn wood(&self, p: &mut RenderPass, chunk: usize, kind: usize, lod: usize, n: &mut Counts) {
+        let b = &self.chunks[chunk].trees[kind];
+        if b.count > 0 {
+            p.set_vertex_buffer(1, b.buf.slice(..));
+            inst_draw(p, &self.models[Model::Acacia as usize + kind][lod], 0..b.count, n);
+        }
+    }
+}
+
+fn colour(view: &TextureView, clear: bool) -> Option<RenderPassColorAttachment<'_>> {
+    Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations { load: if clear { LoadOp::Clear(Color::BLACK) } else { LoadOp::Load }, store: StoreOp::Store } })
+}
+fn depth_at(view: &TextureView, clear: f32) -> RenderPassDepthStencilAttachment<'_> {
+    RenderPassDepthStencilAttachment { view, depth_ops: Some(Operations { load: LoadOp::Clear(clear), store: StoreOp::Store }), stencil_ops: None }
+}
+fn mesh_draw(p: &mut RenderPass, m: &[Bag; 2], n: &mut Counts) {
+    if m[1].count > 0 {
+        p.set_vertex_buffer(0, m[0].buf.slice(..));
+        p.set_index_buffer(m[1].buf.slice(..), IndexFormat::Uint32);
+        p.draw_indexed(0..m[1].count, 0, 0..1);
+        n.draws += 1;
+        n.triangles += m[1].count as u64 / 3;
+    }
+}
+fn inst_draw(p: &mut RenderPass, m: &[Bag; 2], range: std::ops::Range<u32>, n: &mut Counts) {
+    p.set_vertex_buffer(0, m[0].buf.slice(..));
+    p.set_index_buffer(m[1].buf.slice(..), IndexFormat::Uint32);
+    n.draws += 1;
+    n.triangles += m[1].count as u64 / 3 * range.len() as u64;
+    p.draw_indexed(0..m[1].count, 0, range);
+}
+fn chunk_of(p: Vec2) -> usize {
+    let f = |v: f32| (((v + HALF) / CHUNK).max(0.0) as usize).min(CHUNKS - 1);
+    f(p.y) * CHUNKS + f(p.x)
+}
+/// Planes of the view, pointing inwards. No far plane.
+fn frustum(m: &Mat4) -> Vec<Vec4> {
+    let r = |i| m.row(i);
+    vec![r(3) + r(0), r(3) - r(0), r(3) + r(1), r(3) - r(1), r(3) - r(2)]
+}
+fn frustum_box(m: &Mat4) -> Vec<Vec4> {
+    let r = |i| m.row(i);
+    vec![r(3) + r(0), r(3) - r(0), r(3) + r(1), r(3) - r(1)]
+}
+fn visible(planes: &[Vec4], lo: Vec3, hi: Vec3) -> bool {
+    planes.iter().all(|p| {
+        let q = vec3(if p.x > 0.0 { hi.x } else { lo.x }, if p.y > 0.0 { hi.y } else { lo.y }, if p.z > 0.0 { hi.z } else { lo.z });
+        p.truncate().dot(q) + p.w > 0.0
+    })
+}
+fn gap(p: Vec3, lo: Vec3, hi: Vec3) -> f32 {
+    p.distance(p.clamp(lo, hi))
+}
+
+/// Closed loops of roundabout road.
+fn rings(w: &World) -> Vec<Vec<SegId>> {
+    let mut out = vec![];
+    let mut used = std::collections::BTreeSet::new();
+    for (s, _) in w.net.segs().iter().filter(|(k, _)| w.net.road(*k).class == lwr_world::RoadClass::Ring) {
+        if used.contains(&s) {
+            continue;
+        }
+        let mut list = vec![s];
+        let start = w.net.seg(s).a;
+        let mut at = w.net.seg(s).b;
+        while at != start && list.len() < 40 {
+            let Some(n) = w.net.node(at).segs().iter().copied().find(|x| w.net.seg(*x).a == at && w.net.road(*x).class == lwr_world::RoadClass::Ring && !list.contains(x)) else { break };
+            list.push(n);
+            at = w.net.seg(n).b;
+        }
+        used.extend(list.iter().copied());
+        if at == start {
+            out.push(list);
+        }
+    }
+    out
+}
+
+/// Unit solids: x and y from -1 to 1, z from 0 to 1.
+fn shape_meshes() -> Vec<Mesh> {
+    let c = [255; 4];
+    let mut b = Mesh::default();
+    b.block(Vec3::ZERO, Vec2::X, vec3(1.0, 1.0, 0.5), Mat::Matte, c);
+    let mut g = Mesh::default();
+    let (e, f) = (-0.02, 0.0);
+    let p = |x: f32, y: f32, z: f32| vec3(x, y, z);
+    g.quad([p(1.0, -1.0, f), p(1.0, 1.0, f), p(0.0, 1.0, 1.0), p(0.0, -1.0, 1.0)], Mat::Matte, c);
+    g.quad([p(-1.0, 1.0, f), p(-1.0, -1.0, f), p(0.0, -1.0, 1.0), p(0.0, 1.0, 1.0)], Mat::Matte, c);
+    g.tri([p(1.0, 1.0, f), p(-1.0, 1.0, f), p(0.0, 1.0, 1.0)], Mat::Matte, c);
+    g.tri([p(-1.0, -1.0, f), p(1.0, -1.0, f), p(0.0, -1.0, 1.0)], Mat::Matte, c);
+    g.quad([p(-1.0, 1.0, e), p(1.0, 1.0, e), p(1.0, -1.0, e), p(-1.0, -1.0, e)], Mat::Matte, c);
+    let mut h = Mesh::default();
+    let k = [p(1.0, -1.0, 0.0), p(1.0, 1.0, 0.0), p(-1.0, 1.0, 0.0), p(-1.0, -1.0, 0.0)];
+    for i in 0..4 {
+        h.tri([k[i], k[(i + 1) % 4], p(0.0, 0.0, 1.0)], Mat::Matte, c);
+    }
+    h.quad([p(-1.0, 1.0, e), p(1.0, 1.0, e), p(1.0, -1.0, e), p(-1.0, -1.0, e)], Mat::Matte, c);
+    let mut d = Mesh::default();
+    d.drum(Vec3::ZERO, 1.0, 1.0, 1.0, 14, Mat::Matte, c);
+    vec![b, g, h, d]
+}

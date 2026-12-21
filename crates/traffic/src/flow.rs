@@ -400,6 +400,11 @@ impl Flow {
         best.1
     }
     /// Connector a vehicle in `lane` would take to stay on its route, choosing the best lane to arrive in.
+    /// The turn a vehicle will make at the end of its lane.
+    pub fn turn_of(&self, g: &LaneGraph, v: &Vehicle) -> Option<Turn> {
+        let next = *v.route.links.get(v.at as usize + 1)?;
+        g.lanes[v.track as usize].conns.iter().map(|c| &g.conns[*c as usize]).find(|c| g.lanes[c.to as usize].link == next).map(|c| c.turn)
+    }
     fn next_conn(&self, g: &LaneGraph, v: &Vehicle, lane: LaneIx, at: u32) -> Option<ConnIx> {
         let next = *v.route.links.get(at as usize + 1)?;
         let fits = |c: &&ConnIx| {
