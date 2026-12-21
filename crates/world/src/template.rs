@@ -69,7 +69,7 @@ pub fn find(id: &str) -> Option<&'static Template> {
     library().iter().find(|t| t.id == id)
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Params {
     pub scale: f32,
     pub angle: f32,
@@ -78,6 +78,12 @@ pub struct Params {
     pub roads: BTreeMap<String, RoadIx>,
     /// Extra height for the whole junction.
     pub elev: f32,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self { scale: 1.0, angle: 0.0, arms: 4, roads: Default::default(), elev: 0.0 }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -397,6 +403,23 @@ pub fn place(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template
             return Err(format!("This template takes {lo} to {hi} roads; this junction has {k}."));
         }
         let ringed = t.ops.iter().any(|o| matches!(o, Op::Ring { .. }));
+        // The ring needs room between neighbouring arms, whatever their width.
+        if let Some(r) = t.ops.iter().find_map(|o| if let Op::Ring { r, .. } = o { Some(*r * p.scale) } else { None }) {
+            let mut arms: Vec<(f32, f32)> = net
+                .node(n)
+                .segs()
+                .iter()
+                .map(|s| {
+                    let d = net.seg(*s).dir_from(n);
+                    (d.y.atan2(d.x).rem_euclid(std::f32::consts::TAU), net.road(*s).half())
+                })
+                .collect();
+            arms.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let tight = (0..k).map(|i| (arms[i], arms[(i + 1) % k])).map(|(a, b)| r * (b.0 - a.0).rem_euclid(std::f32::consts::TAU) - a.1 - b.1).fold(f32::MAX, f32::min);
+            if tight < 6.0 {
+                return Err("The roads here are too wide or too close together for this ring. Make it larger.".into());
+            }
+        }
         let need = t.ops.iter().find_map(|o| if let Op::Ring { r, .. } = o { Some(*r * p.scale + 8.0) } else { None }).unwrap_or(0.0);
         if ringed && net.node(n).segs().iter().any(|s| net.seg(*s).curve.length() * 0.7 < need) {
             return Err("The roads here are too short for this size. Make it smaller or choose another junction.".into());

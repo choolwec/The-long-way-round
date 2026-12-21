@@ -1,0 +1,316 @@
+[
+ {
+  "id": "priority_overload",
+  "title": "Nobody lets them in",
+  "text": "Drivers on the side road at {place} wait and wait for a gap in the main traffic.",
+  "hint": "Signals or a roundabout would give the side road a turn.",
+  "pick": {
+   "control": "auto",
+   "class": [
+    "Arterial"
+   ],
+   "cause": [
+    "GiveWay"
+   ]
+  },
+  "cut": 0.35,
+  "months": 6,
+  "budget": 2500000.0,
+  "points": 3
+ },
+ {
+  "id": "priority_small",
+  "title": "A crossroads out of its depth",
+  "text": "{place} was fine when the area was quiet. Now all four arms are busy.",
+  "hint": "A mini or single-lane roundabout fits in little space.",
+  "pick": {
+   "control": "auto",
+   "class": [
+    "Collector"
+   ],
+   "arms": [
+    4,
+    6
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 1500000.0,
+  "points": 2
+ },
+ {
+  "id": "all_stop",
+  "title": "Stop, start, stop",
+  "text": "Everyone stops at {place}, even when nobody is coming.",
+  "hint": "All-way stops carry less traffic than almost anything else.",
+  "pick": {
+   "control": "stop"
+  },
+  "cut": 0.35,
+  "months": 5,
+  "budget": 1200000.0,
+  "points": 2
+ },
+ {
+  "id": "red_forever",
+  "title": "Red for too long",
+  "text": "The signals at {place} no longer match the traffic.",
+  "hint": "Try the suggest-timings tool, then look at the turn lanes.",
+  "pick": {
+   "control": "signals",
+   "cause": [
+    "Signal"
+   ]
+  },
+  "cut": 0.25,
+  "months": 4,
+  "budget": 1000000.0,
+  "points": 2
+ },
+ {
+  "id": "right_turn",
+  "title": "Stuck behind the right-turner",
+  "text": "One vehicle waiting to turn right at {place} holds up everyone behind it.",
+  "hint": "A turn pocket or a right-turn stage frees the lane.",
+  "pick": {
+   "class": [
+    "Arterial",
+    "Collector"
+   ],
+   "cause": [
+    "Queue"
+   ],
+   "arms": [
+    4,
+    5
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 2000000.0,
+  "points": 3
+ },
+ {
+  "id": "five_ways",
+  "title": "Five ways to get lost",
+  "text": "Five roads meet at {place} and nobody is sure whose turn it is.",
+  "hint": "A roundabout copes well with odd numbers of roads.",
+  "pick": {
+   "arms": [
+    5,
+    8
+   ]
+  },
+  "cut": 0.3,
+  "months": 8,
+  "budget": 4000000.0,
+  "points": 3
+ },
+ {
+  "id": "blocked_box",
+  "title": "The blocked box",
+  "text": "Queues from the next junction trap vehicles in the middle of {place}.",
+  "hint": "Mark it keep clear, or give the road beyond more room.",
+  "pick": {
+   "cause": [
+    "Queue"
+   ],
+   "class": [
+    "Arterial"
+   ]
+  },
+  "cut": 0.25,
+  "months": 5,
+  "budget": 1200000.0,
+  "points": 3
+ },
+ {
+  "id": "merge_squeeze",
+  "title": "Two into one",
+  "text": "Traffic joining at {place} has no room to merge.",
+  "hint": "Lengthen the taper, set a zipper merge, or meter the ramp.",
+  "pick": {
+   "class": [
+    "Motorway"
+   ],
+   "cause": [
+    "Merge"
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 5000000.0,
+  "points": 3
+ },
+ {
+  "id": "ramp_queue",
+  "title": "The ramp that reaches the motorway",
+  "text": "The queue at the foot of the ramp at {place} is creeping back towards fast traffic.",
+  "hint": "Give the ramp more green or a slip lane.",
+  "pick": {
+   "class": [
+    "Ramp",
+    "Arterial"
+   ],
+   "cause": [
+    "Signal",
+    "GiveWay"
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 6000000.0,
+  "points": 3
+ },
+ {
+  "id": "school_run",
+  "title": "The school run",
+  "text": "Every morning {place} fills with cars dropping children at school.",
+  "hint": "A crossing stage and a one-way loop can both help.",
+  "pick": {
+   "near": "School"
+  },
+  "cut": 0.25,
+  "months": 6,
+  "budget": 1800000.0,
+  "points": 3
+ },
+ {
+  "id": "market_day",
+  "title": "Market street",
+  "text": "Shoppers, minibuses and delivery vans all want {place} at once.",
+  "hint": "Spread the load over parallel streets.",
+  "pick": {
+   "near": "Market"
+  },
+  "cut": 0.25,
+  "months": 6,
+  "budget": 2000000.0,
+  "points": 3
+ },
+ {
+  "id": "hospital_corner",
+  "title": "A corner near the hospital",
+  "text": "Delay at {place} is holding up patients.",
+  "hint": "Even small savings count here.",
+  "pick": {
+   "near": "Hospital"
+  },
+  "cut": 0.3,
+  "months": 5,
+  "budget": 3000000.0,
+  "points": 4
+ },
+ {
+  "id": "stadium_corner",
+  "title": "Match-day corner",
+  "text": "{place} copes on a quiet day and fails when the stadium opens.",
+  "hint": "Think about the way out as well as the way in.",
+  "pick": {
+   "near": "Stadium"
+  },
+  "cut": 0.25,
+  "months": 8,
+  "budget": 3000000.0,
+  "points": 3
+ },
+ {
+  "id": "depot_turn",
+  "title": "Too tight for lorries",
+  "text": "Lorries leaving the depot take an age to clear {place}.",
+  "hint": "More lanes, or a junction with wider turns.",
+  "pick": {
+   "near": "Depot"
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 3500000.0,
+  "points": 3
+ },
+ {
+  "id": "crash_site",
+  "title": "An accident waiting to happen again",
+  "text": "{place} has seen several crashes this year.",
+  "hint": "Signals and roundabouts both make conflicts safer.",
+  "pick": {
+   "crashes": 2
+  },
+  "cut": 0.2,
+  "months": 6,
+  "budget": 2500000.0,
+  "points": 4
+ },
+ {
+  "id": "bus_stuck",
+  "title": "The bus is late",
+  "text": "Buses lose more time at {place} than anywhere else on their line.",
+  "hint": "Bus priority at the signals, or a bus lane on the approach.",
+  "pick": {
+   "bus": true
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 2500000.0,
+  "points": 3
+ },
+ {
+  "id": "people_crossing",
+  "title": "Feet before wheels",
+  "text": "So many people cross at {place} that traffic hardly moves.",
+  "hint": "A footbridge or an all-walk stage separates the two.",
+  "pick": {
+   "cause": [
+    "Pedestrians"
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 2500000.0,
+  "points": 3
+ },
+ {
+  "id": "toll_queue",
+  "title": "Paying to queue",
+  "text": "The booths at {place} cannot keep up.",
+  "hint": "Free-flow lanes do not stop anyone.",
+  "pick": {
+   "cause": [
+    "Toll"
+   ]
+  },
+  "cut": 0.4,
+  "months": 4,
+  "budget": 1500000.0,
+  "points": 3
+ },
+ {
+  "id": "ring_starved",
+  "title": "No way into the roundabout",
+  "text": "One stream dominates the roundabout at {place} and nobody else gets in.",
+  "hint": "Signals on the entries, or a bypass lane for the biggest turn.",
+  "pick": {
+   "class": [
+    "Ring"
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 4000000.0,
+  "points": 3
+ },
+ {
+  "id": "country_corner",
+  "title": "A country corner",
+  "text": "Fast traffic and turning lorries do not mix at {place}.",
+  "hint": "A roundabout slows everyone a little and delays nobody much.",
+  "pick": {
+   "class": [
+    "Rural"
+   ]
+  },
+  "cut": 0.3,
+  "months": 7,
+  "budget": 3000000.0,
+  "points": 2
+ }
+]

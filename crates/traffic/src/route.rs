@@ -15,6 +15,8 @@ pub struct Costs {
     pub toll: Vec<[f32; 9]>,
     /// Classes that may use at least one lane now.
     pub open: Vec<ClassMask>,
+    /// Charge zones set by the council: centre, radius, kwacha to drive in.
+    pub cordons: Vec<(Vec2, f32, f32)>,
     /// Links on which vehicles stop to pay.
     pub booths: Vec<bool>,
 }
@@ -83,6 +85,13 @@ impl Costs {
     /// Re-reads tolls and lane restrictions; call when the hour or the network changes.
     pub fn refresh(&mut self, g: &LaneGraph, net: &Network) {
         self.toll = g.links.iter().map(|l| net.seg(l.seg).toll.map_or([0.0; 9], |t| t.price)).collect();
+        for (c, r, price) in &self.cordons {
+            for (t, l) in self.toll.iter_mut().zip(&g.links) {
+                if net.node(l.from).pos.distance(*c) > *r && net.node(l.to).pos.distance(*c) <= *r {
+                    VehClass::ALL.iter().filter(|c| !matches!(c, VehClass::Bus | VehClass::Minibus | VehClass::Emergency | VehClass::Recovery)).for_each(|c| t[*c as usize] += price);
+                }
+            }
+        }
         self.booths = g.links.iter().map(|l| net.seg(l.seg).toll.is_some_and(|t| t.booths)).collect();
         self.open = g.links.iter().map(|l| l.lanes.clone().fold(ClassMask::NONE, |m, i| m.or(g.open[i as usize]))).collect();
     }

@@ -61,9 +61,15 @@ pub struct Clock {
 }
 pub const START_YEAR: i32 = 2027;
 pub const TERM_YEARS: i32 = 20;
+/// Months simulated before the player arrives, so that the opening traffic is ordinary traffic.
+pub const LEAD: i64 = 4;
 impl Clock {
     pub fn at(year: i32, month: i32, hour: f64) -> Self {
-        Self { t: ((year - START_YEAR) * 12 + month - 1) as f64 + hour / 24.0 }
+        Self { t: ((year - START_YEAR) * 12 + month - 1) as f64 + LEAD as f64 + hour / 24.0 }
+    }
+    /// Months since the player took over.
+    pub fn month(self) -> i64 {
+        self.day() - LEAD
     }
     pub fn day(self) -> i64 {
         self.t.floor() as i64
@@ -73,7 +79,7 @@ impl Clock {
     }
     /// Year, month and the first of the month: a simulated day stands for the whole month.
     pub fn ymd(self) -> (i32, u32, u32) {
-        let d = self.day() as i32;
+        let d = self.month() as i32;
         (START_YEAR + d.div_euclid(12), d.rem_euclid(12) as u32 + 1, 1)
     }
     pub fn years(self) -> f64 {

@@ -89,7 +89,7 @@ pub fn suggest(g: &LaneGraph, n: NodeId, plan: &SignalPlan, flow: impl Fn(ConnIx
         if !s.walk {
             s.green = (spare * if y > 0.0 { r / y } else { 1.0 / ratios.len() as f32 }).clamp(t.min_green, 80.0).round();
             s.min = t.min_green;
-            s.max = (s.green * 1.6).round();
+            s.max = (s.green * 1.6).round().max(40.0);
         }
     }
     let parts: Vec<String> = ratios.iter().map(|r| format!("{:.2}", r)).collect();

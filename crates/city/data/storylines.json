@@ -1,0 +1,378 @@
+[
+ {
+  "id": "cup",
+  "title": "Cup-final week",
+  "month": 30,
+  "beats": [
+   {
+    "title": "Mopane United reach the final",
+    "text": "The final will be played at home. The council asks for the roads to be ready.",
+    "wait": 2,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Ticket rush",
+    "text": "Queues for tickets stretch round the stadium.",
+    "wait": 1,
+    "good": 2,
+    "bad": 2,
+    "points": 0,
+    "event": "match"
+   },
+   {
+    "title": "The final",
+    "text": "Streets round the stadium are closed. The whole country is watching.",
+    "wait": 2,
+    "good": 3,
+    "bad": 4,
+    "points": 0,
+    "event": "cup_final",
+    "test": {
+     "kind": "access",
+     "area": "Mopane Stadium",
+     "ratio": 2.4
+    }
+   },
+   {
+    "title": "A final to remember",
+    "text": "Visitors praised how easy it was to get in and out.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 4
+   },
+   {
+    "title": "Stuck at the whistle",
+    "text": "Thousands missed the kick-off, and they are writing to the papers.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -3
+   }
+  ]
+ },
+ {
+  "id": "smelter",
+  "title": "The smelter dispute",
+  "month": 58,
+  "beats": [
+   {
+    "title": "Rumours at Nsanka",
+    "text": "The smelter may move part of its work to Mill Hill if lorries cannot get through.",
+    "wait": 4,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "A trial convoy",
+    "text": "The smelter sends extra loads to test the roads.",
+    "wait": 2,
+    "good": 2,
+    "bad": 3,
+    "points": 0,
+    "event": "depot_surge",
+    "test": {
+     "kind": "freight",
+     "area": "Kabwata Works",
+     "ratio": 2.4
+    }
+   },
+   {
+    "title": "The smelter stays",
+    "text": "Management is satisfied and will keep its jobs in Kabwata.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 4
+   },
+   {
+    "title": "Half the work leaves",
+    "text": "Freight has begun to shift west, and Mill Hill will grow.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -3
+   }
+  ]
+ },
+ {
+  "id": "floods",
+  "title": "The long rains",
+  "month": 84,
+  "beats": [
+   {
+    "title": "Rain in the forecast",
+    "text": "Forecasters expect the wettest season for years.",
+    "wait": 1,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "The river rises",
+    "text": "A low road is under water.",
+    "wait": 2,
+    "good": 2,
+    "bad": 3,
+    "points": 0,
+    "event": "flood",
+    "test": {
+     "kind": "city",
+     "ratio": 2.6
+    }
+   },
+   {
+    "title": "High and dry",
+    "text": "The city kept moving through the worst of it.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 3
+   },
+   {
+    "title": "Cut off",
+    "text": "A second road floods, and whole districts lose half a day.",
+    "wait": 2,
+    "good": 9,
+    "bad": 9,
+    "points": -3,
+    "event": "storm"
+   }
+  ]
+ },
+ {
+  "id": "election",
+  "title": "The election",
+  "month": 102,
+  "beats": [
+   {
+    "title": "Candidates on the road",
+    "text": "Transport is the main issue. Candidates promise very different things.",
+    "wait": 3,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Election day",
+    "text": "Polling stations open across the city.",
+    "wait": 1,
+    "good": 2,
+    "bad": 3,
+    "points": 0,
+    "event": "election",
+    "test": {
+     "kind": "city",
+     "ratio": 2.1
+    }
+   },
+   {
+    "title": "A vote of confidence",
+    "text": "The new council thanks its engineers in its first speech.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 4
+   },
+   {
+    "title": "A vote for change",
+    "text": "The new council was elected on anger about traffic.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -4
+   }
+  ]
+ },
+ {
+  "id": "festival",
+  "title": "The festival grows",
+  "month": 126,
+  "beats": [
+   {
+    "title": "A bigger lakeside festival",
+    "text": "Organisers want to double the festival.",
+    "wait": 3,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "The first weekend",
+    "text": "Visitors pour in along the shore road.",
+    "wait": 2,
+    "good": 2,
+    "bad": 3,
+    "points": 0,
+    "event": "music_festival",
+    "test": {
+     "kind": "access",
+     "area": "Lakeside",
+     "ratio": 2.2
+    }
+   },
+   {
+    "title": "Encore",
+    "text": "The festival will return every year.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 3
+   },
+   {
+    "title": "Gridlock by the lake",
+    "text": "Performers walked the last two kilometres.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -3
+   }
+  ]
+ },
+ {
+  "id": "strike",
+  "title": "Pay talks",
+  "month": 146,
+  "beats": [
+   {
+    "title": "Talks break down",
+    "text": "Bus drivers and the operator cannot agree.",
+    "wait": 2,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Strike",
+    "text": "The buses stop.",
+    "wait": 2,
+    "good": 2,
+    "bad": 3,
+    "points": 0,
+    "event": "strike",
+    "test": {
+     "kind": "city",
+     "ratio": 2.3
+    }
+   },
+   {
+    "title": "An orderly strike",
+    "text": "Traffic coped, and the two sides return to talks.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 3
+   },
+   {
+    "title": "A city at a standstill",
+    "text": "Every extra car made it worse.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -2
+   }
+  ]
+ },
+ {
+  "id": "visit",
+  "title": "The summit",
+  "month": 166,
+  "beats": [
+   {
+    "title": "A regional summit",
+    "text": "Eleven delegations will meet at the Civic Centre.",
+    "wait": 3,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "The advance party",
+    "text": "Security closes streets with little warning.",
+    "wait": 2,
+    "good": 2,
+    "bad": 2,
+    "points": 0,
+    "event": "vip"
+   },
+   {
+    "title": "The summit opens",
+    "text": "Delegates, press and visitors arrive together.",
+    "wait": 2,
+    "good": 3,
+    "bad": 4,
+    "points": 0,
+    "event": "trade_fair",
+    "test": {
+     "kind": "access",
+     "area": "Civic Centre",
+     "ratio": 2.2
+    }
+   },
+   {
+    "title": "A smooth summit",
+    "text": "The host city is praised abroad.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 5
+   },
+   {
+    "title": "The late president",
+    "text": "One delegation arrived two hours late.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -3
+   }
+  ]
+ },
+ {
+  "id": "bridge",
+  "title": "The old bridge",
+  "month": 188,
+  "beats": [
+   {
+    "title": "Cracks in the bearings",
+    "text": "Inspectors are worried about one of the older bridges.",
+    "wait": 3,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Closed for inspection",
+    "text": "The bridge shuts for a day.",
+    "wait": 2,
+    "good": 2,
+    "bad": 3,
+    "points": 0,
+    "event": "bridge_check",
+    "test": {
+     "kind": "city",
+     "ratio": 2.3
+    }
+   },
+   {
+    "title": "Alternatives in place",
+    "text": "Drivers barely noticed. The repairs can wait for a quiet month.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 4
+   },
+   {
+    "title": "A lorry burns",
+    "text": "A breakdown on the crowded bridge turned into a fire.",
+    "wait": 2,
+    "good": 9,
+    "bad": 9,
+    "points": -3,
+    "event": "tunnel_fire"
+   }
+  ]
+ }
+]

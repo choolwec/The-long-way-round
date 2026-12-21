@@ -11,3 +11,12 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 8. A roundabout or interchange is a group of ordinary nodes and one-way segments created by a template, so "convert to free-form" needs no conversion.
 9. The game is kept under 200 MB installed.
 10. Local streets are made when a cell first becomes urban and are kept when its type changes later; only buildings are replaced. Regenerating streets under live traffic and player roads would break connections.
+11. The simulated residents are a sample. Shares are set so that Standard keeps about 1,500 vehicles on the road at the start; more than about 2,500 locks up the opening network. The 10,000 cap is headroom for growth.
+12. When bus lines exist, extra riders are drawn so that a line has believable custom without adding cars.
+13. Buses run through the night, because a simulated day is only four minutes.
+14. One simulated day stands for a month, so tolls and fares are multiplied by 30 in the accounts.
+15. A roundabout lets in only as many vehicles as its lanes hold (55 percent of their length), and never when the exit wanted is full. Without this rule rings lock solid.
+16. A driver who cannot get onto the road for 240 s gives up the journey.
+17. Four months are simulated before the player arrives, so that briefs are measured against ordinary traffic.
+18. Junction delay and journey times in briefs are running means over about a month, not the moment's reading.
+19. Starting funds ZMW 40 million and grant ZMW 30 million a year on Standard. These are balance values, not real costs.

@@ -770,6 +770,20 @@ impl Traffic {
             self.arrive(a, x);
         }
     }
+    /// Takes a wreck or a broken-down vehicle off the road; its driver gets there some other way.
+    pub fn tow(&mut self, id: VehId, x: &Ctx) {
+        if self.flow.veh.get(id).is_some_and(|v| matches!(v.task, Task::Bus { .. })) || self.transit.lines.values().any(|l| l.running.contains(&id)) {
+            self.end_bus(id);
+        } else {
+            self.drop_quietly(id, x);
+        }
+    }
+    /// Old journeys count for less in the accessibility figures.
+    pub fn month_end(&mut self) {
+        for a in self.access.iter_mut().chain(&mut self.freight) {
+            a.trips *= 0.6;
+        }
+    }
     /// Restrictions and prices changed with the hour or a rule.
     pub fn refresh(&mut self, w: &World, g: &LaneGraph) {
         self.flow.costs.refresh(g, &w.net);

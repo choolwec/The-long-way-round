@@ -63,6 +63,8 @@ pub struct Transit {
     /// When each bus last left its first stop.
     pub lap: BTreeMap<VehId, f64>,
     pub depot: Option<Place>,
+    /// Drivers are on strike: nothing runs.
+    pub strike: bool,
 }
 
 /// A way to make a journey by bus.
@@ -142,6 +144,9 @@ impl Transit {
     }
     /// Best ride between two points, or None when no line serves both.
     pub fn plan(&self, from: Vec2, to: Vec2, vot: f32) -> Option<Ride> {
+        if self.strike {
+            return None;
+        }
         const WALK: f32 = 550.0;
         let mut best: Option<(f32, Ride)> = None;
         for (id, l) in self.lines.iter().filter(|(_, l)| l.buses > 0 && l.trouble.is_none() && l.stops.len() > 1) {
@@ -191,7 +196,7 @@ impl Traffic {
         let off: Vec<AgentId> = riders.iter().filter(|r| r.1 == stop).map(|r| r.0).collect();
         riders.retain(|r| r.1 != stop);
         // A simulated day passes in minutes of driving, so buses run through the night rather than vanish half-way round.
-        let retire = l.running.len() > l.buses as usize;
+        let retire = self.transit.strike || l.running.len() > l.buses as usize;
         let mut on = vec![];
         if !retire && let Some(s) = self.transit.stops.get_mut(stop) {
             s.waiting.retain(|w| {
@@ -282,6 +287,9 @@ impl Traffic {
             } else {
                 self.flow.veh[id].trip.delays[DelayCause::Queue as usize] += 1.0;
             }
+        }
+        if self.transit.strike {
+            return;
         }
         let due: Vec<LineId> = self.transit.lines.iter().filter(|(_, l)| l.stops.len() > 1 && l.trouble.is_none() && l.running.len() < l.buses as usize && self.flow.time - l.last_start > (l.round / l.buses as f32).min(90.0) as f64).map(|l| l.0).collect();
         for line in due {

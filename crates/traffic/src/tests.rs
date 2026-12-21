@@ -301,3 +301,49 @@ fn an_ambulance_gets_there_and_goes_home() {
     drive(&mut s, &w, &g, &t, &d, 400.0);
     assert!(!s.flow.veh.values().any(|v| v.class == VehClass::Emergency));
 }
+
+/// Prints served traffic and delay for common junctions under rising load. Run by hand with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn junction_capacities() {
+    use lwr_world::signals::{PlanStyle, plan_for};
+    use rayon::prelude::*;
+    let kinds: [(&str, &str, PlanStyle); 9] = [
+        ("s_x", "coll_2", PlanStyle::Simple),
+        ("s_x", "coll_2_med", PlanStyle::Simple),
+        ("s_x", "art_4_plain", PlanStyle::Simple),
+        ("s_x", "art_4", PlanStyle::Simple),
+        ("s_x", "art_6", PlanStyle::Simple),
+        ("s_x", "art_6", PlanStyle::ProtectedRight),
+        ("r_1", "coll_2", PlanStyle::Simple),
+        ("r_2", "art_4", PlanStyle::Simple),
+        ("r_3", "art_6", PlanStyle::Simple),
+    ];
+    let lines: Vec<String> = kinds
+        .par_iter()
+        .map(|(id, road, style)| {
+            let mut s = format!("{id:5} {road:12} {style:?}: ");
+            for rate in [300.0, 500.0, 700.0, 900.0, 1200.0] {
+                let mut net = Network::default();
+                let t = template::find(id).unwrap();
+                let roads = [("arm".to_string(), net.lib.ix(road))].into();
+                let p = template::Params { roads, ..Default::default() };
+                template::place(&mut net, &Terrain::flat(), &Tuning::default(), t, &p, Vec2::ZERO, None).unwrap();
+                let g = LaneGraph::build(&net, &Terrain::flat(), &Tuning::default());
+                let hub: Vec<NodeId> = net.nodes().iter().filter(|n| matches!(n.1.control, lwr_world::Control::Signals(_))).map(|n| n.0).collect();
+                for n in hub {
+                    let mut plan = plan_for(&g, n, *style, false);
+                    plan.actuated = true;
+                    net.edit_node(n).control = lwr_world::Control::Signals(plan);
+                }
+                let mut r = Rig::new(net, 3);
+                r.run(300.0, rate);
+                let (d0, l0, m0) = (r.done, r.f.stats.delay_seconds, r.sent);
+                r.run(600.0, rate);
+                s += &format!("{:>4.0}: out {:4} in {:4} loss {:3.0}s | ", rate * 4.0, (r.done - d0) * 6, (r.sent - m0) * 6, (r.f.stats.delay_seconds - l0) as f32 / (r.done - d0).max(1) as f32);
+            }
+            s
+        })
+        .collect();
+    println!("{}", lines.join("\n"));
+}

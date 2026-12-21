@@ -1,0 +1,612 @@
+[
+ {
+  "id": "first_look",
+  "title": "A junction that never clears",
+  "from": "Mutinta Phiri, city engineer",
+  "text": "Welcome to the job. We have marked a junction near the Civic Centre where drivers wait far longer than they should. Cut the average time lost there by a quarter. You may change its control, add turn lanes or put in a different junction altogether.",
+  "hint": "Click the junction to see why it is failing. Signals suit two busy roads that cross; a roundabout suits roads of similar importance.",
+  "mandatory": true,
+  "month": 0,
+  "time": 10,
+  "goals": [
+   {
+    "kind": "junction",
+    "cut": 0.25
+   }
+  ],
+  "advance": 3000000.0,
+  "reward": 3000000.0,
+  "points": 4,
+  "at": "Civic Centre"
+ },
+ {
+  "id": "hospital_run",
+  "title": "Minutes matter",
+  "from": "Dr Chanda Mwansa, Central Hospital",
+  "text": "Ambulances lose precious minutes between the fire station and the hospital. Shorten the journey by 15 percent, and keep trips to the hospital moving.",
+  "hint": "Look at the route on the map first. One slow junction often costs more than a kilometre of road.",
+  "mandatory": true,
+  "month": 5,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Central Fire Station",
+    "to": "Central Hospital",
+    "cut": 0.15,
+    "lorry": false
+   },
+   {
+    "kind": "access",
+    "area": "Central Hospital",
+    "ratio": 1.9
+   }
+  ],
+  "advance": 5000000.0,
+  "reward": 5000000.0,
+  "points": 5,
+  "at": "Central Hospital"
+ },
+ {
+  "id": "bus_line",
+  "title": "A line for everyone",
+  "from": "Friday Banda, Westbank Residents",
+  "text": "Half of Westbank has no car. Run a bus line that stops near Westbank Market, the Central Bus Station and the Central Hospital, and carry 60 simulated riders in a month.",
+  "hint": "Stops need to be within 300 metres of each place. More buses mean shorter waits.",
+  "mandatory": true,
+  "month": 10,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "line_serves",
+    "sites": [
+     "Westbank Market",
+     "Central Bus Station",
+     "Central Hospital"
+    ]
+   },
+   {
+    "kind": "riders",
+    "month": 60
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 5,
+  "at": "Westbank Market"
+ },
+ {
+  "id": "smelter_route",
+  "title": "Ore on the move",
+  "from": "Nsanka Smelter",
+  "text": "Lorries from the smelter to the southern border road crawl through city junctions. Cut their journey by 15 percent and keep deliveries around Kabwata Works moving.",
+  "hint": "A lorry needs wide turns and few stops. Consider a direct link to the motorway.",
+  "mandatory": true,
+  "month": 17,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Nsanka Smelter",
+    "to": "gateway:south",
+    "cut": 0.15,
+    "lorry": true
+   },
+   {
+    "kind": "freight",
+    "area": "Kabwata Works",
+    "ratio": 2.2
+   }
+  ],
+  "advance": 12000000.0,
+  "reward": 8000000.0,
+  "points": 6,
+  "at": "Nsanka Smelter"
+ },
+ {
+  "id": "school_gate",
+  "title": "The school gate",
+  "from": "Westbank School parents",
+  "text": "Children cross busy streets to reach Westbank School. Provide two crossings close to the gate, and keep the area free of crashes for four months.",
+  "hint": "Turn on the crossing option in the junction panel, or add a signal stage for people on foot.",
+  "mandatory": false,
+  "month": 20,
+  "time": 10,
+  "goals": [
+   {
+    "kind": "foot_crossings",
+    "area": "Westbank School",
+    "count": 2
+   },
+   {
+    "kind": "no_crash",
+    "area": "Westbank School",
+    "months": 4
+   }
+  ],
+  "advance": 1500000.0,
+  "reward": 2500000.0,
+  "points": 4,
+  "at": "Westbank School"
+ },
+ {
+  "id": "river_crossing",
+  "title": "A new river crossing",
+  "from": "Ministry of Works",
+  "text": "Everything between Westbank and the centre squeezes over too few bridges. Build at least one more bridge or tunnel, and shorten the trip from Westbank to the Civic Centre by 15 percent.",
+  "hint": "Raise the road before the bank to clear the water. Give the new crossing somewhere to go at both ends.",
+  "mandatory": true,
+  "month": 26,
+  "time": 20,
+  "goals": [
+   {
+    "kind": "crossings",
+    "count": 1
+   },
+   {
+    "kind": "travel",
+    "from": "Westbank School",
+    "to": "Civic Centre",
+    "cut": 0.15,
+    "lorry": false
+   }
+  ],
+  "advance": 40000000.0,
+  "reward": 12000000.0,
+  "points": 8,
+  "at": "Westbank Market"
+ },
+ {
+  "id": "match_ready",
+  "title": "Ready for match day",
+  "from": "Mopane Stadium",
+  "text": "The stadium wants to host the cup. Keep journeys near it below 1.9 times their empty-road time and cut delay at the marked junction by a fifth.",
+  "hint": "Spread the load: several modest ways out work better than one wide one.",
+  "mandatory": true,
+  "month": 36,
+  "time": 10,
+  "goals": [
+   {
+    "kind": "access",
+    "area": "Mopane Stadium",
+    "ratio": 1.9
+   },
+   {
+    "kind": "junction",
+    "cut": 0.2
+   }
+  ],
+  "advance": 6000000.0,
+  "reward": 6000000.0,
+  "points": 5,
+  "at": "Mopane Stadium"
+ },
+ {
+  "id": "ring_south",
+  "title": "Southern relief",
+  "from": "City council",
+  "text": "Southgate Road carries traffic that has no business in Southgate. Build at least 1.5 km of new arterial road and bring journeys in Southgate below 1.8 times their empty-road time.",
+  "hint": "Through traffic will move only if the new road is quicker from end to end.",
+  "mandatory": true,
+  "month": 45,
+  "time": 18,
+  "goals": [
+   {
+    "kind": "new_road",
+    "class": "Arterial",
+    "km": 1.5
+   },
+   {
+    "kind": "access",
+    "area": "Southgate",
+    "ratio": 1.8
+   }
+  ],
+  "advance": 35000000.0,
+  "reward": 10000000.0,
+  "points": 7,
+  "at": "Southgate School"
+ },
+ {
+  "id": "market_lorries",
+  "title": "Give the market back",
+  "from": "Old Market Traders",
+  "text": "Lorries use the streets by the Old Market as a short cut. Keep no more than four of them near the market at any time without starving the centre of deliveries.",
+  "hint": "Ban lorries from a few key streets and check that they still have a good way round.",
+  "mandatory": false,
+  "month": 48,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "lorries_out",
+    "area": "Old Market",
+    "max": 4
+   },
+   {
+    "kind": "freight",
+    "area": "Central",
+    "ratio": 2.4
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 5000000.0,
+  "points": 4,
+  "at": "Old Market"
+ },
+ {
+  "id": "toll_start",
+  "title": "Pay as you go",
+  "from": "Ministry of Finance",
+  "text": "The ministry would like the network to earn part of its keep. Set up toll gates that bring in ZMW 150,000.00 in a month.",
+  "hint": "Drivers compare the toll with the time it saves them. Free-flow gates cost more to run but do not hold up traffic.",
+  "mandatory": true,
+  "month": 54,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "toll_income",
+    "month": 150000
+   }
+  ],
+  "advance": 8000000.0,
+  "reward": 6000000.0,
+  "points": 5,
+  "at": "gateway:south"
+ },
+ {
+  "id": "uni_access",
+  "title": "Lectures start at eight",
+  "from": "Lakeside University",
+  "text": "Students from the city centre arrive late every morning. Cut the drive from the bus station to the university by a fifth and keep the area around it moving.",
+  "hint": "This builds on whatever crossing you made earlier.",
+  "mandatory": false,
+  "month": 62,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Central Bus Station",
+    "to": "Lakeside University",
+    "cut": 0.2,
+    "lorry": false
+   },
+   {
+    "kind": "access",
+    "area": "Lakeside University",
+    "ratio": 1.8
+   }
+  ],
+  "advance": 12000000.0,
+  "reward": 7000000.0,
+  "points": 5,
+  "at": "Lakeside University"
+ },
+ {
+  "id": "mill_hill",
+  "title": "Mill Hill wakes up",
+  "from": "Mill Hill Mills",
+  "text": "The mills are expanding and need a better road south. Cut the lorry journey to the southern gateway by a fifth.",
+  "hint": "A western bypass would serve this and take lorries out of Westbank.",
+  "mandatory": true,
+  "month": 70,
+  "time": 16,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Mill Hill Mills",
+    "to": "gateway:south",
+    "cut": 0.2,
+    "lorry": true
+   },
+   {
+    "kind": "freight",
+    "area": "Mill Hill",
+    "ratio": 2.0
+   }
+  ],
+  "advance": 25000000.0,
+  "reward": 9000000.0,
+  "points": 6,
+  "at": "Mill Hill Mills"
+ },
+ {
+  "id": "quiet_chibolya",
+  "title": "Peace in Chibolya",
+  "from": "Grace Zulu, Chibolya elder",
+  "text": "Chibolya's homes stand close to busy roads. Raise residents' satisfaction to 62 percent through better routes, lower speeds, crossings or a tunnel.",
+  "hint": "The satisfaction overlay shows which roads do the harm.",
+  "mandatory": false,
+  "month": 75,
+  "time": 16,
+  "goals": [
+   {
+    "kind": "content",
+    "area": "Chibolya",
+    "min": 0.62
+   }
+  ],
+  "advance": 5000000.0,
+  "reward": 6000000.0,
+  "points": 5,
+  "at": "Chibolya School"
+ },
+ {
+  "id": "north_gate",
+  "title": "The northern gateway",
+  "from": "Chamber of Commerce",
+  "text": "Trade from the north reaches the freight depot through Riverside. Shorten the lorry journey by a fifth and keep Riverside North moving.",
+  "hint": "An eastern route avoids the centre altogether.",
+  "mandatory": true,
+  "month": 82,
+  "time": 18,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "gateway:north",
+    "to": "Copperline Freight Depot",
+    "cut": 0.2,
+    "lorry": true
+   },
+   {
+    "kind": "access",
+    "area": "Riverside North",
+    "ratio": 1.9
+   }
+  ],
+  "advance": 30000000.0,
+  "reward": 10000000.0,
+  "points": 7,
+  "at": "gateway:north"
+ },
+ {
+  "id": "two_lines",
+  "title": "A network, not a line",
+  "from": "Transport users group",
+  "text": "One line is a start. Carry 220 simulated riders in a month across your bus network.",
+  "hint": "Lines that meet at a common stop near busy places work best. Bus lanes keep them on time.",
+  "mandatory": false,
+  "month": 90,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "riders",
+    "month": 220
+   }
+  ],
+  "advance": 8000000.0,
+  "reward": 7000000.0,
+  "points": 5,
+  "at": "Central Bus Station"
+ },
+ {
+  "id": "safe_centre",
+  "title": "No more sirens",
+  "from": "Superintendent Tembo, traffic police",
+  "text": "There have been too many crashes in the centre. Go five months without one within 400 metres of the Civic Centre.",
+  "hint": "Speed and uncontrolled crossings cause most crashes. The junction panel lists each junction's record.",
+  "mandatory": true,
+  "month": 96,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "no_crash",
+    "area": "Civic Centre",
+    "months": 5
+   }
+  ],
+  "advance": 7000000.0,
+  "reward": 7000000.0,
+  "points": 6,
+  "at": "Civic Centre"
+ },
+ {
+  "id": "escarpment",
+  "title": "Over the escarpment",
+  "from": "Fish Eagle Lodge",
+  "text": "Visitors give up on the climb to Upper Terrace. Cut the drive from the Civic Centre by a fifth.",
+  "hint": "Climbing lanes and passing lanes let cars get by slow lorries.",
+  "mandatory": true,
+  "month": 105,
+  "time": 18,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Civic Centre",
+    "to": "Fish Eagle Lodge",
+    "cut": 0.2,
+    "lorry": false
+   },
+   {
+    "kind": "access",
+    "area": "Upper Terrace",
+    "ratio": 1.6
+   }
+  ],
+  "advance": 28000000.0,
+  "reward": 9000000.0,
+  "points": 6,
+  "at": "Fish Eagle Lodge"
+ },
+ {
+  "id": "lakeside_calm",
+  "title": "Hands off the lake road",
+  "from": "Lakeside Residents",
+  "text": "Lakeside wants its shore road quiet, but still wants to get to work. Raise satisfaction to 65 percent without letting journeys suffer.",
+  "hint": "Give through traffic a better road and lower the limit on the old one.",
+  "mandatory": false,
+  "month": 112,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "content",
+    "area": "Lakeside",
+    "min": 0.65
+   },
+   {
+    "kind": "access",
+    "area": "Lakeside",
+    "ratio": 1.8
+   }
+  ],
+  "advance": 5000000.0,
+  "reward": 6000000.0,
+  "points": 4,
+  "at": "Lakeside"
+ },
+ {
+  "id": "works_gate",
+  "title": "Shift change",
+  "from": "Kabwata Works Association",
+  "text": "Three shifts, one road. Bring journeys around Kabwata Works below 1.7 times their empty-road time and cut delay at the marked junction by 30 percent.",
+  "hint": "Workers and lorries need not share every road.",
+  "mandatory": true,
+  "month": 120,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "access",
+    "area": "Kabwata Works",
+    "ratio": 1.7
+   },
+   {
+    "kind": "junction",
+    "cut": 0.3
+   }
+  ],
+  "advance": 14000000.0,
+  "reward": 8000000.0,
+  "points": 6,
+  "at": "Copperline Freight Depot"
+ },
+ {
+  "id": "flyover",
+  "title": "Level best",
+  "from": "City council",
+  "text": "At-grade junctions have done all they can on our busiest corner. Cut delay at the marked junction by 40 percent and build at least two bridges or underpasses.",
+  "hint": "The interchange and grade-separated templates adapt to their surroundings. Watch what your ramps do to the next junction along.",
+  "mandatory": true,
+  "month": 130,
+  "time": 18,
+  "goals": [
+   {
+    "kind": "crossings",
+    "count": 2
+   },
+   {
+    "kind": "junction",
+    "cut": 0.4
+   }
+  ],
+  "advance": 45000000.0,
+  "reward": 12000000.0,
+  "points": 8,
+  "at": "Civic Centre"
+ },
+ {
+  "id": "green_centre",
+  "title": "Room to breathe",
+  "from": "Mayor's office",
+  "text": "The mayor wants a centre fit to walk in: satisfaction at 60 percent and no more than three lorries near the Civic Centre at once.",
+  "hint": "Move through traffic out first. Then lower speeds and add crossings.",
+  "mandatory": false,
+  "month": 140,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "content",
+    "area": "Central",
+    "min": 0.6
+   },
+   {
+    "kind": "lorries_out",
+    "area": "Civic Centre",
+    "max": 3
+   }
+  ],
+  "advance": 8000000.0,
+  "reward": 7000000.0,
+  "points": 5,
+  "at": "Civic Centre"
+ },
+ {
+  "id": "second_ring",
+  "title": "Closing the ring",
+  "from": "Ministry of Works",
+  "text": "Traffic from west to east still crosses the city. Build at least 2.5 km of new motorway and cut the journey across the region by a quarter.",
+  "hint": "Every exit you add makes the ring more useful to locals and slower for everyone else.",
+  "mandatory": true,
+  "month": 152,
+  "time": 24,
+  "goals": [
+   {
+    "kind": "new_road",
+    "class": "Motorway",
+    "km": 2.5
+   },
+   {
+    "kind": "travel",
+    "from": "gateway:west",
+    "to": "gateway:east",
+    "cut": 0.25,
+    "lorry": false
+   }
+  ],
+  "advance": 80000000.0,
+  "reward": 15000000.0,
+  "points": 9,
+  "at": "gateway:west"
+ },
+ {
+  "id": "toll_million",
+  "title": "The road that pays",
+  "from": "Ministry of Finance",
+  "text": "Raise ZMW 600,000.00 from tolls in a month while the city as a whole keeps moving.",
+  "hint": "Put gates where people save the most time, and leave a free road for those who cannot pay.",
+  "mandatory": false,
+  "month": 170,
+  "time": 16,
+  "goals": [
+   {
+    "kind": "toll_income",
+    "month": 600000
+   },
+   {
+    "kind": "city",
+    "ratio": 2.0
+   }
+  ],
+  "advance": 10000000.0,
+  "reward": 10000000.0,
+  "points": 5,
+  "at": "gateway:south"
+ },
+ {
+  "id": "legacy",
+  "title": "The long way round",
+  "from": "Mutinta Phiri, city engineer",
+  "text": "I retire next year, and I would like to hand over a city that works: journeys citywide below 1.7 times their empty-road time, satisfied homes in the centre and a bus network people use.",
+  "hint": "There is no single fix left. Look for the ten worst junctions and take them one by one.",
+  "mandatory": true,
+  "month": 195,
+  "time": 30,
+  "goals": [
+   {
+    "kind": "city",
+    "ratio": 1.7
+   },
+   {
+    "kind": "content",
+    "area": "Central",
+    "min": 0.6
+   },
+   {
+    "kind": "riders",
+    "month": 300
+   }
+  ],
+  "advance": 50000000.0,
+  "reward": 20000000.0,
+  "points": 10,
+  "at": "Civic Centre"
+ }
+]

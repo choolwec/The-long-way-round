@@ -269,7 +269,10 @@ impl Flow {
         let old_stats = std::mem::take(&mut self.stats);
         let old_time = std::mem::take(&mut self.costs.time);
         self.size(new);
+        let cordons = std::mem::take(&mut self.costs.cordons);
         self.costs = Costs::new(new, net);
+        self.costs.cordons = cordons;
+        self.costs.refresh(new, net);
         for (i, t) in link_to.iter().enumerate() {
             if let Some(t) = t {
                 let t = *t as usize;
@@ -1389,6 +1392,10 @@ impl Flow {
         for c in &g.junction(n).map(|j| j.conns.clone()).unwrap_or_default() {
             self.aux.detail[g.lanes.len() + *c as usize] = true;
         }
+    }
+    /// Lane changes the driver plans before the next junction, positive left.
+    pub fn lane_plan(&self, g: &LaneGraph, v: &Vehicle) -> i8 {
+        if (v.track as usize) < g.lanes.len() { self.best_shift(g, v, v.track) } else { 0 }
     }
     pub fn is_detailed(&self, track: u32) -> bool {
         self.aux.detail.get(track as usize).copied().unwrap_or(true)

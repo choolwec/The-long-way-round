@@ -1,0 +1,240 @@
+[
+ {
+  "id": "lorry_curfew",
+  "title": "Lorry curfew",
+  "agenda": "green",
+  "at": "Civic Centre",
+  "radius": 600,
+  "notice": 6,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Lorry"
+   ],
+   "hours": [
+    7,
+    19
+   ]
+  },
+  "text": "No lorries within 600 metres of the Civic Centre between 07:00 and 19:00."
+ },
+ {
+  "id": "school_limits",
+  "title": "School-zone limits",
+  "agenda": "safety",
+  "at": "schools",
+  "radius": 220,
+  "notice": 4,
+  "effect": {
+   "kind": "limit",
+   "kmh": 30
+  },
+  "text": "A 30 km/h limit on every street within 220 metres of a school."
+ },
+ {
+  "id": "low_emission",
+  "title": "Low-emission zone",
+  "agenda": "green",
+  "at": "Old Market",
+  "radius": 380,
+  "notice": 8,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Lorry",
+    "Van"
+   ],
+   "hours": [
+    0,
+    24
+   ]
+  },
+  "text": "No lorries or vans near the Old Market at any hour."
+ },
+ {
+  "id": "bus_lanes",
+  "title": "Bus lanes on Cairo Way",
+  "agenda": "green",
+  "at": "Cairo Way",
+  "radius": 0,
+  "notice": 14,
+  "effect": {
+   "kind": "bus_lanes",
+   "share": 0.5
+  },
+  "text": "At least half the length of Cairo Way must have bus lanes by the deadline."
+ },
+ {
+  "id": "no_parking",
+  "title": "Clearways",
+  "agenda": "business",
+  "at": "Eastern Collector",
+  "radius": 0,
+  "notice": 4,
+  "effect": {
+   "kind": "no_parking"
+  },
+  "text": "Parking is removed along the Eastern Collector."
+ },
+ {
+  "id": "congestion",
+  "title": "Congestion charge",
+  "agenda": "green",
+  "at": "Civic Centre",
+  "radius": 550,
+  "notice": 10,
+  "effect": {
+   "kind": "charge",
+   "price": 18
+  },
+  "text": "Drivers pay ZMW 18.00 to enter the centre. The council keeps the money."
+ },
+ {
+  "id": "weak_bridge",
+  "title": "Weight limit",
+  "agenda": "safety",
+  "at": "bridge",
+  "radius": 0,
+  "notice": 5,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Lorry"
+   ],
+   "hours": [
+    0,
+    24
+   ]
+  },
+  "text": "A bridge may no longer carry lorries."
+ },
+ {
+  "id": "one_way",
+  "title": "One-way streets",
+  "agenda": "safety",
+  "at": "Old Market",
+  "radius": 350,
+  "notice": 10,
+  "effect": {
+   "kind": "one_way",
+   "streets": 4
+  },
+  "text": "At least four streets near the Old Market must become one-way."
+ },
+ {
+  "id": "walk_street",
+  "title": "A street for walking",
+  "agenda": "green",
+  "at": "Old Market",
+  "radius": 90,
+  "notice": 8,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Car",
+    "Van",
+    "Lorry",
+    "Motorbike",
+    "Bus",
+    "Minibus",
+    "Taxi"
+   ],
+   "hours": [
+    9,
+    18
+   ]
+  },
+  "text": "Streets beside the Old Market close to vehicles from 09:00 to 18:00."
+ },
+ {
+  "id": "deliveries",
+  "title": "Night deliveries",
+  "agenda": "business",
+  "at": "Central",
+  "radius": 500,
+  "notice": 6,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Lorry",
+    "Van"
+   ],
+   "hours": [
+    7,
+    18
+   ]
+  },
+  "text": "Shops in the centre receive deliveries only outside working hours."
+ },
+ {
+  "id": "crossings",
+  "title": "Safe crossings",
+  "agenda": "safety",
+  "at": "Riverside School",
+  "radius": 250,
+  "notice": 10,
+  "effect": {
+   "kind": "crossings",
+   "count": 2
+  },
+  "text": "Two crossings on foot are required within 250 metres of Riverside School."
+ },
+ {
+  "id": "quiet_nights",
+  "title": "Quiet nights",
+  "agenda": "any",
+  "at": "Riverside North",
+  "radius": 600,
+  "notice": 5,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Lorry"
+   ],
+   "hours": [
+    21,
+    6
+   ]
+  },
+  "text": "No lorries in Riverside North between 21:00 and 06:00."
+ },
+ {
+  "id": "urban_limit",
+  "title": "Slower streets",
+  "agenda": "safety",
+  "at": "Southgate",
+  "radius": 700,
+  "notice": 6,
+  "effect": {
+   "kind": "limit",
+   "kmh": 30
+  },
+  "text": "Local streets in Southgate are limited to 30 km/h."
+ },
+ {
+  "id": "toll_cap",
+  "title": "Toll ceiling",
+  "agenda": "business",
+  "at": "city",
+  "radius": 0,
+  "notice": 6,
+  "effect": {
+   "kind": "toll_cap",
+   "price": 25
+  },
+  "text": "No toll for a car may be above ZMW 25.00."
+ },
+ {
+  "id": "black_spots",
+  "title": "Zero black spots",
+  "agenda": "safety",
+  "at": "city",
+  "radius": 0,
+  "notice": 14,
+  "effect": {
+   "kind": "black_spots",
+   "crashes": 4
+  },
+  "text": "By the deadline, no junction may have four or more crashes in the last year."
+ }
+]

@@ -70,8 +70,8 @@ tuning! {
     satisfaction_floor: f32 = 0.35,
 
     // Money, ZMW
-    start_funds: f64 = 60_000_000.0,
-    annual_grant: f64 = 48_000_000.0,
+    start_funds: f64 = 40_000_000.0,
+    annual_grant: f64 = 30_000_000.0,
     floor_share: f64 = 0.25,
     bus_cost_month: f64 = 18_000.0,
     toll_staff_month: f64 = 12_000.0,

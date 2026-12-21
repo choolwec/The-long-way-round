@@ -8,9 +8,11 @@ See the bottom of this file for the next step.
 - [x] world (38 road types, 47 templates, map, edits, blueprints)
 - [x] people
 - [x] traffic
-- [ ] city
+- [x] city (24 briefs, 20 problem junctions, 25 events, 15 rules, 8 storylines, growth, incidents, money, inspectors, two test bots)
 - [ ] render
 - [ ] audio
 - [ ] app
 - [ ] integration and tuning
 - [ ] Windows package
+Balance runs: `cargo run --release -p lwr-city --example term -- <years> <nothing|engineer> <preset 0-2> <seed>`.
+Next step: render crate, then audio, then app.
