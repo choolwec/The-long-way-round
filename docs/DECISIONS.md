@@ -29,3 +29,4 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 26. The title screen shows a bundled, already busy city, so that it opens at once.
 27. Vulkan is tried first, then Direct3D 12, because Vulkan is what the game is tested with.
 28. The game is a zip with one program file, not an installer. It is unsigned, so Windows may warn before the first run.
+29. Late game made fairer after 20-year test games: ordinary growth waits while journeys are bad, people cut trips sooner, and missing the same rule again costs 0.4 points, not 2.
