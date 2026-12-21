@@ -34,8 +34,11 @@ impl Hand {
         list.extend(g.worst_junctions(12).iter().filter(|x| x.1 > 12.0).map(|x| x.0));
         list.retain(|n| self.last.get(n).is_none_or(|t| now - t > 5.0));
         for n in list.into_iter().take(2) {
-            self.last.insert(n, now);
-            self.improve(g, n);
+            // The first piece of work may have swallowed the second junction.
+            if g.world.net.nodes().contains(n) {
+                self.last.insert(n, now);
+                self.improve(g, n);
+            }
         }
     }
     /// Works through the usual remedies in order of price: timings, wider approaches, a new layout.

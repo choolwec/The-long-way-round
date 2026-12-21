@@ -22,7 +22,12 @@ impl Rig {
         self.time += 1.0 / 30.0;
         let s = self.app.set.text_size;
         let raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(self.size.0 as f32, self.size.1 as f32) / s)), time: Some(self.time), predicted_dt: 1.0 / 30.0, events: std::mem::take(&mut self.events), focused: true, ..Default::default() };
+        let t = std::time::Instant::now();
         let mut full = self.app.frame(&self.ctx, raw, &mut self.paint.city);
+        let ms = t.elapsed().as_secs_f32() * 1000.0;
+        if ms > 25.0 {
+            println!("slow frame: {ms:.0} ms");
+        }
         self.texts.clear();
         for c in &full.shapes {
             gather(&c.shape, c.clip_rect, &mut self.texts);
@@ -193,6 +198,12 @@ fn main() {
             "shot" => {
                 let _ = std::fs::create_dir_all("/tmp/play");
                 r.frame(Some(&format!("/tmp/play/{x}.png")));
+            }
+            // Money for trying things out.
+            "cash" => {
+                if let Some(g) = r.app.shared.lock().as_mut() {
+                    g.money.balance = lwr_core::Money::from_f64(1e9);
+                }
             }
             "texts" => r.texts.iter().for_each(|t| println!("{:?} {:?}", t.1.center(), t.0)),
             "info" => println!("screen {:?}, pick {:?}, tool {:?}, toasts {:?}, step {:.1} ms", r.app.screen, r.app.pick, r.app.bench.as_ref().map(|b| b.tool.clone()), r.app.toasts.iter().map(|t| t.text.clone()).collect::<Vec<_>>(), r.app.shared.step_ms()),

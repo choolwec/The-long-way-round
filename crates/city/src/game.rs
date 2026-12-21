@@ -374,6 +374,8 @@ impl Game {
         let happy = self.growth.mean_content();
         let crashes = self.crashes.iter().filter(|c| now - c.when <= 12.0).count() as u32;
         let before = self.reviews.last().map_or(50.0, |r| r.score);
+        // Old praise and old blame both fade, so there is always a way back.
+        self.reputation.add(now, (50.0 - self.reputation.score) * 0.14, "Older events are forgotten");
         // The council marks the year as well as the briefs.
         let points = ((2.0 - ratio) * 4.0).clamp(-4.0, 4.0) + ((happy - 0.55) * 12.0).clamp(-3.0, 3.0) - (crashes as f32 / 25.0 - 1.0).clamp(-1.0, 2.0);
         self.reputation.add(now, points, format!("Annual review {year}"));

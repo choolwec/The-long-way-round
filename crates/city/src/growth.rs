@@ -117,7 +117,7 @@ impl Growth {
 impl Game {
     pub(crate) fn month_growth(&mut self) {
         let month = self.clock().day() as u32;
-        let goal = (1.8 / self.city_ratio().max(0.1)).powf(0.8).clamp(0.5, 1.0);
+        let goal = (1.65 / self.city_ratio().max(0.1)).powf(0.9).clamp(0.45, 1.0);
         self.growth.stay += (goal - self.growth.stay) * 0.3;
         self.set_factors();
         self.measure_noise();

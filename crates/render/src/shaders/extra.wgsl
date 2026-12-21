@@ -130,7 +130,8 @@ struct RainOut { @builtin(position) clip: vec4f, @location(0) k: f32 };
     let q = c[v];
     var out: RainOut;
     out.clip = G.view_proj * vec4f(p + side * q.x * 0.012 - fall * q.y * 0.03, 1.0);
-    out.k = 0.16 * G.look.w;
+    // Drops right before the lens would be broad bars.
+    out.k = 0.16 * G.look.w * smoothstep(4.0, 11.0, distance(p, G.cam.xyz));
     return out;
 }
 @fragment fn fs_rain(i: RainOut) -> @location(0) vec4f {

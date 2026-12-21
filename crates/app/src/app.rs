@@ -841,7 +841,7 @@ impl App {
         self.cam.glide(dt, self.set.calm, |p| r.land(p));
         let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
         let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day { 12.5 } else { g.hour_now() };
-        let goal = camera::weather(g.sky.now);
+        let goal = camera::weather(if self.screen == Screen::Title { Weather::Clear } else { g.sky.now });
         let k = (dt * 0.6).min(1.0);
         let weather = self.view.weather + (goal - self.view.weather) * k;
         let on = self.overlay != Overlay::Off;
@@ -963,6 +963,9 @@ impl App {
             for s in g.traffic.transit.stops.values() {
                 sc.ring(s.pos.extend(g.world.terrain.road_height(s.pos) + 0.5), 5.0 + wide * 2.5, 0.5 + wide * 0.4, [255, 255, 255, 220]);
             }
+        }
+        if self.screen == Screen::Title {
+            return;
         }
         for b in g.story.active.iter() {
             let p = b.at.extend(g.world.terrain.road_height(b.at) + 0.5);
