@@ -314,7 +314,7 @@ impl Game {
         }
     }
     /// Demand, freight and buses follow whatever is going on today.
-    fn set_factors(&mut self) {
+    pub(crate) fn set_factors(&mut self) {
         let (mut demand, mut freight, mut strike) = (1.0, 1.0, false);
         for e in &self.director.running {
             let d = e.def();
@@ -322,7 +322,7 @@ impl Game {
             freight *= d.freight;
             strike |= d.no_buses;
         }
-        self.traffic.demand = self.difficulty.demand * demand;
+        self.traffic.demand = self.difficulty.demand * demand * self.growth.stay;
         self.tuning.freight_share = Tuning::default().freight_share * freight;
         self.traffic.transit.strike = strike;
     }

@@ -41,7 +41,7 @@ fn shadow_at(p: vec3f, n: vec3f, dist: f32) -> f32 {
     let lift = select(0.05, 0.55, layer == 1) * (1.6 - clamp(dot(n, G.sun.xyz), 0.0, 1.0));
     let q = G.shadow[layer] * vec4f(p + n * lift, 1.0);
     let uv = q.xy * vec2f(0.5, -0.5) + 0.5;
-    if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998))) {
+    if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998)) || q.z <= 0.0 || q.z >= 1.0) {
         return 1.0;
     }
     let t = 1.0 / f32(textureDimensions(shadow_tex).x);

@@ -68,10 +68,12 @@ pub struct Watch {
     /// Seconds of ease wanted before trying a better picture; doubles when a try fails.
     patience: f32,
     since: f32,
+    /// The last change was for the better.
+    rose: bool,
 }
 impl Default for Watch {
     fn default() -> Self {
-        Self { step: 0, mean: 0.02, slow: 0.0, fast: 0.0, patience: 6.0, since: 99.0 }
+        Self { step: 0, mean: 0.02, slow: 0.0, fast: 0.0, patience: 6.0, since: 99.0, rose: false }
     }
 }
 impl Watch {
@@ -92,7 +94,7 @@ impl Watch {
             self.fast = 0.0;
         }
         if self.slow > 1.2 && self.step < Self::LAST {
-            if self.since < 12.0 {
+            if self.rose && self.since < 12.0 {
                 self.patience = (self.patience * 2.0).min(240.0);
             }
             self.go(self.step + 1);
@@ -101,6 +103,7 @@ impl Watch {
         }
     }
     fn go(&mut self, s: u32) {
+        self.rose = s < self.step;
         self.step = s;
         self.slow = 0.0;
         self.fast = 0.0;

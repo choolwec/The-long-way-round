@@ -162,7 +162,7 @@ impl App {
             "Drivers choose their own way. Fix one junction and some of them will come to use it.",
             "One day of traffic stands for one month on the calendar.",
             "A queue usually starts at the junction after the one where you see it.",
-            "Local streets belong to the council. You can change them, but not remove them.",
+            "Streets where people live belong to the council. You may join them, but not rebuild them.",
             "The city grows whether or not the roads are ready.",
         ];
         let screen = ctx.content_rect();
@@ -246,7 +246,7 @@ pub(super) fn saves(app: &mut App, ui: &mut egui::Ui, g: Option<&Game>) {
         return;
     }
     let mut go = None;
-    ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+    ScrollArea::vertical().max_height(380.0).min_scrolled_height(380.0).show(ui, |ui| {
         for s in app.open.saves.clone() {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {

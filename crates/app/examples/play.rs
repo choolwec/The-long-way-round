@@ -116,10 +116,12 @@ fn main() {
             }
             "key" | "ctrl" => {
                 let modifiers = if cmd == "ctrl" { Modifiers::CTRL | Modifiers::COMMAND } else { Modifiers::NONE };
+                r.events.push(Event::ModifiersChanged(modifiers));
                 for pressed in [true, false] {
                     r.events.push(Event::Key { key: Key::from_name(x).expect("key"), physical_key: None, pressed, repeat: false, modifiers });
                     r.frame(None);
                 }
+                r.events.push(Event::ModifiersChanged(Modifiers::NONE));
             }
             "text" => {
                 r.events.push(Event::Text(x.into()));

@@ -768,6 +768,8 @@ impl Renderer {
             for (b, lo, hi, _) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
                 let d = gap(eye, *lo, *hi);
                 let lod = [500.0, 1500.0, 3200.0].iter().filter(|x| d > **x * reach).count();
+                // Skirts hang 8 m, so anything lower holds water. Rough steps would put teeth in its banks, and swallow distant roads.
+                let lod = if lo.z < -8.2 || reach >= 1.0 { lod.min(1) } else { lod };
                 let ix = &self.tile_ix[lod];
                 p.set_vertex_buffer(0, b.buf.slice(..));
                 p.set_index_buffer(ix.buf.slice(..), IndexFormat::Uint32);

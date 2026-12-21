@@ -50,6 +50,8 @@ pub struct Growth {
     /// Months at which building work finishes.
     pub sites_due: Vec<f64>,
     pub changed: Vec<(f64, u32, String)>,
+    /// Share of the journeys people would like to make that they still set out on. Bad traffic keeps some at home.
+    pub stay: f32,
 }
 
 fn disc(at: Vec2, r: f32) -> Vec<u32> {
@@ -61,7 +63,7 @@ fn disc(at: Vec2, r: f32) -> Vec<u32> {
 impl Growth {
     pub fn new(w: &World, seed: u64) -> Self {
         let n = w.areas.cells.len();
-        let mut g = Self { zones: vec![Zone { last_rise: -12, ..Default::default() }; ZONES * ZONES], content: vec![0.0; n], noise: vec![0.0; n], upset: vec![0.0; n], low: vec![0; n], ..Default::default() };
+        let mut g = Self { zones: vec![Zone { last_rise: -12, ..Default::default() }; ZONES * ZONES], content: vec![0.0; n], noise: vec![0.0; n], upset: vec![0.0; n], low: vec![0; n], stay: 1.0, ..Default::default() };
         // The long changes are drawn up when the game begins, within bands, so every game differs.
         let mut r = Rng::new(seed ^ 0xd21f7);
         use AreaType::*;
@@ -115,6 +117,9 @@ impl Growth {
 impl Game {
     pub(crate) fn month_growth(&mut self) {
         let month = self.clock().day() as u32;
+        let goal = (1.8 / self.city_ratio().max(0.1)).powf(0.8).clamp(0.5, 1.0);
+        self.growth.stay += (goal - self.growth.stay) * 0.3;
+        self.set_factors();
         self.measure_noise();
         self.run_drift(month);
         self.pull_growth(month as i64);
@@ -160,7 +165,7 @@ impl Game {
             self.growth.noise[i] = noise;
             let z = &self.traffic.access[lwr_traffic::zone_of(p)];
             let move_ = if z.trips > 3.0 { ((z.ratio - 1.2) / 2.5).clamp(0.0, 1.0) } else { 0.15 };
-            let want = (0.95 - 0.55 * noise - 0.38 * move_ - self.growth.upset[i]).clamp(0.05, 1.0);
+            let want = (0.95 - 0.55 * noise - 0.38 * move_ - self.growth.upset[i] - (1.0 - self.growth.stay) * 0.25).clamp(0.05, 1.0);
             let was = self.growth.content[i];
             self.growth.content[i] = if was == 0.0 { want } else { was + (want - was) * 0.3 };
         }

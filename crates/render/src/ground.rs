@@ -136,19 +136,23 @@ impl Ground {
         let e = N - 1;
         let step = 5;
         let edge: Vec<(usize, usize)> = (0..e).step_by(step).map(|i| (i, 0)).chain((0..e).step_by(step).map(|i| (e, i))).chain((0..e).step_by(step).map(|i| (e - i, e))).chain((0..e).step_by(step).map(|i| (0, e - i))).collect();
-        let ids: Vec<[u32; 2]> = edge
+        // One colour soon after the edge; stretched patches would show as rays.
+        let dry = [107, 117, 56, 0];
+        let ids: Vec<[u32; 3]> = edge
             .iter()
             .map(|(x, y)| {
                 let p = vec2(*x as f32 * STEP - HALF, *y as f32 * STEP - HALF);
                 let z = self.at(*x as isize, *y as isize);
                 let (c, _) = land(w, p, z, 1.0);
                 let out = z + if z > 1.0 { 25.0 + 60.0 * rng::fbm(77, p.x / 900.0, p.y / 900.0, 2).max(0.0) } else { 0.0 };
-                [m.vert(p.extend(z), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO), m.vert((p * far).extend(out), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO)]
+                [m.vert(p.extend(z), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO), m.vert((p * 1.25).extend(z + (out - z) * 0.1), Vec3::Z, Mat::Grass, dry, Vec2::ZERO), m.vert((p * far).extend(out), Vec3::Z, Mat::Grass, dry, Vec2::ZERO)]
             })
             .collect();
         for i in 0..ids.len() {
             let (a, b) = (ids[i], ids[(i + 1) % ids.len()]);
-            m.i.extend([a[0], a[1], b[1], a[0], b[1], b[0]]);
+            for k in 0..2 {
+                m.i.extend([a[k], a[k + 1], b[k + 1], a[k], b[k + 1], b[k]]);
+            }
         }
         m
     }

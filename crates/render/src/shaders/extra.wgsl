@@ -41,8 +41,9 @@ struct WaterOut { @builtin(position) clip: vec4f, @location(0) p: vec3f, @locati
     let a = textureSample(noise_tex, wrap, i.p.xy / 31.0 + vec2f(t * 0.012, t * 0.007)).rg;
     let b = textureSample(noise_tex, wrap, i.p.xy / 11.0 - vec2f(t * 0.017, -t * 0.011)).gb;
     let v = normalize(G.cam.xyz - i.p);
-    let calm = clamp(v.z * 1.4, 0.15, 1.0);
-    let n = normalize(vec3f((a - 0.5) * 0.35 * calm + (b - 0.5) * 0.25 * calm, 1.0));
+    // Far ripples are smaller than a pixel, so they are smoothed away rather than left to flicker.
+    let calm = clamp(v.z * 1.4, 0.15, 1.0) / (1.0 + pow(distance(G.cam.xyz, i.p) / 520.0, 2.0));
+    let n = normalize(vec3f((a - 0.5) * 0.2 * calm + (b - 0.5) * 0.12 * calm, 1.0));
     let f = 0.03 + 0.97 * pow(1.0 - max(dot(v, n), 0.0), 5.0);
     let r = reflect(-v, n);
     let deep = mix(srgb(vec3f(0.30, 0.42, 0.36)), srgb(vec3f(0.10, 0.24, 0.30)), clamp(i.depth / 5.0, 0.0, 1.0));
@@ -50,7 +51,7 @@ struct WaterOut { @builtin(position) clip: vec4f, @location(0) p: vec3f, @locati
     var c = deep * (G.zenith.rgb * 0.6 + G.horizon.rgb * 0.3 + G.sun_col.rgb * G.sun.w * max(G.sun.z, 0.0) * 0.6 * sh);
     c = mix(c, sky(vec3f(r.xy, abs(r.z))), f);
     let h = normalize(v + G.sun.xyz);
-    c += G.sun_col.rgb * G.sun.w * pow(max(dot(n, h), 0.0), 420.0) * 2.5 * sh;
+    c += G.sun_col.rgb * G.sun.w * pow(max(dot(n, h), 0.0), 300.0) * 1.2 * sh;
     let foam = smoothstep(0.35, 0.0, i.depth) * smoothstep(0.42, 0.7, a.r + 0.15 * sin(t * 0.8 + i.p.x * 0.05));
     c = mix(c, vec3f(0.7) * (G.zenith.rgb + G.sun_col.rgb * G.sun.w * 0.6), foam * 0.5);
     let alpha = clamp(0.35 + i.depth * 0.6, 0.0, 0.97);

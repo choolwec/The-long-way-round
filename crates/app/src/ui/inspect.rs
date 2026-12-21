@@ -32,6 +32,16 @@ fn turns(ui: &mut Ui, m: &mut TurnMask) -> bool {
     }
     changed
 }
+/// A road at a junction with the side it lies on, because both arms often carry the same name.
+fn arm_name(g: &Game, n: NodeId, s: SegId) -> String {
+    let x = g.world.net.seg(s);
+    let len = x.curve.length();
+    let near = 40f32.min(len) / len.max(1.0);
+    let p = x.curve.at(if x.a == n { near } else { 1.0 - near }) - g.world.net.node(n).pos;
+    const SIDES: [&str; 8] = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"];
+    let i = (p.y.atan2(p.x) / std::f32::consts::FRAC_PI_4).round().rem_euclid(8.0) as usize;
+    format!("{}, {}", SIDES[i], g.world.road_name(s))
+}
 fn hours_picker(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, h: &mut Option<(u8, u8)>) -> bool {
     let was = *h;
     let name = |h: Option<(u8, u8)>| h.map_or("All day".to_string(), |(a, b)| format!("{a:02}:00 to {b:02}:00"));
@@ -65,18 +75,19 @@ impl App {
         let tall = ctx.content_rect().height();
         egui::Area::new(Id::unique("inspector")).anchor(Align2::RIGHT_TOP, vec2(-8.0, 72.0)).show(ctx, |ui| {
             card().show(ui, |ui| {
-                ui.set_width(330.0);
+                ui.set_width(346.0);
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(290.0);
+                        ui.set_width(306.0);
                         ui.add(egui::Label::new(RichText::new(&s.title).size(18.0).strong()).wrap());
                         ui.add(egui::Label::new(dim(&s.subtitle)).wrap());
                     });
                     ui.with_layout(Layout::right_to_left(Align::TOP), |ui| close = ui.button("×").on_hover_text("Close").clicked());
                 });
                 ui.separator();
-                ScrollArea::vertical().max_height((tall - 190.0 - if self.overlay != Overlay::Off { 110.0 } else { 0.0 }).max(220.0)).show(ui, |ui| {
-                    ui.set_width(322.0);
+                let room = (tall - 245.0 - if self.overlay != Overlay::Off { 130.0 } else { 0.0 }).max(220.0);
+                ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, |ui| {
+                    ui.set_width(336.0);
                     match self.pick {
                         Pick::Vehicle(v) => self.vehicle_actions(ui, g, v),
                         Pick::Road(x) => self.road_actions(ui, g, x),
@@ -118,6 +129,8 @@ impl App {
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(vec2(112.0, 18.0), Layout::left_to_right(Align::TOP).with_main_wrap(true), |ui| ui.label(dim(a)));
                     ui.add_space((118.0 - ui.min_rect().width()).max(0.0));
+                    let mut c = b.chars();
+                    let b: String = c.next().into_iter().flat_map(char::to_uppercase).chain(c).collect();
                     ui.add(egui::Label::new(b).wrap());
                 });
             }
@@ -589,12 +602,12 @@ impl App {
                         continue;
                     }
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(dim(format!("From {}:", g.world.road_name(*a))).small());
+                        ui.label(dim(format!("From {}:", arm_name(g, n, *a))).small());
                         for b in segs.iter().filter(|b| *b != a) {
                             let d = lwr_core::geom::turn_angle(-g.world.net.seg(*a).dir_from(n), g.world.net.seg(*b).dir_from(n));
                             let t = if d.abs() < 0.8 { "ahead" } else if d > 0.0 { "left" } else { "right" };
                             let on = node.bans.contains(&(*a, *b));
-                            if ui.add(egui::Button::selectable(on, RichText::new(t).small())).on_hover_text(format!("{} into {}", if on { "Allow the turn" } else { "Ban the turn" }, g.world.road_name(*b))).clicked() {
+                            if ui.add(egui::Button::selectable(on, RichText::new(t).small())).on_hover_text(format!("{} into {}", if on { "Allow the turn" } else { "Ban the turn" }, arm_name(g, n, *b))).clicked() {
                                 let (a, b) = (*a, *b);
                                 self.adjust(g, "Turn ban", |x| {
                                     let e = x.edit_node(n);
@@ -636,7 +649,8 @@ impl App {
                 Frame::new().fill(if now == Some(i) { Color32::from_rgb(28, 58, 42) } else { Color32::from_rgb(26, 33, 44) }).corner_radius(6).inner_margin(6).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("Stage {}", i + 1)).strong());
-                        ui.add(Slider::new(&mut st.green, 5.0..=90.0).step_by(1.0).suffix(" s green"));
+                        ui.spacing_mut().slider_width = 110.0;
+                        ui.add(Slider::new(&mut st.green, 5.0..=90.0).step_by(1.0).fixed_decimals(0).suffix(" s green"));
                         if many > 1 && ui.small_button("×").on_hover_text("Remove this stage").clicked() {
                             gone = Some(i);
                         }
@@ -649,7 +663,7 @@ impl App {
                     for s in &ins {
                         ui.push_id(s, |ui| {
                             ui.horizontal(|ui| {
-                                ui.add_sized(vec2(120.0, 16.0), egui::Label::new(RichText::new(g.world.road_name(*s)).small()).truncate());
+                                ui.add_sized(vec2(132.0, 16.0), egui::Label::new(RichText::new(arm_name(g, n, *s)).small()).truncate());
                                 let had = st.moves.iter().find(|m| m.0 == *s).map_or(0, |m| m.1);
                                 let mut m = had;
                                 turns(ui, &mut m);
@@ -695,7 +709,7 @@ impl App {
             ui.add(egui::Label::new(dim(&why).small()).wrap());
         }
         // A turn that never gets a green would lock the road.
-        let missing: Vec<String> = ins.iter().filter(|s| !p.stages.iter().any(|t| t.moves.iter().any(|m| m.0 == **s && m.1 != 0))).map(|s| g.world.road_name(*s)).collect();
+        let missing: Vec<String> = ins.iter().filter(|s| !p.stages.iter().any(|t| t.moves.iter().any(|m| m.0 == **s && m.1 != 0))).map(|s| arm_name(g, n, *s)).collect();
         if !missing.is_empty() {
             ui.add(egui::Label::new(RichText::new(format!("{} would never get a green light.", missing.join(" and "))).color(BAD)).wrap());
         }

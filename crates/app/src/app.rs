@@ -421,7 +421,7 @@ impl App {
             self.interface(&ctx, game.as_deref_mut());
         });
         if let Some(g) = game {
-            if self.screen == Screen::Settling && g.lead_done() >= 1.0 {
+            if self.screen == Screen::Settling && !self.leave && self.coming.is_none() && self.open.load.is_none() && g.lead_done() >= 1.0 {
                 self.screen = Screen::Play;
                 self.audio.effect(Effect::Good);
                 if !self.set.tutorial_done {

@@ -106,7 +106,7 @@ impl App {
         let l = &LESSONS[i];
         let all = l.tasks.iter().all(|t| self.tutor.done.contains(&t.0));
         let (mut on, mut stop, mut back) = (false, false, false);
-        egui::Area::new(Id::unique("tutor")).anchor(Align2::LEFT_BOTTOM, vec2(8.0, -8.0)).show(ctx, |ui| {
+        egui::Area::new(Id::unique("tutor")).anchor(Align2::LEFT_TOP, vec2(104.0, 72.0)).show(ctx, |ui| {
             card().stroke(egui::Stroke::new(1.5, GOLD)).inner_margin(14).show(ui, |ui| {
                 ui.set_width(330.0);
                 ui.label(dim(format!("Tutorial, {} of {}", i + 1, LESSONS.len())).small());

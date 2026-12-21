@@ -159,7 +159,7 @@ pub fn dim(t: impl Into<String>) -> RichText {
 }
 /// A button that stays lit while its choice holds.
 pub fn choice(ui: &mut Ui, on: bool, text: impl Into<String>) -> egui::Response {
-    ui.add(egui::Button::selectable(on, RichText::new(text)))
+    ui.add(egui::Button::selectable(on, RichText::new(text)).frame_when_inactive(true))
 }
 pub fn header(ui: &mut Ui, t: &str) {
     ui.add_space(4.0);

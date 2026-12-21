@@ -70,7 +70,7 @@ impl App {
                 self.open.flip(Win::Rules);
             }
         });
-        ScrollArea::vertical().max_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
+        ScrollArea::vertical().max_height(480.0).min_scrolled_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
             for i in 0..g.inbox.len() {
                 let n = g.inbox[i].clone();
                 let on = self.open.notice == Some(n.id);
@@ -102,7 +102,7 @@ impl App {
         });
     }
     fn briefs(&mut self, ui: &mut Ui, g: &mut Game) {
-        ScrollArea::vertical().max_height(520.0).auto_shrink([false, true]).show(ui, |ui| {
+        ScrollArea::vertical().max_height(520.0).min_scrolled_height(520.0).auto_shrink([false, true]).show(ui, |ui| {
             if g.story.active.is_empty() {
                 ui.label("No briefs at the moment. Use the quiet to put something right.");
             }
@@ -189,7 +189,7 @@ impl App {
                 ui.label(RichText::new(format!("{:.0} of 100, {}", g.reputation.score, g.reputation.word().to_lowercase())).size(20.0).strong());
                 bar(ui, g.reputation.score / 100.0, GOLD, 520.0);
                 ui.label(dim("Every change has a cause. The latest come first.").small());
-                ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
+                ScrollArea::vertical().max_height(380.0).min_scrolled_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
                     Grid::new("marks").num_columns(3).striped(true).show(ui, |ui| {
                         for m in g.reputation.record.iter().rev() {
                             ui.label(dim(text::date(Clock { t: m.when })).small());
@@ -204,7 +204,7 @@ impl App {
                 if g.reviews.is_empty() {
                     ui.label("The council reviews your work every January.");
                 }
-                ScrollArea::vertical().max_height(420.0).auto_shrink([false, true]).show(ui, |ui| {
+                ScrollArea::vertical().max_height(420.0).min_scrolled_height(420.0).auto_shrink([false, true]).show(ui, |ui| {
                     for r in g.reviews.iter().rev() {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&r.grade).size(30.0).strong().color(GOLD));
@@ -223,7 +223,7 @@ impl App {
 
     // ------------------------------------------------------------------ city
     fn city(&mut self, ui: &mut Ui, g: &mut Game) {
-        ScrollArea::vertical().max_height(560.0).auto_shrink([false, true]).show(ui, |ui| {
+        ScrollArea::vertical().max_height(560.0).min_scrolled_height(560.0).auto_shrink([false, true]).show(ui, |ui| {
             Grid::new("facts").num_columns(4).spacing([18.0, 4.0]).show(ui, |ui| {
                 let f = [
                     ("Residents", text::number(g.dir.population as i64)),
@@ -233,6 +233,7 @@ impl App {
                     ("Mayor", g.director.mayor.name.clone()),
                     ("Council's priority", g.director.mayor.agenda.map_or("", |a| a.name()).into()),
                     ("Crashes, 12 months", g.crashes.iter().filter(|c| g.now() - c.when <= 12.0).count().to_string()),
+                    ("Journeys given up", format!("{:.0} %, because of traffic", (1.0 - g.growth.stay) * 100.0)),
                     ("Built by you", format!("{:.1} km", g.built_km)),
                 ];
                 for (i, (a, b)) in f.into_iter().enumerate() {
@@ -305,7 +306,7 @@ impl App {
         if g.rules.is_empty() {
             ui.label("The council has made no rules yet. They come with notice, and stay until a later council drops them.");
         }
-        ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
+        ScrollArea::vertical().max_height(460.0).min_scrolled_height(460.0).show(ui, |ui| {
             for r in g.rules.clone() {
                 let d = r.def();
                 ui.horizontal(|ui| {
@@ -384,7 +385,7 @@ impl App {
         if s.tracks.is_empty() {
             ui.label(dim("Choose a folder with MP3, OGG, FLAC or WAV files. Folders inside it are searched too."));
         }
-        ScrollArea::vertical().max_height(280.0).auto_shrink([false, true]).show_rows(ui, 24.0, s.tracks.len(), |ui, rows| {
+        ScrollArea::vertical().max_height(280.0).min_scrolled_height(280.0).auto_shrink([false, true]).show_rows(ui, 24.0, s.tracks.len(), |ui, rows| {
             for i in rows {
                 if ui.add(egui::Button::selectable(s.now == Some(i), &s.tracks[i]).truncate()).clicked() {
                     self.audio.play(i);
@@ -400,7 +401,7 @@ impl App {
     // ------------------------------------------------------------------ settings
     fn settings(&mut self, ui: &mut Ui, g: Option<&mut Game>) {
         let before = self.set.clone();
-        ScrollArea::vertical().max_height(540.0).auto_shrink([false, true]).show(ui, |ui| {
+        ScrollArea::vertical().max_height(540.0).min_scrolled_height(540.0).auto_shrink([false, true]).show(ui, |ui| {
             header(ui, "Picture");
             ui.horizontal(|ui| {
                 for p in Preset::ALL {

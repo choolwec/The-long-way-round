@@ -561,7 +561,7 @@ impl App {
             ui.label(dim("Left to right, looking along the road. Traffic drives on the left, so forward lanes come first.").small());
             let kinds = [(StripKind::Pavement, "Pavement", 2.0), (StripKind::Verge, "Verge", 1.5), (StripKind::Parking, "Parking", 2.1), (StripKind::Shoulder, "Hard shoulder", 2.8), (StripKind::Forward, "Forward lane", 3.3), (StripKind::Median, "Median", 2.0), (StripKind::Back, "Oncoming lane", 3.3)];
             let mut change: Option<(usize, i32)> = None;
-            ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+            ScrollArea::vertical().max_height(260.0).min_scrolled_height(260.0).show(ui, |ui| {
                 let n = d.strips.len();
                 for (i, s) in d.strips.iter_mut().enumerate() {
                     ui.horizontal(|ui| {

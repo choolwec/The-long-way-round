@@ -251,8 +251,8 @@ impl Game {
                 (format!("{} from {} to {}", if *lorry { "Lorry journey" } else { "Drive" }, place(from), place(to)), if now > 9000.0 { "no way through".into() } else { text::duration(now) }, format!("{} or less", text::duration(want)), less(want))
             }
             Goal::Junction { cut } => {
-                // Very small delays are noise.
-                let want = (was * (1.0 - cut)).max(4.0);
+                // A junction that already runs this well has nothing left to prove.
+                let want = (was * (1.0 - cut)).max(12.0);
                 (format!("Average delay at {}", base.node_name), format!("{now:.0} s"), format!("{want:.0} s or less"), less(want))
             }
             Goal::Access { area, ratio } => (format!("Journeys around {area}, against empty roads"), times(now), format!("{ratio:.2} or less"), less(*ratio)),
