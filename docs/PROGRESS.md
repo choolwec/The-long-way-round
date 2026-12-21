@@ -6,7 +6,7 @@ See the bottom of this file for the next step.
 - [x] Specs (docs/specs)
 - [x] core
 - [x] world (38 road types, 47 templates, map, edits, blueprints)
-- [ ] people
+- [x] people
 - [ ] traffic
 - [ ] city
 - [ ] render

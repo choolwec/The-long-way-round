@@ -36,7 +36,7 @@ tuning! {
 
     // Junctions
     gap_giveway: f32 = 4.2,
-    gap_roundabout: f32 = 2.8,
+    gap_roundabout: f32 = 1.6,
     gap_merge: f32 = 1.4,
     deadlock_seconds: f32 = 25.0,
     amber: f32 = 3.0,
