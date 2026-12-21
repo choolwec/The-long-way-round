@@ -253,7 +253,7 @@ impl Game {
             self.rules[i].state = RuleState::Overdue;
             let fine = Money::zmw(400_000);
             self.money.add(Item::Penalties, -fine);
-            self.reputation.add(now, -2.0, format!("Missed the rule: {}", d.title));
+            self.reputation.add(now, if again { -0.4 } else { -2.0 }, format!("Missed the rule: {}", d.title));
             self.tell(Topic::Rule, format!("{}: requirements not met", d.title), format!("{how} The council has withheld {} and will check again in six months.", text::money(fine)), Some(self.rules[i].at), true);
         }
         true

@@ -51,6 +51,7 @@ pub struct Open {
     pub designs_read: bool,
     pub save_name: String,
     pub saves: Vec<crate::files::Saved>,
+    pub saves_at: Option<std::time::Instant>,
     pub confirm: Option<Confirm>,
     pub rebind: Option<Act>,
     pub signals: Option<(NodeId, lwr_world::SignalPlan, String)>,

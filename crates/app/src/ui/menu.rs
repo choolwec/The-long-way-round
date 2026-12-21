@@ -41,8 +41,8 @@ impl App {
                 if !self.open.designs_read {
                     self.open.designs_read = true;
                     self.open.designs = self.files.designs().into_iter().map(std::sync::Arc::new).collect();
-                    self.open.saves = self.files.saves();
                 }
+                refresh_saves(self);
                 if let Some(s) = self.open.saves.first().cloned() {
                     if ui.add(wide("Carry on")).on_hover_text(format!("{}\n{}", s.name, s.about)).clicked() {
                         self.begin_load(s.path);
@@ -224,8 +224,17 @@ impl App {
     }
 }
 
+/// Saves finish in the background, so the list is read again each second while it is on show.
+fn refresh_saves(app: &mut App) {
+    if app.open.saves_at.is_none_or(|t| t.elapsed().as_secs_f32() > 1.0) {
+        app.open.saves_at = Some(std::time::Instant::now());
+        app.open.saves = app.files.saves();
+    }
+}
+
 /// Lists the saved games; used from the title and in play.
 pub(super) fn saves(app: &mut App, ui: &mut egui::Ui, g: Option<&Game>) {
+    refresh_saves(app);
     if let Some(g) = g {
         ui.horizontal(|ui| {
             if app.open.save_name.is_empty() {

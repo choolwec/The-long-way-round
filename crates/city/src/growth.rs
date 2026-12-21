@@ -117,7 +117,7 @@ impl Growth {
 impl Game {
     pub(crate) fn month_growth(&mut self) {
         let month = self.clock().day() as u32;
-        let goal = (1.65 / self.city_ratio().max(0.1)).powf(0.9).clamp(0.45, 1.0);
+        let goal = (1.65 / self.city_ratio().max(0.1)).powf(1.4).clamp(0.4, 1.0);
         self.growth.stay += (goal - self.growth.stay) * 0.3;
         self.set_factors();
         self.measure_noise();
@@ -236,6 +236,8 @@ impl Game {
     fn pull_growth(&mut self, month: i64) {
         let threshold = self.tuning.growth_threshold;
         let lag = self.tuning.growth_lag_months;
+        // Nobody invests where nobody can get through: ordinary growth waits until the city moves again.
+        let moving = self.city_ratio() < 1.9;
         let mut rises: Vec<(usize, bool)> = vec![];
         for z in 0..ZONES * ZONES {
             let a = self.traffic.access[z];
@@ -254,7 +256,7 @@ impl Game {
             // People get used to what they have.
             zone.base += (a.ratio - zone.base) * 0.02;
             zone.since = if zone.pressure > threshold { zone.since + 1 } else { 0 };
-            let slow = (zone.last_rise < 0 && month > 30 || month - zone.last_rise > 40) && (z as i64 + month) % 23 == 0;
+            let slow = moving && (zone.last_rise < 0 && month > 30 || month - zone.last_rise > 40) && (z as i64 + month) % 23 == 0;
             if month - zone.last_rise >= 12 && (zone.since >= lag || slow && zone.pressure > 0.03) {
                 rises.push((z, zone.since >= lag));
             }
@@ -359,7 +361,7 @@ impl Game {
             self.dirty_dir = true;
             self.scenery += 1;
         }
-        self.reputation.add(self.traffic.clock, -1.2, format!("Unhappy residents in {place}"));
+        self.reputation.add(self.traffic.clock, -0.8, format!("Unhappy residents in {place}"));
         self.tell(Topic::Growth, format!("Residents of {place} protest"), format!("{why} Some are moving away. Quieter routes, lower limits, crossings and tunnels all help."), Some(at), true);
     }
 
