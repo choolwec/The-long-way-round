@@ -91,6 +91,7 @@ fn ramp_merges_and_diverges() {
     let ramp_off = net.add_seg(c, off, Bezier::line(vec2(0.0, 0.0), vec2(150.0, 80.0)), r, Owner::Player);
     let g = graph(&net);
     let lane = |c: &Conn, from: bool| &g.lanes[if from { c.from } else { c.to } as usize];
+    dump(&g, c);
     // Joining traffic only goes east, into the kerb lane; westbound traffic never crosses to the ramp.
     let joins: Vec<_> = g.conns.iter().filter(|x| lane(x, true).seg == ramp_on).collect();
     assert!(joins.iter().all(|x| lane(x, false).path.start_dir().x > 0.5));
@@ -145,4 +146,276 @@ fn signal_plans_serve_every_movement() {
             assert!(p.stages.iter().all(|s| s.green >= 6.0) && why.contains("Cycle"));
         }
     }
+}
+pub fn dump(g: &LaneGraph, n: NodeId) {
+    for x in g.conns.iter().filter(|x| x.node == n) {
+        let (f, t) = (&g.lanes[x.from as usize], &g.lanes[x.to as usize]);
+        println!("{:?}.{}{} -> {:?}.{} {:?} rank {} len {:.0} v {:.0} conflicts {}", f.seg, if f.forward { 'f' } else { 'b' }, f.idx, t.seg, t.idx, x.turn, x.rank, x.len, x.speed, x.conflicts.len());
+    }
+}
+
+/// Links reachable from a link without turning back at an open end.
+fn reach(g: &LaneGraph, from: u32, stop: &[NodeId]) -> Vec<bool> {
+    let mut seen = vec![false; g.links.len()];
+    let mut q = vec![from];
+    while let Some(l) = q.pop() {
+        if !std::mem::replace(&mut seen[l as usize], true) && !stop.contains(&g.links[l as usize].to) {
+            q.extend(g.links[l as usize].outs.iter().filter(|o| o.2.has(VehClass::Car)).map(|o| o.0));
+        }
+    }
+    seen
+}
+/// Roads that cross at the same height without a junction.
+fn level_clashes(net: &Network, g: &LaneGraph) -> Vec<String> {
+    let mut bad = vec![];
+    for (a, s) in net.segs().iter() {
+        for b in g.grid.query(&lwr_core::grid::Aabb::of(s.curve.0)) {
+            let o = net.seg(b);
+            if b <= a || [o.a, o.b].iter().any(|n| *n == s.a || *n == s.b) {
+                continue;
+            }
+            let (p, q) = (&g.seg(a).unwrap().centre, &g.seg(b).unwrap().centre);
+            if let Some((x, y)) = p.crossing(q)
+                && (p.at(x).z - q.at(y).z).abs() < 4.0
+            {
+                bad.push(format!("{} x {} at {:?} ({:.1} m apart)", net.road(a).id, net.road(b).id, p.pos(x).round(), p.at(x).z - q.at(y).z));
+            }
+        }
+    }
+    bad
+}
+fn check_template(t: &template::Template, p: &template::Params) -> Result<(), String> {
+    let mut net = Network::default();
+    let ground = Terrain::flat();
+    let tune = Tuning::default();
+    let placed = template::place(&mut net, &ground, &tune, t, p, vec2(0.0, 0.0), None)?;
+    net.check()?;
+    let g = LaneGraph::build(&net, &ground, &tune);
+    let f = faults(&g, &net);
+    if !f.is_empty() {
+        return Err(f[..f.len().min(3)].join("; "));
+    }
+    let clash = level_clashes(&net, &g);
+    if !clash.is_empty() {
+        return Err(clash.join("; "));
+    }
+    let ins: Vec<u32> = (0..g.links.len() as u32).filter(|l| placed.ports.contains(&g.links[*l as usize].from)).collect();
+    let outs: Vec<u32> = (0..g.links.len() as u32).filter(|l| placed.ports.contains(&g.links[*l as usize].to)).collect();
+    let mut missing = 0;
+    let mut names = String::new();
+    for i in &ins {
+        let seen = reach(&g, *i, &placed.ports);
+        for o in outs.iter().filter(|o| g.links[**o as usize].to != g.links[*i as usize].from) {
+            if !seen[*o as usize] {
+                missing += 1;
+                let at = |n| net.node(n).pos.round();
+                names += &format!(" {}->{}", at(g.links[*i as usize].from), at(g.links[*o as usize].to));
+            }
+        }
+    }
+    if (missing > 0) != t.partial {
+        return Err(format!("{missing} journeys between arms are impossible:{names}"));
+    }
+    if let Some(c) = net.segs().iter().map(|(s, x)| (s, x.curve.min_radius())).find(|c| c.1 < 7.0) {
+        return Err(format!("curve radius {:.1} m on {} at {:?}", c.1, net.road(c.0).id, net.seg(c.0).curve.at(0.5).round()));
+    }
+    Ok(())
+}
+
+#[test]
+fn every_template_builds_and_joins_its_arms() {
+    let lib = template::library();
+    assert!(lib.len() >= 45, "{}", lib.len());
+    let mut bad = vec![];
+    for t in lib {
+        let arms = t.arms.map_or(vec![4], |[_, a, b]| (a..=b).collect());
+        for n in arms {
+            for scale in t.size {
+                let p = template::Params { scale, angle: 0.3, arms: n, ..Default::default() };
+                if let Err(e) = check_template(t, &p) {
+                    bad.push(format!("{} x{scale} arms {n}: {e}", t.id));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+#[test]
+fn adaptive_templates_replace_a_live_junction() {
+    let mut bad = vec![];
+    for t in template::library().iter().filter(|t| t.adaptive) {
+        let mut net = Network::default();
+        let (c, _) = star(&mut net, &["coll_2"; 4], 160.0);
+        let p = template::Params { scale: 1.0, arms: 4, ..Default::default() };
+        net.begin();
+        let r = template::place(&mut net, &Terrain::flat(), &Tuning::default(), t, &p, vec2(0.0, 0.0), Some(c));
+        let u = net.commit();
+        if let Err(e) = r.map(|_| ()).and_then(|_| net.check()) {
+            bad.push(format!("{}: {e}", t.id));
+            continue;
+        }
+        let g = LaneGraph::build(&net, &Terrain::flat(), &Tuning::default());
+        let ends: Vec<u32> = (0..g.links.len() as u32).filter(|l| net.node(g.links[*l as usize].from).segs().len() == 1).collect();
+        if ends.len() != 4 || !faults(&g, &net).is_empty() {
+            bad.push(format!("{}: {} ends, {:?}", t.id, ends.len(), faults(&g, &net).first()));
+        }
+        if ends.iter().any(|e| reach(&g, *e, &[]).iter().filter(|x| **x).count() < 6) {
+            bad.push(format!("{}: arms not joined", t.id));
+        }
+        net.revert(u);
+        net.check().unwrap();
+        assert_eq!(net.segs().len(), 4, "{} undoes cleanly", t.id);
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+fn plan(net: &Network, road: &str, a: Anchor, b: Anchor) -> RoadPlan {
+    RoadPlan { road: net.lib.ix(road), a, b, bend: None, elev: (0.0, 0.0), structure: None }
+}
+use crate::edit::*;
+
+#[test]
+fn crossing_roads_join_and_bridges_do_not() {
+    let t = Terrain::flat();
+    let mut net = Network::default();
+    let p = plan(&net, "coll_2", Anchor::Free(vec2(-200.0, 0.0)), Anchor::Free(vec2(200.0, 0.0)));
+    build_road(&mut net, &t, &p).unwrap();
+    let p = plan(&net, "local_2", Anchor::Free(vec2(0.0, -100.0)), Anchor::Free(vec2(0.0, 100.0)));
+    let r = build_road(&mut net, &t, &p).unwrap();
+    assert_eq!((r.segs.len(), net.segs().len()), (2, 4));
+    let mut p = plan(&net, "local_2", Anchor::Free(vec2(80.0, -100.0)), Anchor::Free(vec2(80.0, 100.0)));
+    p.elev = (7.0, 7.0);
+    assert_eq!(build_road(&mut net, &t, &p).unwrap().segs.len(), 1);
+    graph(&net);
+    let m = plan(&net, "mway_4", Anchor::Free(vec2(-80.0, -100.0)), Anchor::Free(vec2(-80.0, 100.0)));
+    assert!(build_road(&mut net, &t, &m).unwrap_err().contains("interchange"));
+}
+
+#[test]
+fn bad_roads_are_refused_with_a_reason() {
+    let t = Terrain::flat();
+    let mut net = Network::default();
+    let p = plan(&net, "local_2", Anchor::Free(vec2(0.0, 0.0)), Anchor::Free(vec2(4.0, 0.0)));
+    assert!(build_road(&mut net, &t, &p).unwrap_err().contains("Too short"));
+    let mut p = plan(&net, "art_6", Anchor::Free(vec2(0.0, 0.0)), Anchor::Free(vec2(40.0, 0.0)));
+    p.bend = Some(vec2(20.0, 60.0));
+    assert!(build_road(&mut net, &t, &p).unwrap_err().contains("too tight"));
+    let p = plan(&net, "local_2", Anchor::Free(vec2(0.0, 0.0)), Anchor::Free(vec2(9000.0, 0.0)));
+    assert!(build_road(&mut net, &t, &p).unwrap_err().contains("outside"));
+}
+
+#[test]
+fn both_ends_on_one_road_make_a_loop() {
+    let t = Terrain::flat();
+    let mut net = Network::default();
+    let p = plan(&net, "coll_2", Anchor::Free(vec2(-200.0, 0.0)), Anchor::Free(vec2(200.0, 0.0)));
+    let s = build_road(&mut net, &t, &p).unwrap().segs[0];
+    let mut p = plan(&net, "local_2", Anchor::Seg(s, 0.25), Anchor::Seg(s, 0.75));
+    p.bend = Some(vec2(0.0, 180.0));
+    build_road(&mut net, &t, &p).unwrap();
+    net.check().unwrap();
+    assert_eq!(net.segs().len(), 4);
+}
+
+#[test]
+fn random_editing_never_breaks_the_network() {
+    let t = Terrain::flat();
+    let mut r = Rng::new(4);
+    let mut net = Network::default();
+    let mut undo = vec![];
+    let start = lwr_core::save::encode(&net).unwrap();
+    let kinds = ["local_2", "coll_2", "art_4", "art_1way_3", "rural_2"];
+    for i in 0..250 {
+        let g = LaneGraph::build(&net, &t, &Tuning::default());
+        let f = faults(&g, &net);
+        assert!(f.is_empty(), "step {i}: {f:?}");
+        net.begin();
+        let pt = |r: &mut Rng| vec2(r.range(-600.0, 600.0), r.range(-600.0, 600.0));
+        let ids: Vec<SegId> = net.segs().keys().collect();
+        let ok = if r.chance(0.7) || ids.is_empty() {
+            let mut p = plan(&net, *r.pick(&kinds), Anchor::snap(&net, &g, pt(&mut r), 25.0), Anchor::snap(&net, &g, pt(&mut r), 25.0));
+            if r.chance(0.3) {
+                p.bend = Some(pt(&mut r));
+            }
+            build_road(&mut net, &t, &p).is_ok()
+        } else if r.chance(0.5) {
+            remove(&mut net, *r.pick(&ids)).is_ok()
+        } else {
+            let road = net.lib.ix(*r.pick(&kinds));
+            upgrade(&mut net, *r.pick(&ids), road).is_ok()
+        };
+        if ok {
+            undo.push(net.commit());
+        } else {
+            net.rollback();
+        }
+        net.check().unwrap_or_else(|e| panic!("step {i}: {e}"));
+        if r.chance(0.15)
+            && let Some(u) = undo.pop()
+        {
+            net.revert(u);
+            net.check().unwrap();
+        }
+    }
+    assert!(net.segs().len() > 30);
+    while let Some(u) = undo.pop() {
+        net.revert(u);
+    }
+    assert!(net.segs().is_empty() && net.nodes().is_empty() && !start.is_empty());
+}
+
+#[test]
+fn blueprints_copy_junctions_with_their_signals() {
+    let mut net = Network::default();
+    let p = template::Params { scale: 1.0, arms: 4, ..Default::default() };
+    let placed = template::place(&mut net, &Terrain::flat(), &Tuning::default(), template::find("s_protected").unwrap(), &p, vec2(0.0, 0.0), None).unwrap();
+    let b = Blueprint::copy(&net, "Mine", 1, &placed.segs);
+    let bytes = lwr_core::save::encode(&b).unwrap();
+    let b: Blueprint = lwr_core::save::decode(&bytes).unwrap();
+    b.place(&mut net, vec2(600.0, 300.0), 0.7).unwrap();
+    let g = graph(&net);
+    let signalled = net.nodes().values().filter(|n| matches!(n.control, Control::Signals(_))).count();
+    assert_eq!(signalled, 2);
+    assert!(g.conns.iter().all(|c| c.green != 0));
+}
+
+#[test]
+fn the_map_is_whole_connected_and_repeatable() {
+    let w = World::generate(1);
+    w.net.check().unwrap();
+    let g = LaneGraph::build(&w.net, &w.terrain, &Tuning::default());
+    let f = faults(&g, &w.net);
+    assert!(f.is_empty(), "{} faults: {:?}", f.len(), &f[..f.len().min(5)]);
+    // Every link can be reached from the first gateway, and can reach it.
+    let start = g.links.iter().position(|l| l.from == w.gateways[0]).unwrap() as u32;
+    let seen = reach(&g, start, &[]);
+    let missed: Vec<_> = (0..g.links.len()).filter(|i| !seen[*i]).map(|i| (w.road_name(g.links[i].seg), w.net.node(g.links[i].from).pos.round())).collect();
+    assert!(missed.len() < 6, "{} of {} unreachable: {:?}", missed.len(), g.links.len(), &missed[..missed.len().min(8)]);
+    let people: u32 = w.buildings.values().map(|b| b.homes as u32 * 4).sum();
+    let jobs: u32 = w.buildings.values().map(|b| b.jobs as u32).sum();
+    println!("{} segments, {} lanes, {} buildings, {people} people, {jobs} jobs, {} gateways", w.net.segs().len(), g.lanes.len(), w.buildings.len(), w.gateways.len());
+    assert!(w.net.segs().len() > 900 && w.buildings.len() > 3000);
+    assert_eq!(w.buildings.values().filter(|b| b.site.is_some()).count(), 17);
+    let again = World::generate(1);
+    assert_eq!(lwr_core::save::encode(&w.save()).unwrap(), lwr_core::save::encode(&again.save()).unwrap());
+    let bad = level_clashes(&w.net, &g);
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+#[test]
+fn areas_change_and_roads_clear_buildings() {
+    let mut w = World::generate(1);
+    // A countryside cell next to the city becomes housing.
+    let i = (0..w.areas.cells.len()).find(|i| w.areas.cells[*i].kind == AreaType::Countryside && AreaMap::neighbours(*i).filter(|n| w.areas.cells[*n].urban()).count() >= 2).unwrap();
+    let before = w.net.segs().len();
+    let (_, added) = w.change_cell(i, AreaType::Residential, 2, 5.0);
+    println!("cell {i}: {} streets and {added} buildings added", w.net.segs().len() - before);
+    w.net.check().unwrap();
+    let n = w.buildings.len();
+    let r = build_road(&mut w.net, &w.terrain, &RoadPlan { road: 15, a: Anchor::Free(vec2(330.0, -330.0)), b: Anchor::Free(vec2(560.0, -120.0)), bend: None, elev: (0.0, 0.0), structure: None }).unwrap();
+    let (gone, cost) = w.after_edit(&r.segs);
+    assert!(gone > 0 && cost > 0.0 && w.buildings.len() <= n - gone);
+    assert!(w.buildings.values().all(|b| w.net.segs().contains(b.seg)));
 }

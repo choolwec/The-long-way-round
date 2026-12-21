@@ -570,7 +570,9 @@ impl Build<'_> {
         };
         // Another stream runs into the same exit: feed only as many lanes as this approach has.
         let shared = |e: &(usize, LinkIx, f32)| ins.iter().any(|(a, _)| *a != ia && *a != e.0 && turn_angle(-j.arms[*a].dir, j.arms[e.0].dir).abs() < 0.9);
-        let share = std::cell::Cell::new(false);
+        // Zero: exit not shared. Otherwise this approach keeps to the left (1), right (-1) or middle (2) of it.
+        let share = std::cell::Cell::new(0i8);
+        let side = |e: &(usize, LinkIx, f32)| if !shared(e) { 0 } else if e.2 > 0.12 { 1 } else if e.2 < -0.12 { -1 } else { 2 };
         // Links two ordered lane groups one to one, spreading or narrowing by position.
         let zip = |from: &[LaneIx], to: &[LaneIx], turn: Turn, push: &mut dyn FnMut(LaneIx, LaneIx, Turn)| {
             if from.is_empty() || to.is_empty() {
@@ -585,8 +587,12 @@ impl Build<'_> {
                     let c = |k: usize| (0..a).map(|i| lateral(from[i], to[i + k])).sum::<f32>();
                     c(*x).total_cmp(&c(*y))
                 });
-                let k = k.unwrap();
-                for (i, t) in to.iter().enumerate().filter(|(i, _)| !share.get() || (k..k + a).contains(i)) {
+                let k = match share.get() {
+                    1 => 0,
+                    -1 => b - a,
+                    _ => k.unwrap(),
+                };
+                for (i, t) in to.iter().enumerate().filter(|(i, _)| share.get() == 0 || (k..k + a).contains(i)) {
                     push(from[i.saturating_sub(k).min(a - 1)], *t, turn);
                 }
             } else {
@@ -628,7 +634,7 @@ impl Build<'_> {
             if any_rule {
                 for e in exits {
                     let turn = turn_of(e);
-                    share.set(shared(e));
+                    share.set(side(e));
                     let from: Vec<LaneIx> = auto.iter().copied().filter(|l| rule(*l).is_none_or(|r| r & turn.bit() != 0)).collect();
                     let to = exit_lanes(e.1, true);
                     self.turn_group(&from, &to, turn, &zip, &mut push);
@@ -657,8 +663,11 @@ impl Build<'_> {
             } else if real.len() <= 1 {
                 for e in exits {
                     let to = exit_lanes(e.1, true);
-                    share.set(shared(e));
-                    if e.0 == ia {
+                    share.set(side(e));
+                    if e.0 == ia && real.is_empty() {
+                        // Nowhere to go but back: lanes turn side by side.
+                        auto.iter().enumerate().for_each(|(i, f)| push(*f, to[i.min(to.len() - 1)], Turn::UTurn));
+                    } else if e.0 == ia {
                         push(*auto.last().unwrap(), *to.last().unwrap(), Turn::UTurn);
                     } else {
                         zip(&auto, &to, turn_of(e), &mut push);
@@ -671,7 +680,7 @@ impl Build<'_> {
                 let ring_exit = self.net.road(seg).class == RoadClass::Ring;
                 for (e, turn) in exits.iter().zip(&kinds) {
                     let to = exit_lanes(e.1, true);
-                    share.set(shared(e));
+                    share.set(side(e));
                     let from: Vec<LaneIx> = match turn {
                         Turn::Ahead => {
                             let hi = if m >= 3 && has(Turn::Right) { m - 1 } else { m };
@@ -692,6 +701,23 @@ impl Build<'_> {
                 }
             }
         }
+        // A lane left without an exit follows its neighbour.
+        for (i, l) in auto.iter().enumerate() {
+            if out[start..].iter().any(|x| x.1 == *l) {
+                continue;
+            }
+            let near = (0..auto.len()).filter(|k| *k != i).min_by_key(|k| k.abs_diff(i)).and_then(|k| out[start..].iter().rev().find(|x| x.1 == auto[k]).copied());
+            if let Some((_, _, t, turn)) = near {
+                let lanes = &g.links[g.lanes[t as usize].link as usize].lanes;
+                let t = if i > 0 && t + 1 < lanes.end && car(&(t + 1)) { t + 1 } else { t };
+                out.push((ia, *l, t, turn));
+            }
+        }
+        let mut push = |f: LaneIx, t: LaneIx, turn: Turn| {
+            if !g.lanes[f as usize].mask.and(g.lanes[t as usize].mask).is_empty() {
+                out.push((ia, f, t, turn));
+            }
+        };
         // Reserved lanes (bus, taxi): straight on into a reserved lane if there is one, plus turns.
         for l in all.iter().copied().filter(|l| !car(l) && !general.is_empty() && !handmade(*l)) {
             let kerb = g.lanes[l as usize].idx == 0;
@@ -739,6 +765,11 @@ pub fn parking_spaces(net: &Network, s: SegId, len: f32) -> u32 {
     net.road(s).strips.iter().filter(|x| x.kind == StripKind::Parking).count() as u32 * (len / 6.5) as u32
 }
 
+/// Roads arrive but none leaves.
+pub fn no_way_out(g: &LaneGraph, j: &Junction) -> bool {
+    !j.arms.iter().any(|a| g.seg(a.seg).is_some_and(|s| s.links[(a.end == 1) as usize] != NO_IX))
+}
+
 /// Problems that would leave drivers stuck, in plain words.
 pub fn faults(g: &LaneGraph, net: &Network) -> Vec<String> {
     let mut v = Vec::new();
@@ -749,7 +780,8 @@ pub fn faults(g: &LaneGraph, net: &Network) -> Vec<String> {
         let link = &g.links[l.link as usize];
         let node = net.node(link.to);
         // A one-way road may simply end at the edge of a template; that is a port, not a fault.
-        if l.conns.is_empty() && node.segs().len() > 1 {
+        // Nor is a place where only one-way roads arrive: the player is warned about that separately.
+        if l.conns.is_empty() && node.segs().len() > 1 && !g.junction(link.to).is_some_and(|j| no_way_out(g, j)) {
             v.push(format!("lane {} of {:?} ({}) at {:?} leads nowhere", l.idx, l.seg, net.road(l.seg).id, node.pos));
         }
         for c in &l.conns {

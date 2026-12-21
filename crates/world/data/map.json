@@ -1,0 +1,610 @@
+{
+ "seed": 2027,
+ "terrain": {
+  "lake_centre": [
+   -2050,
+   -2000
+  ],
+  "lake_radius": [
+   900,
+   760
+  ],
+  "river": [
+   [
+    1700,
+    3300
+   ],
+   [
+    1500,
+    2300
+   ],
+   [
+    900,
+    1500
+   ],
+   [
+    250,
+    950
+   ],
+   [
+    -450,
+    500
+   ],
+   [
+    -850,
+    -150
+   ],
+   [
+    -1150,
+    -900
+   ],
+   [
+    -1700,
+    -1700
+   ]
+  ],
+  "river_width": 70,
+  "escarpment": [
+   [
+    600,
+    3400
+   ],
+   [
+    1100,
+    2300
+   ],
+   [
+    1900,
+    1500
+   ],
+   [
+    3400,
+    900
+   ]
+  ],
+  "escarpment_height": 115
+ },
+ "areas": [
+  {
+   "name": "Central",
+   "kind": "Commercial",
+   "centre": [
+    250,
+    -150
+   ],
+   "radius": [
+    800,
+    700
+   ],
+   "level": 3
+  },
+  {
+   "name": "Kabwata Works",
+   "kind": "Industry",
+   "centre": [
+    1700,
+    -850
+   ],
+   "radius": [
+    800,
+    620
+   ],
+   "level": 3
+  },
+  {
+   "name": "Riverside North",
+   "kind": "Residential",
+   "centre": [
+    1100,
+    600
+   ],
+   "radius": [
+    900,
+    560
+   ],
+   "level": 3
+  },
+  {
+   "name": "Westbank",
+   "kind": "Residential",
+   "centre": [
+    -1500,
+    400
+   ],
+   "radius": [
+    750,
+    900
+   ],
+   "level": 2
+  },
+  {
+   "name": "Southgate",
+   "kind": "Residential",
+   "centre": [
+    250,
+    -1350
+   ],
+   "radius": [
+    1000,
+    560
+   ],
+   "level": 3
+  },
+  {
+   "name": "Chibolya",
+   "kind": "Residential",
+   "centre": [
+    -650,
+    1700
+   ],
+   "radius": [
+    700,
+    560
+   ],
+   "level": 1
+  },
+  {
+   "name": "Mill Hill",
+   "kind": "Industry",
+   "centre": [
+    -1750,
+    1650
+   ],
+   "radius": [
+    480,
+    420
+   ],
+   "level": 2
+  },
+  {
+   "name": "Westbank Market",
+   "kind": "Commercial",
+   "centre": [
+    -1400,
+    0
+   ],
+   "radius": [
+    330,
+    300
+   ],
+   "level": 2
+  },
+  {
+   "name": "Upper Terrace",
+   "kind": "Escarpment",
+   "centre": [
+    2000,
+    2050
+   ],
+   "radius": [
+    620,
+    480
+   ],
+   "level": 2
+  },
+  {
+   "name": "Lakeside",
+   "kind": "Escarpment",
+   "centre": [
+    -950,
+    -1350
+   ],
+   "radius": [
+    430,
+    480
+   ],
+   "level": 2
+  }
+ ],
+ "interchanges": [
+  {
+   "id": "A",
+   "template": "i_diamond",
+   "at": [
+    200,
+    -2300
+   ],
+   "angle": 14
+  },
+  {
+   "id": "B",
+   "template": "i_parclo_b",
+   "at": [
+    2150,
+    -1800
+   ],
+   "angle": 19
+  }
+ ],
+ "roads": [
+  {
+   "name": "Southern Motorway",
+   "type": "mway_4",
+   "pts": [
+    "@-1200,-3000",
+    "@-700,-2650",
+    "A.0"
+   ]
+  },
+  {
+   "name": "Southern Motorway",
+   "type": "mway_4",
+   "pts": [
+    "A.1",
+    "@1150,-2060",
+    "B.0"
+   ]
+  },
+  {
+   "name": "Southern Motorway",
+   "type": "mway_4",
+   "pts": [
+    "B.1",
+    "@3000,-1480"
+   ]
+  },
+  {
+   "name": "Independence Avenue",
+   "type": "art_4",
+   "pts": [
+    "A.2",
+    [
+     1,
+     -17
+    ],
+    [
+     1,
+     13
+    ]
+   ]
+  },
+  {
+   "name": "Great North Road",
+   "type": "rural_2",
+   "pts": [
+    [
+     1,
+     13
+    ],
+    "@60,1900",
+    "@-120,2500",
+    "@-50,3000"
+   ]
+  },
+  {
+   "name": "South Road",
+   "type": "rural_2",
+   "pts": [
+    "A.3",
+    "@330,-2800",
+    "@350,-3000"
+   ]
+  },
+  {
+   "name": "Copper Road",
+   "type": "art_4",
+   "pts": [
+    "B.2",
+    [
+     20,
+     -12
+    ],
+    [
+     20,
+     -4
+    ],
+    [
+     -14,
+     -4
+    ]
+   ]
+  },
+  {
+   "name": "Kafue Road",
+   "type": "rural_truck",
+   "pts": [
+    "B.3",
+    "@2400,-2500",
+    "@2450,-3000"
+   ]
+  },
+  {
+   "name": "Cairo Way",
+   "type": "art_4_plain",
+   "pts": [
+    [
+     -14,
+     6
+    ],
+    [
+     20,
+     6
+    ]
+   ]
+  },
+  {
+   "name": "Lake View Road",
+   "type": "rural_2",
+   "pts": [
+    [
+     20,
+     6
+    ],
+    "@2500,640",
+    "@3000,560"
+   ]
+  },
+  {
+   "name": "Westbank Road",
+   "type": "coll_2",
+   "pts": [
+    [
+     -14,
+     -8
+    ],
+    [
+     -14,
+     15
+    ]
+   ]
+  },
+  {
+   "name": "Mill Road",
+   "type": "rural_2",
+   "pts": [
+    [
+     -14,
+     15
+    ],
+    "@-1500,2050",
+    "@-1750,2550",
+    "@-1800,3000"
+   ]
+  },
+  {
+   "name": "Western Road",
+   "type": "rural_2",
+   "pts": [
+    [
+     -14,
+     -4
+    ],
+    "@-1900,-420",
+    "@-2500,-250",
+    "@-3000,-300"
+   ]
+  },
+  {
+   "name": "Eastern Collector",
+   "type": "coll_2",
+   "pts": [
+    [
+     10,
+     -12
+    ],
+    [
+     10,
+     10
+    ]
+   ]
+  },
+  {
+   "name": "Southgate Road",
+   "type": "coll_2",
+   "pts": [
+    [
+     -6,
+     -12
+    ],
+    [
+     20,
+     -12
+    ]
+   ]
+  },
+  {
+   "name": "Works Road",
+   "type": "coll_2",
+   "pts": [
+    [
+     15,
+     -12
+    ],
+    [
+     15,
+     -4
+    ]
+   ]
+  },
+  {
+   "name": "Chibolya Road",
+   "type": "coll_2",
+   "pts": [
+    [
+     1,
+     13
+    ],
+    [
+     -2,
+     16
+    ],
+    [
+     -10,
+     16
+    ]
+   ]
+  },
+  {
+   "name": "Escarpment Road",
+   "type": "rural_2",
+   "pts": [
+    [
+     10,
+     10
+    ],
+    "@1150,1250",
+    "@1500,1420",
+    "@1750,1750",
+    "@1950,2050",
+    "@2350,2350",
+    "@2650,2700",
+    "@3000,2850"
+   ]
+  },
+  {
+   "name": "Shore Road",
+   "type": "rural_2",
+   "pts": [
+    [
+     -6,
+     -12
+    ],
+    "@-900,-1300",
+    "@-1050,-1000",
+    "@-1180,-880",
+    [
+     -14,
+     -8
+    ]
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "kind": "Stadium",
+   "name": "Mopane Stadium",
+   "at": [
+    850,
+    -450
+   ]
+  },
+  {
+   "kind": "Hospital",
+   "name": "Central Hospital",
+   "at": [
+    -150,
+    -600
+   ]
+  },
+  {
+   "kind": "University",
+   "name": "Lakeside University",
+   "at": [
+    -1500,
+    900
+   ]
+  },
+  {
+   "kind": "School",
+   "name": "Riverside School",
+   "at": [
+    1300,
+    800
+   ]
+  },
+  {
+   "kind": "School",
+   "name": "Southgate School",
+   "at": [
+    500,
+    -1550
+   ]
+  },
+  {
+   "kind": "School",
+   "name": "Westbank School",
+   "at": [
+    -1700,
+    300
+   ]
+  },
+  {
+   "kind": "School",
+   "name": "Chibolya School",
+   "at": [
+    -600,
+    1750
+   ]
+  },
+  {
+   "kind": "Market",
+   "name": "Old Market",
+   "at": [
+    100,
+    300
+   ]
+  },
+  {
+   "kind": "Market",
+   "name": "Westbank Market",
+   "at": [
+    -1350,
+    -100
+   ]
+  },
+  {
+   "kind": "Depot",
+   "name": "Copperline Freight Depot",
+   "at": [
+    1900,
+    -1000
+   ]
+  },
+  {
+   "kind": "Factory",
+   "name": "Nsanka Smelter",
+   "at": [
+    1700,
+    -600
+   ]
+  },
+  {
+   "kind": "Factory",
+   "name": "Mill Hill Mills",
+   "at": [
+    -1750,
+    1650
+   ]
+  },
+  {
+   "kind": "BusStation",
+   "name": "Central Bus Station",
+   "at": [
+    350,
+    -650
+   ]
+  },
+  {
+   "kind": "FireStation",
+   "name": "Central Fire Station",
+   "at": [
+    650,
+    150
+   ]
+  },
+  {
+   "kind": "FireStation",
+   "name": "Westbank Fire Station",
+   "at": [
+    -1250,
+    600
+   ]
+  },
+  {
+   "kind": "Offices",
+   "name": "Civic Centre",
+   "at": [
+    250,
+    -50
+   ]
+  },
+  {
+   "kind": "Lodge",
+   "name": "Fish Eagle Lodge",
+   "at": [
+    2000,
+    2100
+   ]
+  }
+ ]
+}

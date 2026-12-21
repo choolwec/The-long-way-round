@@ -93,7 +93,7 @@ pub struct Node {
     /// Replaces the automatic connectors of every lane it mentions.
     pub links: Vec<LaneLink>,
     pub group: Option<GroupId>,
-    segs: Vec<SegId>,
+    pub(crate) segs: Vec<SegId>,
 }
 impl Node {
     pub fn segs(&self) -> &[SegId] {
@@ -256,16 +256,21 @@ impl Network {
     /// Reverses an action and returns the action that would redo it.
     pub fn revert(&mut self, u: Undo) -> Undo {
         self.begin();
+        // Clear every slot first: an old and a new object may share one.
+        for id in u.0.segs.keys() {
+            self.log_seg(*id);
+            self.segs.remove(*id);
+        }
+        for id in u.0.nodes.keys() {
+            self.log_node(*id);
+            self.nodes.remove(*id);
+        }
         for (id, old) in u.0.segs {
-            self.log_seg(id);
-            self.segs.remove(id);
             if let Some(s) = old {
                 self.segs.restore(id, s);
             }
         }
         for (id, old) in u.0.nodes {
-            self.log_node(id);
-            self.nodes.remove(id);
             if let Some(n) = old {
                 self.nodes.restore(id, n);
             }
