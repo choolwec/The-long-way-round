@@ -280,7 +280,7 @@ impl Directory {
         };
         match p.role {
             Role::Worker => {
-                let work = self.jobs.near(&mut fixed, at, 2400.0);
+                let work = self.jobs.near(&mut fixed, at, 1700.0);
                 let industrial = work.is_some_and(|b| w.buildings[b].kind == AreaType::Industry);
                 let start = if industrial { [5.6, 13.4, 21.3][fixed.weighted(&[0.6, 0.28, 0.12])] } else { 7.2 + fixed.normal() * 0.55 };
                 if r.chance(0.92) {

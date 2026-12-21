@@ -27,7 +27,7 @@ pub struct Trip {
     pub delays: [f32; DelayCause::COUNT],
     pub toll_paid: f32,
     pub distance: f32,
-    pub agent: Option<u32>,
+    pub agent: Option<AgentId>,
     pub reroutes: u8,
     pub missed_turns: u8,
     /// Worst single place: node slot and seconds.
@@ -171,18 +171,23 @@ impl Vehicle {
     }
 }
 
-/// A resident or fleet vehicle with things to do today.
+/// A resident or a hired driver with things to do today.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     pub driver: Driver,
+    /// What they drive when they drive.
     pub class: VehClass,
+    pub may_drive: bool,
+    /// Drawn because a bus line suits them; always goes by bus.
+    pub rider: bool,
     pub traits: Traits,
     pub legs: Vec<Leg>,
     pub next: u16,
     /// How the present outing is made.
     pub mode: Mode,
     pub vehicle: Option<VehId>,
-    pub parked_cell: Option<u32>,
+    /// Area cell in which their vehicle is parked.
+    pub parked: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

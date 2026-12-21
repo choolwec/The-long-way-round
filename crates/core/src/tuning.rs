@@ -16,7 +16,7 @@ tuning! {
     dt: f32 = 0.2,
     max_vehicles: u32 = 10_000,
     /// Radius around the camera simulated in detail, metres.
-    detail_radius: f32 = 700.0,
+    detail_radius: f32 = 1500.0,
 
     // Car following (IDM)
     idm_accel: f32 = 1.8,
@@ -55,9 +55,9 @@ tuning! {
 
     // Demand
     /// Residents active on a day, as a share of the vehicle cap.
-    active_share: f32 = 0.55,
-    freight_share: f32 = 0.10,
-    through_share: f32 = 0.10,
+    active_share: f32 = 0.22,
+    freight_share: f32 = 0.05,
+    through_share: f32 = 0.09,
 
     // Parking
     park_search_tries: u8 = 3,

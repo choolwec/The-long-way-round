@@ -378,7 +378,8 @@ impl Flow {
     /// Lane changes that put the vehicle in its best lane for the coming turns, positive left.
     fn best_shift(&self, g: &LaneGraph, v: &Vehicle, lane: LaneIx) -> i8 {
         let link = &g.links[g.lanes[lane as usize].link as usize];
-        let Some(next) = v.next_link() else { return 0 };
+        // On the last road, make for the kerb.
+        let Some(next) = v.next_link() else { return if v.link() == v.goal.link && g.lanes[lane as usize].left != NO_IX { g.lanes[lane as usize].idx as i8 } else { 0 } };
         let mut best = (i32::MAX, 0i8);
         for k in link.lanes.clone() {
             if !Self::path_between(g, lane, k) || !g.open[k as usize].has(v.class) && !v.siren {
@@ -1004,7 +1005,7 @@ impl Flow {
     /// Which way the driver would like to move: 1 left, -1 right, 0 stay.
     fn wish(&self, g: &LaneGraph, v: &Vehicle, lane: LaneIx, i: usize, vf: f32) -> i8 {
         let l = &g.lanes[lane as usize];
-        let rest = l.len - v.s;
+        let rest = if v.next_link().is_none() { (v.goal.s - v.s).max(0.0) } else { l.len - v.s };
         if v.hold > 0.0 || l.left == NO_IX && l.right == NO_IX {
             return 0;
         }

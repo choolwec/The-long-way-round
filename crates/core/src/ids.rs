@@ -18,7 +18,7 @@ macro_rules! id {
         }
     )*};
 }
-id!(NodeId, SegId, BuildingId, StopId, LineId, VehId, TollId, IncidentId, GroupId);
+id!(NodeId, SegId, BuildingId, StopId, LineId, VehId, TollId, IncidentId, GroupId, AgentId);
 
 /// Dense indices into the lane graph; valid only for the graph that produced them.
 pub type LaneIx = u32;

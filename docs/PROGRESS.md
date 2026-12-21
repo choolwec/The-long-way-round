@@ -7,7 +7,7 @@ See the bottom of this file for the next step.
 - [x] core
 - [x] world (38 road types, 47 templates, map, edits, blueprints)
 - [x] people
-- [ ] traffic
+- [x] traffic
 - [ ] city
 - [ ] render
 - [ ] audio

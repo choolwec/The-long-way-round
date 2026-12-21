@@ -225,3 +225,79 @@ fn same_seed_same_result() {
     };
     assert_eq!(go(), go());
 }
+
+fn city(seed: u64) -> (lwr_world::World, LaneGraph, Tuning, lwr_people::Directory, Traffic) {
+    static W: std::sync::OnceLock<lwr_world::World> = std::sync::OnceLock::new();
+    let w = W.get_or_init(|| lwr_world::World::generate(3)).clone();
+    let t = Tuning::default();
+    let g = LaneGraph::build(&w.net, &w.terrain, &t);
+    let d = lwr_people::Directory::new(&w, 0.0);
+    let mut s = Traffic::new(&w, &g, &t, &d, seed);
+    s.clock = 0.27;
+    (w, g, t, d, s)
+}
+fn drive(s: &mut Traffic, w: &lwr_world::World, g: &LaneGraph, t: &Tuning, dir: &lwr_people::Directory, secs: f32) -> Vec<Note> {
+    let mut v = vec![];
+    for _ in 0..(secs / t.dt) as u32 {
+        let hour = (s.clock.fract() * 24.0) as f32;
+        v.extend(s.step(&Ctx { w, g, t, dir, hour, weather: Weather::Clear, focus: None }));
+    }
+    v
+}
+
+#[test]
+fn a_bus_line_carries_people() {
+    let (w, g, t, d, mut s) = city(1);
+    let ids: Vec<StopId> = [(-700.0, 0.0), (-100.0, 50.0), (500.0, 0.0), (100.0, -600.0)].iter().map(|p: &(f32, f32)| {
+        // The nearest street that will take a stop.
+        (0..40).find_map(|k| s.transit.add_stop(&g, &w.net, "Stop".into(), vec2(p.0, p.1) + Vec2::from_angle(k as f32) * k as f32 * 5.0).ok()).unwrap()
+    }).collect();
+    let line = s.transit.add_line("Line 1".into(), [200, 40, 40], ids, 6, 6.0).unwrap();
+    drive(&mut s, &w, &g, &t, &d, 700.0);
+    println!("modes {:?} waiting {:?} aboard {:?}", s.modes, s.transit.stops.values().map(|x| x.waiting.len()).collect::<Vec<_>>(), s.transit.aboard);
+    let l = &s.transit.lines[line];
+    println!("{} riders, {:.0} ZMW, round {:.0} s, headway {:.0} s, {} buses, {:?}", l.riders_month + l.riders_last, l.income, l.round, l.headway, l.running.len(), l.trouble);
+    assert!(l.running.len() == 6 && l.income > 0.0 && l.trouble.is_none());
+}
+
+#[test]
+fn the_city_survives_a_rebuild_and_a_save() {
+    let (mut w, g, t, d, mut s) = city(2);
+    drive(&mut s, &w, &g, &t, &d, 150.0);
+    let before = s.flow.count();
+    assert!(before > 300, "{before}");
+    // Take out a dozen busy streets while cars are on them.
+    let gone: Vec<SegId> = w.net.segs().iter().filter(|(_, x)| x.owner != Owner::Authority).map(|x| x.0).filter(|s| w.net.road(*s).class == lwr_world::RoadClass::Local).step_by(90).take(12).collect();
+    for x in &gone {
+        w.net.remove_seg(*x);
+    }
+    w.after_edit(&[]);
+    let g2 = LaneGraph::build(&w.net, &w.terrain, &t);
+    let x = Ctx { w: &w, g: &g2, t: &t, dir: &d, hour: 9.0, weather: Weather::Clear, focus: None };
+    s.rebuild(&g, &x);
+    assert!(s.flow.count() > before * 8 / 10, "{} of {before}", s.flow.count());
+    drive(&mut s, &w, &g2, &t, &d, 30.0);
+    let file = lwr_core::save::encode(&s).unwrap();
+    let mut copy: Traffic = lwr_core::save::decode(&file).unwrap();
+    copy.attach(&w, &g2);
+    println!("save {} kB for {} vehicles and {} people", file.len() / 1000, s.flow.count(), s.agents.len());
+    drive(&mut s, &w, &g2, &t, &d, 30.0);
+    drive(&mut copy, &w, &g2, &t, &d, 30.0);
+    assert_eq!(s.flow.hash(), copy.flow.hash());
+}
+
+#[test]
+fn an_ambulance_gets_there_and_goes_home() {
+    let (w, g, t, d, mut s) = city(3);
+    drive(&mut s, &w, &g, &t, &d, 60.0);
+    let from = w.buildings.iter().find(|(_, b)| matches!(b.site, Some((lwr_world::SiteKind::Hospital, _)))).unwrap().0;
+    let link = (0..g.links.len() as u32).find(|l| g.links[*l as usize].len > 80.0 && g.lanes[g.links[*l as usize].lanes.start as usize].path.pos(20.0).length() < 500.0).unwrap();
+    let id = IncidentId::default();
+    let x = Ctx { w: &w, g: &g, t: &t, dir: &d, hour: 9.0, weather: Weather::Clear, focus: None };
+    assert!(s.dispatch(&x, VehClass::Emergency, Place::Building(from), Spot { link, s: 40.0 }, id, 4));
+    let notes = drive(&mut s, &w, &g, &t, &d, 400.0);
+    assert!(notes.iter().any(|n| matches!(n, Note::OnScene { .. })));
+    s.stand_down(&x, id);
+    drive(&mut s, &w, &g, &t, &d, 400.0);
+    assert!(!s.flow.veh.values().any(|v| v.class == VehClass::Emergency));
+}
