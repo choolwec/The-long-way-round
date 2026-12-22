@@ -213,6 +213,15 @@ impl Game {
     pub(crate) fn month_rules(&mut self) {
         let now = self.now();
         let mut dirty = false;
+        // After three failed checks the council gives up on the rule, and thinks less of the player.
+        let gone = |r: &ActiveRule| r.state == RuleState::Overdue && now - r.start >= 17.9;
+        while let Some(i) = self.rules.iter().position(gone) {
+            let r = self.rules.remove(i);
+            let title = r.def().title.clone();
+            self.reputation.add(now, -1.5, format!("Never met the rule: {title}"));
+            self.tell(Topic::Rule, format!("{title}: abandoned"), "The council has stopped asking. It will not forget, but there are no more penalties.", Some(r.at), false);
+            dirty = true;
+        }
         for i in 0..self.rules.len() {
             let r = self.rules[i].clone();
             let d = r.def();

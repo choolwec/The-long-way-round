@@ -135,8 +135,10 @@ impl Game {
     fn pick_junction(&self, at: Vec2) -> Option<NodeId> {
         let worst = self.worst_junctions(300);
         let open = |n: &NodeId| self.world.net.node(*n).segs().iter().any(|s| self.world.net.seg(*s).owner != lwr_world::Owner::Authority);
-        let near = |r: f32| worst.iter().map(|x| x.0).filter(open).find(|n| self.world.net.node(*n).pos.distance(at) < r && self.usual_delay(*n) > 8.0);
-        near(600.0).or_else(|| near(1200.0)).or_else(|| near(9000.0))
+        let near = |r: f32, wait: f32| worst.iter().map(|x| x.0).filter(open).find(|n| self.world.net.node(*n).pos.distance(at) < r && self.usual_delay(*n) > wait);
+        // A long wait first: where drivers wait twenty seconds there is something to gain.
+        let far = |r: f32| near(r, 8.0);
+        near(900.0, 20.0).or_else(|| far(600.0)).or_else(|| far(1200.0)).or_else(|| far(9000.0))
     }
     pub(crate) fn open_problem(&mut self, p: &'static Problem, n: NodeId) {
         let now = self.now();

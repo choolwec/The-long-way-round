@@ -55,6 +55,9 @@ fn main() {
             println!("   stages {:?}", p.stages.iter().map(|s| (s.green, s.max, s.moves.iter().map(|m| m.1).collect::<Vec<_>>())).collect::<Vec<_>>());
         }
     }
+    for l in g.traffic.transit.lines.values() {
+        println!("LINE {} {} stops, {} of {} buses, {} riders last month, round {:.0} s, headway {:.0} s, {:?}", l.name, l.stops.len(), l.running.len(), l.buses, l.riders_last, l.round, l.headway, l.trouble);
+    }
     if let Some(s) = g.score() {
         println!("SCORE {} {s:.2} {:?}", g.extra.way.name(), g.extra.result);
     }

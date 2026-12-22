@@ -310,7 +310,10 @@ impl Game {
             (None, true) => format!("New building has started in {where_} because journeys there have become quicker."),
             _ => format!("A few plots in {where_} are being rebuilt at higher density."),
         };
-        self.tell(Topic::Growth, format!("Growth in {where_}"), text, Some(at), roads);
+        // Everyday building work is there to be seen; only growth with a cause is news.
+        if roads || cause.is_some() {
+            self.tell(Topic::Growth, format!("Growth in {where_}"), text, Some(at), roads);
+        }
         if streets {
             self.rebuild();
         } else {

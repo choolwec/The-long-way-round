@@ -116,6 +116,7 @@ impl Game {
             }
             let share = (after / w.expected.max(1.0) - 1.0) * 100.0;
             let verdict = match share {
+                s if s < -12.0 && after > w.before => "It held back the queues",
                 s if s < -40.0 => "A great success",
                 s if s < -12.0 => "It worked",
                 s if s < 12.0 => "Little has changed",
@@ -126,11 +127,7 @@ impl Game {
                 s if s < 12.0 => " The cause may lie at another junction close by.".into(),
                 _ => " A better road often attracts more traffic, or the queue has moved. The junction panel shows what holds people up now.".into(),
             };
-            let drift = match trend {
-                t if t > 1.08 => format!(" Traffic elsewhere became {:.0} percent slower meanwhile, and that is allowed for.", (t - 1.0) * 100.0),
-                t if t < 0.92 => format!(" Traffic elsewhere eased by {:.0} percent meanwhile, and that is allowed for.", (1.0 - t) * 100.0),
-                _ => String::new(),
-            };
+            let drift = if (trend - 1.0).abs() > 0.08 { format!(" Going by the rest of the city, it would have been about {} without the work.", text::number(w.expected as i64)) } else { String::new() };
             let cost = if w.cost > Money::ZERO { format!(" It cost {}.", text::money(w.cost)) } else { String::new() };
             say.push((format!("{verdict}: {}", w.place), format!("{} at {}: time lost there went from {} to {} hours a month.{drift}{end}{cost}", w.title, w.place, text::number(w.before as i64), text::number(after as i64)), w.at));
         }

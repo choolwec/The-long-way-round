@@ -61,7 +61,10 @@ pub fn plan_for(g: &LaneGraph, n: NodeId, style: PlanStyle, walk: bool) -> Signa
 /// Webster-style timings from measured flows in vehicles an hour per approach and turn.
 /// Returns the new plan and the working, so the player can check it.
 pub fn suggest(g: &LaneGraph, n: NodeId, plan: &SignalPlan, flow: impl Fn(ConnIx) -> f32, t: &Tuning) -> (SignalPlan, String) {
-    const SATURATION: f32 = 1800.0;
+    // Less than the textbook 1,800: drivers here start slowly, and right turns wait for gaps.
+    const SATURATION: f32 = 1500.0;
+    // A shorter green moves three cars and then loses its time to amber.
+    const SHORTEST: f32 = 12.0;
     let Some(j) = g.junction(n) else { return (plan.clone(), String::new()) };
     let ratios: Vec<f32> = plan
         .stages
@@ -81,18 +84,20 @@ pub fn suggest(g: &LaneGraph, n: NodeId, plan: &SignalPlan, flow: impl Fn(ConnIx
         .collect();
     let y: f32 = ratios.iter().sum();
     let walk: f32 = plan.stages.iter().filter(|s| s.walk).map(|s| s.green).sum();
-    let lost = plan.stages.len() as f32 * (t.amber + t.all_red - 1.0) + walk;
-    let cycle = ((1.5 * lost + 5.0) / (1.0 - y.min(0.85))).clamp(30.0, 120.0);
+    let lost = plan.stages.len() as f32 * (t.amber + t.all_red + 1.0) + walk;
+    let cycle = ((1.5 * lost + 5.0) / (1.0 - y.min(0.85))).clamp(45.0, 120.0);
     let spare = (cycle - lost).max(10.0);
     let mut p = plan.clone();
+    // Detectors help everywhere except in a green wave, which needs its fixed rhythm.
+    p.actuated |= plan.offset == 0.0;
     for (s, r) in p.stages.iter_mut().zip(&ratios) {
         if !s.walk {
-            s.green = (spare * if y > 0.0 { r / y } else { 1.0 / ratios.len() as f32 }).clamp(t.min_green, 80.0).round();
+            s.green = (spare * if y > 0.0 { r / y } else { 1.0 / ratios.len() as f32 }).clamp(SHORTEST, 80.0).round();
             s.min = t.min_green;
-            s.max = (s.green * 1.6).round().max(40.0);
+            s.max = (s.green * 2.0).round().max(40.0);
         }
     }
     let parts: Vec<String> = ratios.iter().map(|r| format!("{:.2}", r)).collect();
-    let why = format!("Busiest-lane flow ÷ {SATURATION:.0} vehicles an hour per stage: {} (total {y:.2}). Lost time {lost:.0} s. Cycle = (1.5 × {lost:.0} + 5) ÷ (1 − {:.2}) = {cycle:.0} s, shared in proportion.", parts.join(" + "), y.min(0.85));
+    let why = format!("Busiest-lane flow ÷ {SATURATION:.0} vehicles an hour per stage: {} (total {y:.2}). Lost time {lost:.0} s. Cycle = (1.5 × {lost:.0} + 5) ÷ (1 − {:.2}) = {cycle:.0} s, shared in proportion.{}", parts.join(" + "), y.min(0.85), if p.actuated { " Detectors then shorten or lengthen each green to suit the traffic." } else { "" });
     (p, why)
 }

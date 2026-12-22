@@ -28,6 +28,9 @@ impl Hand {
             return;
         }
         self.buses(g);
+        if g.extra.way == Way::Short("buses".into()) {
+            self.network(g);
+        }
         let now = g.now();
         // Marked junctions first, then whatever wastes most time.
         let mut list: Vec<NodeId> = g.story.active.iter().filter_map(|a| a.base.node).filter(|n| g.world.net.nodes().contains(*n)).collect();
@@ -106,6 +109,36 @@ impl Hand {
             }
         }
         true
+    }
+    /// A line from each of the largest areas to the busiest place in the city, with stops both ways.
+    fn network(&mut self, g: &mut Game) {
+        if g.traffic.transit.lines.len() >= 6 {
+            return;
+        }
+        let mut areas: Vec<(Vec2, f32)> = g.world.area_seeds.iter().map(|a| (Vec2::from(a.centre), a.radius[0] + a.radius[1])).collect();
+        areas.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let homes = |g: &Game, p: Vec2| g.world.buildings.values().filter(|b| b.obb.c.distance(p) < 500.0).map(|b| 1.0 + b.level as f32).sum::<f32>();
+        let Some(hub) = areas.iter().map(|a| a.0).max_by(|a, b| homes(g, *a).total_cmp(&homes(g, *b))) else { return };
+        for (k, (from, _)) in areas.into_iter().filter(|a| a.0.distance(hub) > 500.0).take(6).enumerate() {
+            let n = (from.distance(hub) / 420.0).ceil().max(2.0) as usize;
+            let side = (hub - from).normalize().perp();
+            let mut stops = vec![];
+            for i in (0..=n).chain((1..n).rev().map(|i| i + 1000)) {
+                let (i, s) = (i % 1000, if i < 1000 { 1.0 } else { -1.0 });
+                let p = from.lerp(hub, i as f32 / n as f32) + side * 8.0 * s;
+                // The nearest road that will take a stop.
+                for q in (0..60).map(|j| p + Vec2::from_angle(j as f32 * 2.4) * j as f32 * 4.0) {
+                    if let Ok(id) = g.traffic.transit.add_stop(&g.graph, &g.world.net, format!("Stop {}", k * 100 + i), q) {
+                        stops.push(id);
+                        break;
+                    }
+                }
+            }
+            match g.traffic.transit.add_line(format!("Line {}", k + 1), [230, 120, 30], stops, 10, 8.0) {
+                Ok(_) => self.works.push("Bus line".into()),
+                Err(e) => *self.refused.entry(e).or_default() += 1,
+            }
+        }
     }
     fn buses(&mut self, g: &mut Game) {
         let wanted: Vec<Vec<String>> = g

@@ -567,6 +567,7 @@ impl App {
             ]),
             ("Money", &[
                 ("Where it comes from", "A floor grant, reputation funding, brief advances and rewards, tolls and fares."),
+                ("Spend it", "The council holds back new funding while more than a year's grant lies unspent. It returns in full as you build."),
                 ("Where it goes", "Construction, compensation for buildings you clear, buses and toll staff. Bridges and tunnels cost several times a road on the ground."),
                 ("Tolls", "They bring in money and move traffic elsewhere. Check where it goes."),
                 ("Undo", "Work can be undone for about a month at no cost."),

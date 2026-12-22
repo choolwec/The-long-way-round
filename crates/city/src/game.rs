@@ -352,15 +352,27 @@ impl Game {
         self.scenery += 1;
     }
 
+    /// Share of the funding that is paid: all of it up to a year's grant in hand, and a tenth from three years' grant.
+    pub fn unspent_share(balance: f64, grant: f64) -> f64 {
+        1.0 - ((balance - grant) / (2.0 * grant)).clamp(0.0, 1.0) * 0.9
+    }
     fn money_month(&mut self) {
         self.money.close_month();
-        let t = &self.tuning;
+        let t = self.tuning.clone();
         let base = t.annual_grant / 12.0;
         let floor = base * t.floor_share;
         // Funding above the floor follows reputation: none at 10, full at 50, half as much again at 100.
         let share = ((self.reputation.score - 10.0) / 40.0).clamp(0.0, 1.0) + ((self.reputation.score - 50.0) / 100.0).max(0.0);
-        self.money.add(Item::FloorGrant, Money::from_f64(floor));
-        self.money.add(Item::ReputationGrant, Money::from_f64((base - floor) * share as f64));
+        // The council keeps back new money while a lot of the old lies unspent.
+        let full = if self.extra.way == Way::Term { Self::unspent_share(self.money.balance.as_f64(), base * 12.0) } else { 1.0 };
+        self.money.add(Item::FloorGrant, Money::from_f64(floor * full));
+        self.money.add(Item::ReputationGrant, Money::from_f64((base - floor) * share as f64 * full));
+        const HELD: &str = "Funding held back";
+        let now = self.traffic.clock;
+        if full < 0.8 && !self.inbox.iter().any(|n| n.title == HELD && now - n.when < 12.0) {
+            let text = format!("A large sum lies unspent, so the council pays only {:.0} % of the usual funding. It returns in full as you spend. Large interchanges, bypasses and city programmes are good uses.", full * 100.0);
+            self.tell(Topic::Money, HELD, text, None, false);
+        }
         let buses: u32 = self.traffic.transit.lines.values().map(|l| l.running.len() as u32).sum();
         self.money.add(Item::Buses, -Money::from_f64(buses as f64 * t.bus_cost_month));
         let gates = self.world.net.segs().values().filter_map(|s| s.toll).map(|g| if g.booths { 1.0 } else { 1.4 }).sum::<f64>();
