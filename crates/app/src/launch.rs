@@ -201,7 +201,10 @@ impl Launcher {
         let row = |k: f32, h: f32| Rect::from_min_size(pos2(body.left(), foot - k), vec2(330.0, h));
         match self.saves.first().cloned() {
             Some(s) => {
-                if big(ui, row(148.0, 78.0), "Carry on", &format!("{}, {}", s.name, s.about.split(", ").next().unwrap_or("")), true) {
+                if big(ui, row(148.0, 78.0), "Carry on", &match s.about.split(", ").next() {
+                    Some(when) if !when.is_empty() => format!("{}, {when}", s.name),
+                    _ => s.name.clone(),
+                }, true) {
                     self.go.push(Go::Play(vec!["--load".into(), s.path.display().to_string()]));
                 }
                 if big(ui, row(56.0, 54.0), "Play", "To the title screen", false) {

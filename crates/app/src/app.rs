@@ -315,6 +315,8 @@ impl App {
         self.coming = None;
         match r {
             Ok(mut g) => {
+                // A quick load can finish before the old city is cleared; the new one must not go with it.
+                self.leave = false;
                 g.tuning.max_vehicles = self.set.max_vehicles;
                 self.bench = Some(Bench::new(&g));
                 self.pick = Pick::None;
@@ -1243,4 +1245,26 @@ fn hit_building(g: &Game, o: Vec3, d: Vec3, ground: Option<Vec3>) -> Option<(Bui
         t += 60.0;
     }
     best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_city_that_loads_before_the_first_picture_stays() {
+        let dir = std::env::temp_dir().join(format!("lwr-load-{}", std::process::id()));
+        let mut a = App::new(Files::at(dir.clone()), lwr_audio::Audio::silent());
+        let g = Game::new(5, Difficulty::presets()[1].clone(), Default::default());
+        let file = dir.join("Saves/A.lwr");
+        std::fs::write(&file, g.save().unwrap()).unwrap();
+        a.begin_load(file);
+        assert!(a.leave);
+        while a.coming.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            a.arrive();
+        }
+        assert!(!a.leave && a.shared.lock().is_some());
+        a.shared.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
