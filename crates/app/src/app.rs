@@ -1,6 +1,6 @@
 //! The game as the player meets it: camera, tools, windows and the picture for each frame.
 //! Knows nothing of the operating system's window, so it can also be driven by tests.
-use crate::files::Files;
+use crate::files::{AUTOMATIC, Files, KEPT, RESCUED};
 use crate::overlay::{self, Overlay};
 use crate::settings::{Act, Settings};
 use crate::tools::*;
@@ -17,7 +17,7 @@ use lwr_render::{Camera, Renderer, Scene, View, camera};
 use lwr_traffic::{TRACK_NONE, Task};
 use lwr_world::LinkIx;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -119,6 +119,8 @@ pub struct App {
     pub coming: Option<Coming>,
     pub coming_text: String,
     pub city_name: String,
+    /// An automatic save still being written.
+    saving: Option<Receiver<Result<std::path::PathBuf, String>>>,
     pub hover: Option<Vec3>,
     pub view: View,
     pub scene: Scene,
@@ -173,6 +175,7 @@ impl App {
             coming: None,
             coming_text: String::new(),
             city_name: "My city".into(),
+            saving: None,
             hover: None,
             view: Default::default(),
             scene: Default::default(),
@@ -257,11 +260,11 @@ impl App {
     pub fn load_game(&mut self, path: std::path::PathBuf) {
         let (to, from) = channel();
         let roads = self.files.roads();
-        self.city_name = path.file_stem().map(|s| s.to_string_lossy().trim_end_matches(" (automatic)").trim_end_matches(" (rescued)").to_string()).unwrap_or_default();
+        self.city_name = path.file_stem().map(|s| crate::files::city_of(&s.to_string_lossy())).unwrap_or_default();
         std::thread::Builder::new()
             .stack_size(16 << 20)
             .spawn(move || {
-                let r = std::fs::read(&path).map_err(|e| format!("The file could not be read: {e}")).and_then(|b| Game::load(&b)).map(|mut g| {
+                let r = std::fs::read(&path).map_err(|e| format!("The city could not be opened. {}", crate::files::plain(&e))).and_then(|b| Game::load(&b)).map(|mut g| {
                     roads.into_iter().for_each(|r| {
                         g.world.net.lib.add(r);
                     });
@@ -281,10 +284,12 @@ impl App {
                 let name = name.to_string();
                 self.saved_at = self.play_time;
                 if quiet {
-                    std::thread::spawn(move || files.write_save(&name, &about, &b));
+                    let (to, from) = channel();
+                    std::thread::spawn(move || to.send(files.write_save(&name, &about, &b)));
+                    self.saving = Some(from);
                 } else {
                     match files.write_save(&name, &about, &b) {
-                        Ok(_) => self.toast(format!("Saved as {name}."), false),
+                        Ok(p) => self.toast(format!("Saved as {}.", p.file_stem().unwrap_or_default().to_string_lossy()), false),
                         Err(e) => self.toast(e, true),
                     }
                 }
@@ -294,8 +299,8 @@ impl App {
     }
     /// Last things before the window goes: the city is kept as an automatic save.
     pub fn close(&mut self) {
-        if self.screen == Screen::Play && self.set.autosave > 0 {
-            self.keep("(automatic)");
+        if self.screen == Screen::Play {
+            self.keep(if self.set.autosave > 0 { AUTOMATIC } else { KEPT });
         }
         self.save_settings();
         self.profile.save(&self.files.root);
@@ -303,17 +308,25 @@ impl App {
     }
     /// Saves what can be saved after a fault.
     pub fn rescue(&mut self) -> bool {
-        self.screen == Screen::Play && self.keep("(rescued)")
+        self.screen == Screen::Play && self.keep(RESCUED)
     }
-    fn keep(&mut self, tail: &str) -> bool {
+    pub(crate) fn keep(&mut self, tail: &str) -> bool {
         let shared = self.shared.clone();
         let g = shared.lock();
         let Some(g) = g.as_ref() else { return false };
-        let name = format!("{} {tail}", self.city_name);
+        let name = format!("{}{tail}", self.city_name);
         g.save().is_ok_and(|b| self.files.write_save(&name, &Files::about(g), &b).is_ok())
     }
     fn arrive(&mut self) {
-        let Some(r) = self.coming.as_ref().and_then(|c| c.try_recv().ok()) else { return };
+        if let Some(Err(e)) = self.saving.as_ref().and_then(|c| c.try_recv().ok()) {
+            self.toast(format!("The automatic save failed. {e}"), true);
+        }
+        let Some(c) = &self.coming else { return };
+        let r = match c.try_recv() {
+            Ok(r) => r,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("This saved city is damaged and cannot be opened.".into()),
+        };
         self.coming = None;
         match r {
             Ok(mut g) => {
@@ -330,6 +343,7 @@ impl App {
                 self.play_time = 0.0;
                 self.saved_at = 0.0;
                 self.speed = 1;
+                self.read_designs();
                 self.shared.put(*g);
             }
             Err(e) => {
@@ -340,9 +354,24 @@ impl App {
             }
         }
     }
+    pub(crate) fn read_designs(&mut self) {
+        if !self.open.designs_read {
+            self.open.designs_read = true;
+            self.open.designs = self.files.designs().into_iter().map(Arc::new).collect();
+        }
+    }
+    /// A question is on show, and must be answered before anything else happens.
+    pub fn asking(&self) -> bool {
+        self.open.menu || self.open.confirm.is_some() || self.open.new_design.is_some()
+    }
     pub fn toast(&mut self, text: impl Into<String>, bad: bool) {
         self.audio.effect(if bad { Effect::Refuse } else { Effect::Click });
-        self.toasts.push(Toast { text: text.into(), bad, at: Instant::now(), place: None });
+        self.show_toast(Toast { text: text.into(), bad, at: Instant::now(), place: None });
+    }
+    pub(crate) fn show_toast(&mut self, t: Toast) {
+        // The same words again only stay longer.
+        self.toasts.retain(|o| !t.bad || o.text != t.text);
+        self.toasts.push(t);
         if self.toasts.len() > 5 {
             self.toasts.remove(0);
         }
@@ -367,9 +396,9 @@ impl App {
                 if q.buildings > 0 {
                     t += &format!(", with {} cleared", text::plural(q.buildings, "building", "buildings"));
                 }
-                self.toasts.push(Toast { text: t, bad: false, at: now, place: None });
+                self.show_toast(Toast { text: t, bad: false, at: now, place: None });
                 for n in q.notes {
-                    self.toasts.push(Toast { text: n, bad: false, at: now, place: None });
+                    self.show_toast(Toast { text: n, bad: false, at: now, place: None });
                 }
                 true
             }
@@ -395,10 +424,11 @@ impl App {
     pub fn undo(&mut self, g: &mut Game, redo: bool) {
         let r = if redo { g.redo() } else { g.undo() };
         match r {
-            Some(w) => {
+            Some(Ok(w)) => {
                 self.audio.effect(Effect::Undo);
-                self.toasts.push(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: Instant::now(), place: None });
+                self.show_toast(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: Instant::now(), place: None });
             }
+            Some(Err(e)) => self.toast(e, true),
             None => self.toast(if redo { "There is nothing to do again." } else { "There is nothing to undo." }, true),
         }
     }
@@ -406,7 +436,7 @@ impl App {
     // ------------------------------------------------------------------ one frame
     pub fn pressed(&self, ctx: &Context, a: Act) -> bool {
         let b = self.set.key(a);
-        !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(b.key) && i.modifiers.command == b.ctrl)
+        !self.asking() && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(b.key) && i.modifiers.command == b.ctrl)
     }
     fn held(&self, ctx: &Context, a: Act) -> bool {
         let b = self.set.key(a);
@@ -451,6 +481,18 @@ impl App {
             if self.screen == Screen::Title {
                 self.cam.goal.yaw += dt * if self.set.calm { 0.0 } else { 0.02 };
             }
+            if let Some(n) = self.open.replace.take() {
+                self.city_name = n.clone();
+                self.save_game(g, &n, false);
+                self.open.saves_at = None;
+            }
+            if let Some(p) = &self.open.load && self.screen == Screen::Play {
+                // Never over the very file that is about to be opened.
+                let name = format!("{}{KEPT}", self.city_name);
+                let same = p.file_stem().is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(&name));
+                let name = if same { format!("{}{AUTOMATIC}", self.city_name) } else { name };
+                self.save_game(g, &name, true);
+            }
             self.gather(g, r, dt, ctx);
         }
         if let Some(p) = self.open.load.take() {
@@ -460,7 +502,7 @@ impl App {
             *guard = None;
         }
         drop(guard);
-        self.shared.speed.store(if self.screen == Screen::Play { self.speed } else { 1 }, Relaxed);
+        self.shared.speed.store(if self.screen != Screen::Play { 1 } else if self.asking() { 0 } else { self.speed }, Relaxed);
         if self.shared.failed.swap(false, Relaxed) {
             self.speed = 0;
             self.toast("The traffic simulation hit a fault and was paused. Save under a new name, then carry on.", true);
@@ -590,15 +632,17 @@ impl App {
         self.music_keys(ctx);
         self.views(ctx, g);
         let Some(mut b) = self.bench.take() else { return };
+        b.tidy(g);
         for (a, dz) in [(Act::Raise, 3.0), (Act::Lower, -3.0)] {
             if self.pressed(ctx, a) {
                 if b.tool == Tool::Move && b.bending.is_none() {
                     if b.dragging.is_some() {
                         b.lift += dz;
                     } else if let Some(n) = self.hover.map(|h| h.truncate()).and_then(|p| b.junction_at(g, p, 16.0).or_else(|| near_node(g, p))) {
-                        let x = g.world.net.node(n);
-                        let op = Op::Move(n, x.pos, Some((x.elev + dz).clamp(-18.0, 27.0)));
-                        self.do_op(g, &op);
+                        // Shown with its price first; a click builds it.
+                        b.dragging = Some(n);
+                        b.by_key = true;
+                        b.lift = dz;
                     } else {
                         self.toast("Point at a junction or the end of a road to raise or lower it.", true);
                     }
@@ -795,7 +839,7 @@ impl App {
             }
             Tool::Change | Tool::Demolish if up => {
                 if b.sweep.is_empty() {
-                    if click {
+                    if !over {
                         let why = match b.road_at(g, p) {
                             Some(s) => lwr_world::edit::may_edit(&g.world.net, s).err().unwrap_or_default(),
                             None => "There is no road here.".into(),
@@ -825,6 +869,15 @@ impl App {
                 }
             }
             Tool::Move => {
+                if b.by_key {
+                    if click {
+                        if let Some(op) = op {
+                            self.do_op(g, &op);
+                        }
+                        b.drop_work();
+                    }
+                    return;
+                }
                 if down && !over {
                     b.pressed = p;
                     b.lift = 0.0;
@@ -861,7 +914,7 @@ impl App {
                         if segs.is_empty() {
                             self.toast("Draw the box around whole roads, with their ends inside it.", true);
                         } else {
-                            self.open.new_design = Some((format!("Design {}", self.open.designs.len() + 1), segs));
+                            self.open.new_design = Some((crate::files::number("Design 1", |n| self.open.designs.iter().any(|d| d.name.eq_ignore_ascii_case(n))).replace("Design 1 ", "Design "), segs));
                         }
                     }
                 }
@@ -935,7 +988,7 @@ impl App {
         };
         if gone {
             if matches!(self.pick, Pick::Vehicle(_)) {
-                self.toasts.push(Toast { text: "That vehicle has arrived.".into(), bad: false, at: Instant::now(), place: None });
+                self.show_toast(Toast { text: "That vehicle has arrived.".into(), bad: false, at: Instant::now(), place: None });
             }
             self.set_pick(Pick::None);
         }
@@ -958,7 +1011,7 @@ impl App {
         self.sounds(g, &snap, l.night);
         self.play_time += if self.screen == Screen::Play && self.speed > 0 { dt } else { 0.0 };
         if self.screen == Screen::Play && self.set.autosave > 0 && self.play_time - self.saved_at > self.set.autosave as f32 * 60.0 {
-            let n = format!("{} (automatic)", self.city_name);
+            let n = format!("{}{AUTOMATIC}", self.city_name);
             self.save_game(g, &n, true);
         }
         self.new_notices(g);
@@ -985,7 +1038,7 @@ impl App {
         let urgent = new.iter().any(|n| n.urgent);
         self.audio.effect(if urgent { Effect::Urgent } else { Effect::Notice });
         for n in new.iter().rev().take(3) {
-            self.toasts.push(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: Instant::now(), place: n.at });
+            self.show_toast(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: Instant::now(), place: n.at });
         }
         if urgent && self.set.pause_on_urgent {
             self.last_speed = self.speed.max(1);
@@ -1178,6 +1231,18 @@ impl App {
         // Fresh work: a bright front runs along the new road while dust settles.
         self.works.retain(|w| w.1.elapsed().as_secs_f32() < 1.8);
         if !self.set.calm {
+            // Closed roads have cones across both ends.
+            for s in g.director.temps.iter().filter(|t| t.kind == lwr_city::rules::TempKind::Close).filter_map(|t| t.seg) {
+                let Some(q) = g.graph.seg(s) else { continue };
+                let (c, half) = (&q.centre, g.world.net.road(s).half());
+                for d in [q.trim[0] + 3.0, c.len() - q.trim[1] - 3.0] {
+                    let (p, l) = (c.at(d.clamp(0.0, c.len())), left_of(c.dir(d.clamp(0.0, c.len()))));
+                    let k = (half / 1.1) as i32;
+                    for i in -k..=k {
+                        sc.add(Model::Cone, true, Inst { pos: (p + (l * i as f32 * 1.1).extend(0.05)).to_array(), scale: 1.3, dir: [1.0, 0.0], pitch: 0.0, flags: 0, col: [255; 4] });
+                    }
+                }
+            }
             for (x, t) in &self.works {
                 let k = t.elapsed().as_secs_f32() / 1.8;
                 let len = x.path.len();

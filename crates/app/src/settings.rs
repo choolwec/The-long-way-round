@@ -217,7 +217,7 @@ impl Default for Settings {
 }
 impl Settings {
     pub fn load(dir: &Path) -> Self {
-        let mut s: Self = std::fs::read_to_string(dir.join("settings.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut s: Self = std::fs::read_to_string(dir.join("settings.json")).map_or_else(|_| Self::default(), |t| crate::files::read_what_fits(&t));
         s.text_size = s.text_size.clamp(0.7, 2.0);
         s.max_vehicles = s.max_vehicles.clamp(2_000, 20_000);
         s
@@ -228,7 +228,7 @@ impl Settings {
     }
     pub fn save(&self, dir: &Path) {
         if let Ok(t) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(dir.join("settings.json"), t);
+            let _ = crate::files::write_safely(&dir.join("settings.json"), t.as_bytes());
         }
     }
     pub fn key(&self, a: Act) -> Bind {

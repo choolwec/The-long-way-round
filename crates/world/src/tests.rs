@@ -379,7 +379,7 @@ fn blueprints_copy_junctions_with_their_signals() {
     let b = Blueprint::copy(&net, "Mine", 1, &placed.segs);
     let bytes = lwr_core::save::encode(&b).unwrap();
     let b: Blueprint = lwr_core::save::decode(&bytes).unwrap();
-    b.place(&mut net, vec2(600.0, 300.0), 0.7).unwrap();
+    b.place(&mut net, &Terrain::flat(), vec2(600.0, 300.0), 0.7).unwrap();
     let g = graph(&net);
     let signalled = net.nodes().values().filter(|n| matches!(n.control, Control::Signals(_))).count();
     assert_eq!(signalled, 2);

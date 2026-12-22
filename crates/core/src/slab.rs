@@ -19,13 +19,16 @@ pub struct Slab<K, V> {
     entries: Vec<Entry<V>>,
     free: Vec<u32>,
     len: usize,
+    /// Slots kept empty because something removed from them may be put back.
+    #[serde(skip)]
+    held: std::collections::HashSet<u32>,
     #[serde(skip)]
     _k: PhantomData<fn() -> K>,
 }
 
 impl<K, V> Default for Slab<K, V> {
     fn default() -> Self {
-        Self { entries: Vec::new(), free: Vec::new(), len: 0, _k: PhantomData }
+        Self { entries: Vec::new(), free: Vec::new(), len: 0, held: Default::default(), _k: PhantomData }
     }
 }
 
@@ -45,7 +48,8 @@ impl<K: Key, V> Slab<K, V> {
     }
     pub fn insert(&mut self, v: V) -> K {
         self.len += 1;
-        if let Some(s) = self.free.pop() {
+        let at = if self.held.is_empty() { self.free.len().checked_sub(1) } else { self.free.iter().rposition(|s| !self.held.contains(s)) };
+        if let Some(s) = at.map(|i| self.free.remove(i)) {
             let e = &mut self.entries[s as usize];
             e.value = Some(v);
             K::new(s, e.generation)
@@ -53,6 +57,10 @@ impl<K: Key, V> Slab<K, V> {
             self.entries.push(Entry { generation: 1, value: Some(v) });
             K::new(self.entries.len() as u32 - 1, 1)
         }
+    }
+    /// Says which empty slots must not be given to anything new.
+    pub fn hold(&mut self, slots: impl Iterator<Item = K>) {
+        self.held = slots.map(|k| k.slot() as u32).collect();
     }
     pub fn remove(&mut self, k: K) -> Option<V> {
         let e = self.entries.get_mut(k.slot())?;

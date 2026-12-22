@@ -97,13 +97,13 @@ fn building_can_be_undone_and_redone() {
     run(&mut g, 0.05);
     let left = g.world.buildings.len();
     assert_eq!(left + q.buildings, homes);
-    g.undo().unwrap();
+    g.undo().unwrap().unwrap();
     assert_eq!((shape(&g), g.world.net.segs().len(), g.world.buildings.len()), (first, segs, homes));
     run(&mut g, 0.05);
-    g.redo().unwrap();
+    g.redo().unwrap().unwrap();
     assert_eq!((shape(&g), g.world.buildings.len()), (after, left));
     run(&mut g, 0.05);
-    g.undo().unwrap();
+    g.undo().unwrap().unwrap();
     assert!(g.can_undo().is_none());
 }
 
@@ -347,4 +347,39 @@ fn unspent_money_slows_the_funding() {
     assert_eq!(Game::unspent_share(150.0, 60.0), 1.0);
     assert!((Game::unspent_share(255.0, 60.0) - 0.55).abs() < 1e-9);
     assert!((Game::unspent_share(900.0, 60.0) - 0.1).abs() < 1e-9);
+}
+
+/// Undo after the city has grown must bring the road back or say why not, never break the network.
+#[test]
+fn undo_survives_a_growing_city() {
+    let mut g = Game::new_way(5, Difficulty::presets()[1].clone(), Default::default(), Way::Free);
+    let mine: Vec<SegId> = g.world.net.segs().iter().filter(|(_, s)| s.owner != lwr_world::Owner::Authority).map(|x| x.0).step_by(23).take(12).collect();
+    let mut done = 0;
+    for s in mine {
+        if g.world.net.segs().contains(s) && g.build("Demolition", |net, _| lwr_world::edit::remove(net, s).map(|_| Default::default())).is_ok() {
+            done += 1;
+        }
+    }
+    assert!(done > 5);
+    let until = g.now() + 1.2;
+    while g.now() < until {
+        g.step();
+    }
+    let (mut back, mut refused) = (0, 0);
+    while let Some(r) = g.undo() {
+        g.world.net.check().unwrap();
+        assert!(g.faults().is_empty());
+        if r.is_ok() { back += 1 } else { refused += 1 }
+    }
+    assert_eq!(back + refused, done);
+    assert!(back > 0);
+}
+
+#[test]
+fn ways_out_of_the_region_stay() {
+    let mut g = Game::new_way(5, Difficulty::presets()[1].clone(), Default::default(), Way::Free);
+    let n = g.world.gateways[0];
+    let s = g.world.net.node(n).segs()[0];
+    assert!(g.build("Demolition", |net, _| lwr_world::edit::remove(net, s).map(|_| Default::default())).is_err());
+    assert!(g.world.net.segs().contains(s));
 }

@@ -88,8 +88,6 @@ pub fn suggest(g: &LaneGraph, n: NodeId, plan: &SignalPlan, flow: impl Fn(ConnIx
     let cycle = ((1.5 * lost + 5.0) / (1.0 - y.min(0.85))).clamp(45.0, 120.0);
     let spare = (cycle - lost).max(10.0);
     let mut p = plan.clone();
-    // Detectors help everywhere except in a green wave, which needs its fixed rhythm.
-    p.actuated |= plan.offset == 0.0;
     for (s, r) in p.stages.iter_mut().zip(&ratios) {
         if !s.walk {
             s.green = (spare * if y > 0.0 { r / y } else { 1.0 / ratios.len() as f32 }).clamp(SHORTEST, 80.0).round();
@@ -148,7 +146,9 @@ fn street(net: &Network, n: NodeId, s: SegId) -> Vec<WaveStop> {
     };
     let ahead = walk(s);
     let behind = onward(net, n, s);
-    let mut v: Vec<WaveStop> = behind.map(walk).unwrap_or_default().into_iter().rev().map(|x| WaveStop { at: -x.at, from: [x.from[1], x.from[0]], ..x }).collect();
+    // A ring street comes round to the same junctions from both ends.
+    let known: Vec<NodeId> = ahead.iter().map(|x: &WaveStop| x.node).collect();
+    let mut v: Vec<WaveStop> = behind.map(walk).unwrap_or_default().into_iter().take_while(|x| !known.contains(&x.node)).collect::<Vec<_>>().into_iter().rev().map(|x| WaveStop { at: -x.at, from: [x.from[1], x.from[0]], ..x }).collect();
     v.push(WaveStop { node: n, at: 0.0, from: [behind, Some(s)] });
     v.extend(ahead);
     v
@@ -191,7 +191,7 @@ pub fn green_wave(net: &Network, g: &LaneGraph, n: NodeId, s: SegId, flow: impl 
         if room < 10.0 * p.stages.iter().filter(|s| !s.walk).count() as f32 {
             return Err("One of the junctions has too many stages for a green wave. Give it a simpler plan first.".into());
         }
-        p.stages.iter_mut().filter(|s| !s.walk).for_each(|s| s.green = (s.green / sum * room).max(8.0));
+        p.stages.iter_mut().filter(|s| !s.walk).for_each(|s| s.green = (s.green / sum * room).round().max(8.0));
         // The largest takes up what the smallest were given.
         let over: f32 = p.stages.iter().map(|s| s.green + gap).sum::<f32>() - c;
         if let Some(s) = p.stages.iter_mut().filter(|s| !s.walk).max_by(|a, b| a.green.total_cmp(&b.green)) {

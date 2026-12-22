@@ -47,6 +47,7 @@ pub struct Launcher {
     pub card: Option<(String, bool)>,
     saves: Vec<Saved>,
     delete: Option<Saved>,
+    trouble: Option<String>,
     started: Instant,
 }
 pub const SIZE: [f32; 2] = [1060.0, 640.0];
@@ -54,7 +55,7 @@ pub const SIZE: [f32; 2] = [1060.0, 640.0];
 impl Launcher {
     pub fn new(files: Files) -> Self {
         let set = Settings::load(&files.root);
-        let mut l = Self { set, profile: Profile::load(&files.root), saves: vec![], page: Page::Home, go: vec![], fault: false, card: None, delete: None, started: Instant::now(), files };
+        let mut l = Self { set, profile: Profile::load(&files.root), saves: vec![], page: Page::Home, go: vec![], fault: false, card: None, delete: None, trouble: None, started: Instant::now(), files };
         l.refresh();
         l
     }
@@ -249,7 +250,10 @@ impl Launcher {
         });
         ui.separator();
         if self.saves.is_empty() {
-            ui.label(dim("No cities have been saved yet."));
+            ui.label(self.files.trouble().map_or(dim("No cities have been saved yet."), RichText::new));
+        }
+        if let Some(t) = &self.trouble {
+            ui.label(RichText::new(t).color(crate::ui::BAD));
         }
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for s in self.saves.clone() {
@@ -257,7 +261,7 @@ impl Launcher {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 170.0);
                         ui.label(RichText::new(&s.name).size(16.0).strong());
-                        ui.label(dim(format!("{}. {}", s.about, crate::ui::ago(s.when))).small());
+                        ui.label(dim(if s.about.is_empty() { crate::ui::ago(s.when) } else { format!("{}. {}", s.about, crate::ui::ago(s.when)) }).small());
                     });
                     if ui.button("Play").clicked() {
                         self.go.push(Go::Play(vec!["--load".into(), s.path.display().to_string()]));
@@ -277,7 +281,7 @@ impl Launcher {
             ui.label(format!("Delete the saved city \"{}\"? This cannot be undone.", s.name));
             ui.horizontal(|ui| {
                 if ui.button("Delete").clicked() {
-                    self.files.delete_save(&s);
+                    self.trouble = self.files.delete_save(&s).err();
                     self.delete = None;
                     self.saves = self.files.saves();
                 }

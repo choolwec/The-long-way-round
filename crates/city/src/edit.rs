@@ -8,6 +8,8 @@ use lwr_traffic::TRACK_NONE;
 use lwr_world::edit::Built;
 use lwr_world::{Building, LaneGraph, Network, Terrain};
 
+const BROKEN: &str = "The roads would not join up properly this way. Try a slightly different place.";
+
 /// An action that can be taken back.
 pub struct Past {
     pub what: String,
@@ -17,6 +19,8 @@ pub struct Past {
     pub(crate) compensation: Money,
     /// Buildings that were in the way.
     pub(crate) cleared: Vec<(BuildingId, Building)>,
+    /// The bus network before the work, if some of it went with the roads.
+    pub(crate) buses: Option<lwr_traffic::transit::Layout>,
 }
 
 /// The result of trying an action without keeping it.
@@ -49,8 +53,8 @@ impl Game {
     /// Price of an action and a look at the result, then everything is put back.
     pub fn trial<T>(&mut self, f: impl FnOnce(&mut Network, &Terrain) -> Result<Built, String>, look: impl FnOnce(&Network, &Terrain, &Built) -> T) -> Result<(Quote, T), String> {
         self.world.net.begin();
-        let r = f(&mut self.world.net, &self.world.terrain).and_then(|b| self.world.net.check().map(|_| b));
-        let r = r.and_then(|b| {
+        let r = f(&mut self.world.net, &self.world.terrain).and_then(|b| self.world.net.check().map(|_| b).map_err(|_| BROKEN.into()));
+        let r = r.and_then(|b| self.ways_out().map(|_| b)).and_then(|b| {
             let hit = self.in_the_way(&b.segs);
             if let Some(s) = hit.iter().find_map(|x| self.world.buildings[*x].site.as_ref()) {
                 return Err(format!("{} is in the way.", s.1));
@@ -67,6 +71,12 @@ impl Game {
         let r = edit(&mut self.world.net, &self.world.terrain).map(|b| look(&self.world.net, &b));
         self.world.net.rollback();
         r
+    }
+    /// The city lives off its roads to the outside, so each must stay where it is.
+    fn ways_out(&self) -> Result<(), String> {
+        let net = &self.world.net;
+        let stays = |n: &NodeId| net.nodes().get(*n).is_some_and(|x| !x.segs().is_empty() && x.pos.abs().max_element() > lwr_world::terrain::HALF - 1.0);
+        if self.world.gateways.iter().all(stays) { Ok(()) } else { Err("This is a way out of the region, so it has to stay. You may change its type.".into()) }
     }
     fn in_the_way(&self, segs: &[SegId]) -> Vec<BuildingId> {
         let mut v = vec![];
@@ -99,7 +109,12 @@ impl Game {
                 return Err(e);
             }
         };
-        if let Err(e) = self.world.net.check() {
+        self.world.net.light_all();
+        if self.world.net.check().is_err() {
+            self.world.net.rollback();
+            return Err(BROKEN.into());
+        }
+        if let Err(e) = self.ways_out() {
             self.world.net.rollback();
             return Err(e);
         }
@@ -136,12 +151,19 @@ impl Game {
             self.growth.anger(&self.world, cleared.iter().map(|c| c.1.obb.c));
         }
         self.note_work(what, &places, q.total(), before, self.now());
-        self.undo.push(Past { what: what.into(), when: self.now(), net, paid: q.cost, compensation: q.compensation, cleared });
+        self.undo.push(Past { what: what.into(), when: self.now(), net, paid: q.cost, compensation: q.compensation, cleared, buses: None });
         if self.undo.len() > 60 {
             self.undo.remove(0);
         }
         self.redo.clear();
+        self.hold();
+        let (buses, stops) = (self.traffic.transit.layout(), self.traffic.transit.stops.len());
         self.rebuild();
+        if self.traffic.transit.stops.len() < stops
+            && let Some(p) = self.undo.last_mut()
+        {
+            p.buses = Some(buses);
+        }
         Ok(q)
     }
 
@@ -174,23 +196,46 @@ impl Game {
     pub fn can_redo(&self) -> Option<&str> {
         self.redo.last().map(|p| p.what.as_str())
     }
-    pub fn undo(&mut self) -> Option<String> {
+    /// Takes the last action back. None when there is none; an error when the city has built on it since.
+    pub fn undo(&mut self) -> Option<Result<String, String>> {
         let p = self.undo.pop()?;
-        let what = p.what.clone();
-        self.forget_work(p.when, p.paid + p.compensation);
-        let r = self.turn_back(p, true);
-        self.redo.push(r);
-        Some(what)
+        let (what, when, paid) = (p.what.clone(), p.when, p.paid + p.compensation);
+        let r = self.turn_back(p, true).map(|r| {
+            self.forget_work(when, paid);
+            self.redo.push(r);
+            what
+        });
+        self.hold();
+        Some(r)
     }
-    pub fn redo(&mut self) -> Option<String> {
+    pub fn redo(&mut self) -> Option<Result<String, String>> {
         let p = self.redo.pop()?;
         let what = p.what.clone();
-        let r = self.turn_back(p, false);
-        self.undo.push(r);
-        Some(what)
+        let r = self.turn_back(p, false).map(|r| {
+            self.undo.push(r);
+            what
+        });
+        self.hold();
+        Some(r)
     }
-    fn turn_back(&mut self, p: Past, undoing: bool) -> Past {
+    /// Keeps room for everything that undo and redo may bring back.
+    pub(crate) fn hold(&mut self) {
+        let Self { world, undo, redo, .. } = self;
+        world.net.hold(undo.iter().chain(redo.iter()).map(|p| &p.net));
+    }
+    fn turn_back(&mut self, p: Past, undoing: bool) -> Result<Past, String> {
+        let changed = |what: &str| Err(format!("The city has changed the roads here since, so this cannot be taken back: {what}."));
+        if !self.world.net.can_revert(&p.net) {
+            return changed(&p.what);
+        }
+        let back: Vec<SegId> = p.net.touched_segs().filter(|s| !self.world.net.segs().contains(*s)).collect();
         let net = self.world.net.revert(p.net);
+        // Something may have been built where the road was.
+        let new = undoing && self.in_the_way(&back).iter().any(|b| self.world.buildings[*b].ready > p.when);
+        if new || self.world.net.check().is_err() {
+            self.world.net.revert(net);
+            return changed(&p.what);
+        }
         let mut cleared = vec![];
         if undoing {
             for (id, b) in p.cleared {
@@ -214,7 +259,12 @@ impl Game {
             self.dirty_dir = true;
         }
         self.rebuild();
-        Past { net, cleared, ..Past { what: p.what, when: p.when, net: Default::default(), paid: p.paid, compensation: p.compensation, cleared: vec![] } }
+        if let Some(b) = p.buses.as_ref().filter(|_| undoing) {
+            self.traffic.transit.restore(b);
+            self.traffic.transit.attach(&self.graph, &self.world.net);
+            self.traffic.retry_lines();
+        }
+        Ok(Past { net, cleared, buses: p.buses, what: p.what, when: p.when, paid: p.paid, compensation: p.compensation })
     }
 
     /// A short word on whether anything on the network is broken, for the status bar.

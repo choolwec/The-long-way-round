@@ -735,6 +735,17 @@ impl Build<'_> {
                 push(l, t, turn);
             }
         }
+        // Rules and hand-drawn lanes can still leave one with nowhere to go: it takes the exit most nearly ahead that it may use.
+        for l in all.iter().copied() {
+            if out[start..].iter().any(|x| x.1 == l) {
+                continue;
+            }
+            let mask = g.lanes[l as usize].mask;
+            let ways = exits.iter().filter(|e| e.0 != ia).flat_map(|e| g.links[e.1 as usize].lanes.clone().map(move |t| (e, t))).filter(|(_, t)| !mask.and(g.lanes[*t as usize].mask).is_empty());
+            if let Some((e, t)) = ways.min_by(|a, b| (a.0.2.abs(), lateral(l, a.1)).partial_cmp(&(b.0.2.abs(), lateral(l, b.1))).unwrap()) {
+                out.push((ia, l, t, turn_of(e)));
+            }
+        }
     }
 
     fn turn_group(&self, from: &[LaneIx], to: &[LaneIx], turn: Turn, zip: &dyn Fn(&[LaneIx], &[LaneIx], Turn, &mut dyn FnMut(LaneIx, LaneIx, Turn)), push: &mut dyn FnMut(LaneIx, LaneIx, Turn)) {

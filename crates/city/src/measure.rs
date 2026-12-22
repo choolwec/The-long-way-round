@@ -45,7 +45,7 @@ impl Game {
                 "east" => p.x,
                 _ => -p.x,
             };
-            let n = *self.world.gateways.iter().max_by(|a, b| score(self.world.net.node(**a).pos).total_cmp(&score(self.world.net.node(**b).pos)))?;
+            let n = *self.world.gateways.iter().filter(|n| self.world.net.nodes().contains(**n)).max_by(|a, b| score(self.world.net.node(**a).pos).total_cmp(&score(self.world.net.node(**b).pos)))?;
             return Some((Place::Gateway(n), self.world.net.node(n).pos));
         }
         if let Some((id, b)) = self.world.buildings.iter().find(|(_, b)| b.site.as_ref().is_some_and(|s| s.1 == name)) {

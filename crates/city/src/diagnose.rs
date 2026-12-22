@@ -75,7 +75,7 @@ impl Game {
                     && hi > 0.6
                     && lo < hi * 0.5
                 {
-                    say(red * 0.9 + 0.1, format!("The green time does not match the traffic: one stage is {:.0} percent used and another {:.0} percent.", hi * 100.0, lo * 100.0), "Use suggested timings, or switch to vehicle-actuated signals.");
+                    say(red * 0.9 + 0.1, format!("The green time does not match the traffic: one stage is {:.0} percent used and another {:.0} percent.", hi * 100.0, lo * 100.0), if p.actuated { "Use suggested timings, or give the busy road more lanes." } else { "Use suggested timings, or let the signals follow the traffic." });
                 } else if red > 0.3 {
                     say(red * 0.8, "Most time here is lost waiting at red.".into(), if p.stages.len() > 3 { "Fewer stages mean less waiting. Ban a turn or move it elsewhere." } else { "More lanes at the line, or fewer conflicting turns, would let each green carry more." });
                 }

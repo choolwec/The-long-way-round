@@ -274,7 +274,7 @@ impl Game {
         self.tell(Topic::Event, if d.notice == 0 { d.title.clone() } else { format!("{} today", d.title) }, format!("{} {}", d.text, if d.notice == 0 { self.impact(&e) } else { String::new() }), Some(e.at), d.notice == 0 || d.large);
         let mut r = Rng::new(hash2(self.seed, (e.start * 1000.0) as u64));
         let target = self.world.buildings.iter().filter(|(_, b)| b.jobs + b.visits > 0 || b.site.is_some()).min_by(|a, b| a.1.obb.c.distance(e.at).total_cmp(&b.1.obb.c.distance(e.at))).map(|b| Place::Building(b.0));
-        let gate = d.at.starts_with("gateway:").then(|| self.world.gateways.iter().copied().min_by(|a, b| self.world.net.node(*a).pos.distance(e.at).total_cmp(&self.world.net.node(*b).pos.distance(e.at)))).flatten();
+        let gate = d.at.starts_with("gateway:").then(|| self.world.gateways.iter().copied().filter(|n| self.world.net.nodes().contains(*n)).min_by(|a, b| self.world.net.node(*a).pos.distance(e.at).total_cmp(&self.world.net.node(*b).pos.distance(e.at)))).flatten();
         let site = gate.map(Place::Gateway).or(target);
         if let Some(site) = site {
             let day = e.start.floor() as i64;

@@ -62,6 +62,17 @@ pub struct Temp {
     pub source: u32,
 }
 
+/// Marks a bus lane that is only lent.
+const TEMP_HOURS: (u8, u8) = (0, 24);
+/// Longer, more flexible greens.
+fn event_mode(p: &mut lwr_world::SignalPlan) {
+    p.actuated = true;
+    p.stages.iter_mut().filter(|s| !s.walk).for_each(|s| {
+        s.max = (s.max * 1.6).min(110.0);
+        s.green *= 1.3;
+    });
+}
+
 impl Game {
     pub(crate) fn rule_place(&self, d: &RuleDef) -> Vec2 {
         if d.at == "bridge" {
@@ -300,11 +311,7 @@ impl Game {
                 let c = &mut self.world.net.edit_node(n).control;
                 let old = c.clone();
                 let Control::Signals(p) = c else { return Err("This junction has no signals.".into()) };
-                p.actuated = true;
-                p.stages.iter_mut().filter(|s| !s.walk).for_each(|s| {
-                    s.max = (s.max * 1.6).min(110.0);
-                    s.green *= 1.3;
-                });
+                event_mode(p);
                 t.old = Some(old);
             }
             TempKind::BusLane => {
@@ -318,8 +325,10 @@ impl Game {
                 let x = self.world.net.edit_seg(s);
                 x.rules.resize(n, Default::default());
                 for (r, k) in x.rules.iter_mut().zip(many) {
-                    if k {
+                    // A lane the player already keeps for buses stays theirs.
+                    if k && r.mask != Some(ClassMask::TRANSIT) {
                         r.mask = Some(ClassMask::TRANSIT);
+                        r.hours = Some(TEMP_HOURS);
                     }
                 }
             }
@@ -341,12 +350,28 @@ impl Game {
         self.director.temps = keep;
         for t in over {
             if let (Some(n), Some(old)) = (t.node.filter(|n| self.world.net.nodes().contains(*n)), t.old) {
-                self.world.net.edit_node(n).control = old;
+                let now = self.world.net.node(n).control.clone();
+                let mut lent = old.clone();
+                if let Control::Signals(p) = &mut lent {
+                    event_mode(p);
+                }
+                if now == lent {
+                    self.world.net.edit_node(n).control = old;
+                } else if let (Control::Signals(mut p), Control::Signals(lent), Control::Signals(old)) = (now, lent, old) {
+                    // The junction has changed since: only what the event altered goes back.
+                    for ((s, l), o) in p.stages.iter_mut().zip(&lent.stages).zip(&old.stages) {
+                        if s.max == l.max && s.green == l.green {
+                            (s.max, s.green) = (o.max, o.green);
+                        }
+                    }
+                    self.world.net.edit_node(n).control = Control::Signals(p);
+                }
+                self.world.net.light(n);
             }
             if t.kind == TempKind::BusLane
                 && let Some(s) = t.seg.filter(|s| self.world.net.segs().contains(*s))
             {
-                self.world.net.edit_seg(s).rules.iter_mut().filter(|r| r.mask == Some(ClassMask::TRANSIT)).for_each(|r| r.mask = None);
+                self.world.net.edit_seg(s).rules.iter_mut().filter(|r| r.mask == Some(ClassMask::TRANSIT) && r.hours == Some(TEMP_HOURS)).for_each(|r| (r.mask, r.hours) = (None, None));
             }
             self.tell(Topic::Network, format!("{} has ended", t.kind.name()), "The road is back to normal.", None, false);
         }

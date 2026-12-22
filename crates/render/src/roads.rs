@@ -150,6 +150,8 @@ pub struct Maker<'a> {
     pub net: &'a Network,
     pub g: &'a LaneGraph,
     pub terrain: &'a Terrain,
+    /// Open stretches in front of tunnel mouths.
+    pub cuts: &'a std::collections::HashMap<SegId, Vec<(f32, f32)>>,
     /// Roads by night: whether an area is lit.
     pub urban: &'a (dyn Fn(Vec2) -> bool + Sync),
 }
@@ -161,7 +163,7 @@ impl Maker<'_> {
         let len = q.centre.len();
         self.ribbons(q, out);
         if seg.structure == Structure::Tunnel {
-            self.portals(id, seg, q, out);
+            self.portals(id, q, out);
             return;
         }
         let body = q.centre.sub(q.trim[0], (len - q.trim[1]).max(q.trim[0] + 0.05));
@@ -573,24 +575,43 @@ impl Maker<'_> {
             out.base.block((p.truncate()).extend(p.z - 1.9), d, vec3(0.8, half * 0.85, 0.36), Mat::Concrete, shade(CONCRETE, 0.86));
         }
     }
-    fn portals(&self, id: SegId, seg: &Segment, q: &SegGeom, out: &mut RoadMesh) {
-        for (n, end) in [(seg.a, 0), (seg.b, 1)] {
-            // Only where the road comes up into the open.
-            if self.net.node(n).segs().iter().all(|s| *s == id || self.net.seg(*s).structure == Structure::Tunnel) {
-                continue;
+    fn portals(&self, id: SegId, q: &SegGeom, out: &mut RoadMesh) {
+        let c = &q.centre;
+        let half = self.net.road(id).half();
+        let col = shade(CONCRETE, 0.95);
+        let dark = [26, 26, 28, 255];
+        for (a, b) in self.cuts.get(&id).cloned().unwrap_or_default() {
+            let front = a < c.len() * 0.5;
+            // Road going down between walls.
+            let path = c.sub(a, b);
+            loft(&mut out.base, &path, &[span((half, 0.0), (-half, 0.0), Mat::Asphalt, [74, 74, 76, 255])], a);
+            let mut d = 0.0;
+            while d < path.len() - 0.1 {
+                let e = (d + 4.0).min(path.len());
+                let piece = path.sub(d, e);
+                let m = piece.at(piece.len() * 0.5);
+                let h = (self.terrain.height(m.truncate()) - m.z).max(0.0) + 0.7;
+                loft(&mut out.base, &piece, &[
+                    span((half + 0.45, h - 1.6), (half + 0.45, h), Mat::Concrete, col),
+                    span((half + 0.45, h), (half, h), Mat::Concrete, col),
+                    span((half, h), (half, 0.0), Mat::Concrete, col),
+                    span((-half, 0.0), (-half, h), Mat::Concrete, col),
+                    span((-half, h), (-half - 0.45, h), Mat::Concrete, col),
+                    span((-half - 0.45, h), (-half - 0.45, h - 1.6), Mat::Concrete, col),
+                ], 0.0);
+                d = e;
             }
-            let c = &q.centre;
-            let half = self.net.road(id).half();
-            let (p, d) = if end == 0 { (c.at(q.trim[0]), c.dir(q.trim[0])) } else { (c.at(c.len() - q.trim[1]), -c.dir(c.len() - q.trim[1])) };
+            // The mouth.
+            let at = if front { b } else { a };
+            let (p, d) = (c.at(at), if front { c.dir(at) } else { -c.dir(at) });
             let l = left_of(d).extend(0.0);
-            let col = shade(CONCRETE, 0.95);
             for y in [half + 0.5, -half - 0.5] {
-                out.base.block(p + l * y - Vec3::Z * 0.5, d, vec3(1.0, 0.5, 3.4), Mat::Concrete, col);
+                out.base.block(p + l * y + Vec3::Z * 2.6, d, vec3(1.0, 0.7, 3.4), Mat::Concrete, col);
             }
-            out.base.block(p + Vec3::Z * 5.6, d, vec3(1.1, half + 1.2, 0.8), Mat::Concrete, col);
-            // The dark inside.
-            let deep = c.sub(if end == 0 { q.trim[0] } else { (c.len() - q.trim[1] - 30.0).max(0.0) }, if end == 0 { (q.trim[0] + 30.0).min(c.len()) } else { c.len() - q.trim[1] });
-            let dark = [26, 26, 28, 255];
+            out.base.block(p + Vec3::Z * 6.2, d, vec3(1.2, half + 1.8, 0.9), Mat::Concrete, col);
+            // The dark inside, which also hides the ground behind.
+            out.base.block(p + d.extend(0.0) * 1.6 + Vec3::Z * 2.8, d, vec3(0.1, half + 0.2, 2.9), Mat::Matte, dark);
+            let deep = if front { c.sub(b, (b + 30.0).min(c.len())) } else { c.sub((a - 30.0).max(0.0), a) };
             loft(&mut out.base, &deep, &[span((half, 0.0), (-half, 0.0), Mat::Matte, dark), span((half, 5.6), (half, 0.0), Mat::Matte, dark), span((-half, 0.0), (-half, 5.6), Mat::Matte, dark), span((-half, 5.6), (half, 5.6), Mat::Matte, dark)], 0.0);
         }
     }
@@ -793,6 +814,10 @@ impl Maker<'_> {
             g(a).total_cmp(&g(b))
         });
         let r = pts.iter().map(|p| p.distance(c)).fold(f32::MAX, f32::min);
+        // A road may run across the middle; the island then lies flat, with grass only beside it.
+        if self.g.nearest_seg(c.truncate(), r * 0.8, |s| !ring.contains(&s)).is_some_and(|x| x.2 < r * 0.7 && self.net.seg(x.0).structure == Structure::Ground && (self.g.seg(x.0).unwrap().centre.at(x.1).z - c.z).abs() < 3.0) {
+            return;
+        }
         let h = if r < 6.0 { 0.12 } else { 0.35 };
         for i in 0..order.len() {
             let (a, b) = (order[i], order[(i + 1) % order.len()]);

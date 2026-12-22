@@ -485,18 +485,7 @@ impl App {
     }
 
     fn design_options(&mut self, ui: &mut Ui, b: &mut Bench) {
-        if !self.open.designs_read {
-            self.open.designs = self.files.designs().into_iter().map(std::sync::Arc::new).collect();
-            self.open.designs_read = true;
-        }
-        if let Some((name, _)) = &mut self.open.new_design {
-            ui.horizontal(|ui| {
-                ui.label("Name");
-                ui.text_edit_singleline(name);
-            });
-            // Saving needs the city, which the caller holds, so it is done in `windows`.
-            return;
-        }
+        self.read_designs();
         if self.open.designs.is_empty() {
             ui.label("Drag a box around some of your roads to save them as a design you can place again, in any city.");
             return;
@@ -536,9 +525,7 @@ impl App {
             }
         });
         if let Some(n) = gone {
-            self.files.delete_design(&n);
-            self.open.designs.retain(|d| d.name != n);
-            b.design = None;
+            self.open.confirm = Some(super::Confirm::DeleteDesign(n));
         }
     }
 
@@ -728,7 +715,8 @@ impl App {
                     l.trouble = None;
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Come back the same way").on_hover_text("Adds the stops again in reverse order. Stops serve one side of the road, so put stops on both sides for a true return.").clicked() {
+                    let once = (3..=20).contains(&l.stops.len()) && l.stops.iter().enumerate().all(|(i, s)| !l.stops[..i].contains(s));
+                    if ui.add_enabled(once, egui::Button::new("Come back the same way")).on_disabled_hover_text("For a line of 3 to 20 stops that visits each once.").on_hover_text("Adds the stops again in reverse order. Stops serve one side of the road, so put stops on both sides for a true return.").clicked() {
                         let back: Vec<StopId> = l.stops.iter().rev().skip(1).take(l.stops.len().saturating_sub(2)).copied().collect();
                         l.stops.extend(back);
                     }
@@ -866,13 +854,20 @@ impl App {
     pub(super) fn save_design(&mut self, ctx: &Context, g: &Game) {
         let Some((name, segs)) = &mut self.open.new_design else { return };
         let mut done = None;
-        egui::Modal::new(Id::unique("design")).show(ctx, |ui| {
+        let was = self.open.designs.iter().any(|d| d.name.eq_ignore_ascii_case(&crate::files::safe(name)));
+        let r = egui::Modal::new(Id::unique("design")).show(ctx, |ui| {
             ui.set_width(320.0);
             ui.label(RichText::new("Save as a design").strong().color(GOLD));
             ui.label(format!("{} in the box.", text::plural(segs.len(), "road", "roads")));
-            ui.text_edit_singleline(name);
+            let box_ = ui.add(egui::TextEdit::singleline(name).char_limit(crate::files::NAME_LENGTH));
+            if ui.memory(|m| m.focused().is_none()) {
+                box_.request_focus();
+            }
+            if was {
+                ui.label(RichText::new("You have a design with this name. Saving replaces it.").color(GOLD));
+            }
             ui.horizontal(|ui| {
-                if ui.add_enabled(!name.trim().is_empty(), egui::Button::new("Save")).clicked() {
+                if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(if was { "Replace" } else { "Save" })).clicked() {
                     done = Some(true);
                 }
                 if ui.button("Never mind").clicked() {
@@ -880,15 +875,19 @@ impl App {
                 }
             });
         });
+        if r.should_close() && done.is_none() {
+            done = Some(false);
+        }
         let Some(save) = done else { return };
         let (name, segs) = self.open.new_design.take().unwrap();
+        let name = crate::files::safe(&name);
         if save {
             let segs: Vec<SegId> = segs.into_iter().filter(|s| g.world.net.segs().contains(*s)).collect();
             let v = 1 + self.open.designs.iter().filter(|d| d.name == name).map(|d| d.version).max().unwrap_or(0);
             let b = lwr_world::edit::Blueprint::copy(&g.world.net, &name, v, &segs);
             match self.files.write_design(&b) {
                 Ok(()) => {
-                    self.open.designs.retain(|d| d.name != name);
+                    self.open.designs.retain(|d| !d.name.eq_ignore_ascii_case(&name));
                     self.open.designs.push(std::sync::Arc::new(b));
                     self.toast("Design saved. Click it to place it.", false);
                 }

@@ -177,6 +177,29 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
         }
     }
 
+    // A curve can come back over a road that it starts or ends at.
+    for (n, far) in [(na, nb), (nb, na)] {
+        for s in net.node(n).segs() {
+            let x = net.seg(*s);
+            if x.a == far || x.b == far {
+                continue;
+            }
+            let (f, o) = (c.flatten(6.0), x.curve.flatten(6.0));
+            let hub = net.node(n).pos;
+            let level = |e: f32| if x.a == n { net.node(x.b).elev } else { net.node(x.a).elev } - e;
+            for w in f.windows(2) {
+                for v in o.windows(2) {
+                    if let Some((t, _)) = seg_cross(w[0], w[1], v[0], v[1])
+                        && w[0].lerp(w[1], t).distance(hub) > 12.0
+                        && level(ea).abs().min(level(eb).abs()) < 4.5
+                    {
+                        return Err("This would cross the road it starts from or ends at. Build it in shorter pieces.".into());
+                    }
+                }
+            }
+        }
+    }
+
     // Cut or bridge everything crossed.
     let mut built = Built::default();
     let mut cuts: Vec<(f32, NodeId)> = vec![];
@@ -205,9 +228,12 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
         let oe = net.node(seg.a).elev * (1.0 - u) + net.node(seg.b).elev * u;
         let me = ea * (1.0 - t) + eb * t;
         let gap = (me - oe).abs();
-        let passes = structure == Structure::Tunnel || seg.structure == Structure::Tunnel || gap > 4.5;
-        if passes {
+        let under = [structure, seg.structure].iter().filter(|s| **s == Structure::Tunnel).count();
+        if under == 1 || gap > 4.5 {
             continue;
+        }
+        if under == 2 {
+            return Err("Two tunnels would meet at the same depth. Make one of them at least 4.5 m deeper.".into());
         }
         if gap > 1.5 {
             return Err(format!("Not enough height to pass: {gap:.1} m, and 4.5 m is needed. Raise or lower the road."));
@@ -255,6 +281,18 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
         built.cost += cost_of(net, s);
         built.segs.push(s);
     }
+    crate::shape::no_doubling(net, &built.segs)?;
+    // One street keeps one name, however many clicks it took.
+    let first = built.segs[0];
+    let on = [(na, first), (nb, *built.segs.last().unwrap())].into_iter().find_map(|(n, s)| {
+        let x = net.node(n).segs().iter().find(|o| **o != s && !built.segs.contains(o))?;
+        let d = turn_angle(-net.seg(*x).dir_from(n), net.seg(s).dir_from(n)).abs();
+        (net.node(n).segs().len() == 2 && d < 0.8 && net.seg(*x).road == plan.road && net.seg(*x).owner == Owner::Player).then(|| net.seg(*x).name)
+    });
+    let name = on.unwrap_or(net.seg(first).name);
+    for s in &built.segs {
+        net.edit_seg(*s).name = name;
+    }
     Ok(built)
 }
 
@@ -266,6 +304,9 @@ pub fn build_parallel(net: &mut Network, terrain: &Terrain, along: &[SegId], roa
         let g = net.seg(s).clone();
         let shift = |t: f32| g.curve.at(t) + lwr_core::geom::left_of(g.curve.dir(t)) * offset;
         let (p, q) = (shift(0.0), shift(1.0));
+        if !Terrain::in_bounds(p) || !Terrain::in_bounds(q) {
+            return Err("That is outside the map.".into());
+        }
         let k = q.distance(p) / g.curve.0[0].distance(g.curve.0[3]).max(1.0);
         let c = Bezier([p, p + (g.curve.0[1] - g.curve.0[0]) * k, q + (g.curve.0[2] - g.curve.0[3]) * k, q]);
         if c.min_radius() < net.lib.get(road).half() + 3.0 {
@@ -282,6 +323,7 @@ pub fn build_parallel(net: &mut Network, terrain: &Terrain, along: &[SegId], roa
         last = Some(b);
     }
     crate::shape::fit(net, &mut all)?;
+    crate::shape::no_doubling(net, &all.segs)?;
     Ok(all)
 }
 
@@ -325,6 +367,12 @@ pub fn upgrade(net: &mut Network, s: SegId, road: RoadIx) -> Result<f64, String>
     }
     if net.seg(s).curve.min_radius() < new.half() + 3.0 {
         return Err("The bends here are too tight for a road this wide.".into());
+    }
+    if new.class == RoadClass::Motorway && old.class != RoadClass::Motorway {
+        let fast = |o: &SegId| matches!(net.road(*o).class, RoadClass::Motorway | RoadClass::Ramp);
+        if [net.seg(s).a, net.seg(s).b].iter().any(|n| net.node(*n).segs().len() > 2 && !net.node(*n).segs().iter().filter(|o| **o != s).any(fast)) {
+            return Err("Motorways cannot have crossroads. Give this road an interchange first, or choose another type.".into());
+        }
     }
     let old_cost = cost_of(net, s);
     let e = net.edit_seg(s);
@@ -385,6 +433,12 @@ impl Blueprint {
         });
         Self { name: name.into(), version, nodes, segs: list.collect(), ids: ids.iter().map(|n| (*n, net.node(*n).segs().to_vec())).collect(), seg_ids: segs.to_vec(), roads: segs.iter().map(|s| net.road(*s).clone()).collect() }
     }
+    /// Whether all its parts belong together: files can be damaged or edited.
+    pub fn sound(&self) -> bool {
+        let n = self.segs.len();
+        let fine = |p: Vec2| p.is_finite() && p.abs().max_element() < 2.0 * HALF;
+        n > 0 && self.seg_ids.len() == n && self.roads.len() == n && self.ids.len() == self.nodes.len() && self.nodes.iter().all(|x| fine(x.pos) && x.elev.is_finite()) && self.roads.iter().all(|r| r.validate().is_ok()) && self.segs.iter().all(|s| s.curve.0.iter().all(|p| fine(*p)) && [s.a, s.b].iter().all(|k| self.ids.iter().any(|i| i.0 == *k)))
+    }
     pub fn len(&self) -> usize {
         self.segs.len()
     }
@@ -405,7 +459,7 @@ impl Blueprint {
     pub fn outline(&self, at: Vec2, angle: f32) -> Vec<Vec<Vec2>> {
         self.segs.iter().map(|s| s.curve.flatten(8.0).into_iter().map(|p| at + lwr_core::geom::rotate(p, angle)).collect()).collect()
     }
-    pub fn place(&self, net: &mut Network, at: Vec2, angle: f32) -> Result<Built, String> {
+    pub fn place(&self, net: &mut Network, terrain: &Terrain, at: Vec2, angle: f32) -> Result<Built, String> {
         let spin = |p: Vec2| at + lwr_core::geom::rotate(p, angle);
         if self.nodes.iter().any(|n| !Terrain::in_bounds(spin(n.pos))) || at.abs().max_element() > HALF {
             return Err("Part of the design is outside the map.".into());
@@ -448,6 +502,9 @@ impl Blueprint {
             };
         }
         crate::shape::fit(net, &mut out)?;
+        for s in out.segs.iter().filter(|s| net.segs().contains(**s) && net.seg(**s).structure == Structure::Ground) {
+            crate::shape::on_land(net, terrain, *s)?;
+        }
         Ok(out)
     }
 }

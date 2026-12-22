@@ -50,6 +50,40 @@ pub fn clash(net: &Network, segs: &[SegId]) -> Option<SegId> {
     }
     None
 }
+/// Refuses roads that lie on top of another for some way, instead of crossing it.
+pub fn no_doubling(net: &Network, segs: &[SegId]) -> Result<(), String> {
+    for id in segs {
+        let Some(s) = net.segs().get(*id) else { continue };
+        let half = net.road(*id).half();
+        let (ea, eb) = (net.node(s.a).elev, net.node(s.b).elev);
+        let len = s.curve.length();
+        let k = (len / 5.0).ceil().max(3.0) as usize;
+        let bb = Aabb::of(s.curve.0).grow(half + 20.0);
+        for (o, x) in net.segs().iter().filter(|(o, x)| o != id && Aabb::of(x.curve.0).overlaps(&bb)) {
+            if (s.structure == Structure::Tunnel) != (x.structure == Structure::Tunnel) {
+                continue;
+            }
+            let (oa, ob) = (net.node(x.a).elev, net.node(x.b).elev);
+            let both = [s.a, s.b].into_iter().filter(|n| *n == x.a || *n == x.b);
+            let hubs: Vec<Vec2> = both.map(|n| net.node(n).pos).collect();
+            let near = (half + net.road(o).half()) * 0.75;
+            let mut run = 0.0f32;
+            for i in 0..=k {
+                let t = i as f32 / k as f32;
+                let p = s.curve.at(t);
+                let (u, q) = crate::edit::nearest_on(&x.curve, p);
+                let along = s.curve.dir(t).dot(x.curve.dir(u)).abs() > 0.85;
+                let level = ((ea + (eb - ea) * t) - (oa + (ob - oa) * u)).abs() < CLEAR;
+                let own = hubs.iter().any(|h| h.distance(p) < 60.0);
+                run = if along && level && !own && q.distance(p) < near && (0.001..0.999).contains(&u) { run + len / k as f32 } else { 0.0 };
+                if run > 12.0 {
+                    return Err("This would lie on top of another road. Leave more room beside it, or change the type of the road that is there.".into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
 fn no_clash(net: &Network, segs: &[SegId]) -> Result<(), String> {
     match clash(net, segs) {
         Some(_) => Err("This would lie across another road at the same height. Leave room, or pass over or under it.".into()),
@@ -57,6 +91,17 @@ fn no_clash(net: &Network, segs: &[SegId]) -> Result<(), String> {
     }
 }
 
+/// A road on the ground must not run into water or up a cliff.
+pub fn on_land(net: &Network, terrain: &Terrain, s: SegId) -> Result<(), String> {
+    let c = net.seg(s).curve;
+    if (0..=10).any(|i| terrain.is_water(c.at(i as f32 / 10.0))) {
+        return Err("This has to stand on dry land.".into());
+    }
+    let k = (c.length() / 20.0).ceil().max(1.0) as usize;
+    let worst = (0..k).map(|i| (c.at(i as f32 / k as f32), c.at((i + 1) as f32 / k as f32))).map(|(p, q)| (terrain.road_height(p) - terrain.road_height(q)).abs() / p.distance(q).max(5.0)).fold(0.0, f32::max);
+    let most = max_grade(net.road(s).class).max(0.12) * 2.2;
+    if worst > most { Err(format!("The ground is too steep here: {:.0} %. Find a flatter place.", worst * 100.0)) } else { Ok(()) }
+}
 /// Looks again at whether a road is on the ground, on a bridge or in a tunnel, and whether that can be built.
 fn settle(net: &mut Network, terrain: &Terrain, s: SegId) -> Result<(), String> {
     let g = net.seg(s).clone();
@@ -140,7 +185,7 @@ pub fn move_node(net: &mut Network, terrain: &Terrain, n: NodeId, to: Vec2, elev
     }
     let segs = net.node(n).segs().to_vec();
     if net.nodes().iter().any(|(o, x)| o != n && x.pos.distance(to) < MIN_LEN * 0.8 && (x.elev - high).abs() < CLEAR) {
-        return Err("Another junction is too close to that place.".into());
+        return Err("Another junction is too close to that place. To join two roads, draw a short road between them.".into());
     }
     reshape(net, terrain, &segs, |net| {
         for s in &segs {
@@ -261,8 +306,36 @@ pub fn join_ends(net: &mut Network, segs: &mut Vec<SegId>) -> usize {
 
 /// Places a template on open ground and joins it to the roads its ends touch.
 pub fn place_joined(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template, p: &Params, at: Vec2, replace: Option<NodeId>) -> Result<Built, String> {
+    let mut before = vec![];
+    if let Some(n) = replace {
+        let arms = net.node(n).segs().to_vec();
+        if arms.iter().all(|s| net.seg(*s).owner == Owner::Authority) {
+            return Err("Only council streets meet here, so the junction is not yours to rebuild.".into());
+        }
+        if t.sides().is_some_and(|k| k == 3 && arms.len() != 3) {
+            return Err(format!("This layout is for three roads; {} meet here.", arms.len()));
+        }
+        before = arms.iter().map(|s| (cost_of(net, *s), net.road(*s).cost as f64)).collect();
+    }
     let placed = template::place(net, terrain, tuning, t, p, at, replace)?;
     let mut b = Built { segs: placed.segs, cost: placed.cost, notes: vec![] };
+    if replace.is_some() {
+        // The approaches are already there: only what is new is paid for, with some work on each of them.
+        let had: f64 = before.iter().map(|x| x.0).sum();
+        let ring = t.sides().is_none();
+        let works: f64 = before.iter().map(|x| x.1 * if ring { 60.0 } else { 20.0 }).sum();
+        b.cost = (b.cost - had).max(0.0) + works;
+    }
+    for s in &b.segs {
+        let g = net.seg(*s);
+        let c = g.curve;
+        if (0..=8).any(|i| !Terrain::in_bounds(c.at(i as f32 / 8.0))) {
+            return Err("Part of this would be outside the map.".into());
+        }
+        if g.structure == Structure::Ground && replace.is_none() {
+            on_land(net, terrain, *s)?;
+        }
+    }
     if replace.is_none() {
         fit(net, &mut b)?;
     }

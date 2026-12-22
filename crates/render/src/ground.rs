@@ -4,6 +4,7 @@ use bytemuck::{Pod, Zeroable};
 use lwr_core::grid::Aabb;
 use lwr_core::*;
 use lwr_world::terrain::{HALF, N, STEP};
+use lwr_world::graph::SegGeom;
 use lwr_world::{AreaMap, LaneGraph, World};
 use rayon::prelude::*;
 
@@ -19,6 +20,34 @@ pub const STEPS: [usize; 4] = [1, 2, 5, 10];
 pub struct WaterVert {
     pub pos: [f32; 2],
     pub depth: f32,
+}
+
+/// Height a tunnel needs under the ground before it can be roofed.
+pub const ROOF: f32 = 6.2;
+/// The parts of a tunnel that lie open, from each end that meets a road in daylight to its mouth.
+pub fn cuts(w: &World, q: &SegGeom, id: SegId) -> Vec<(f32, f32)> {
+    let s = w.net.seg(id);
+    let c = &q.centre;
+    let mut v = vec![];
+    for (n, front) in [(s.a, true), (s.b, false)] {
+        // Only where the road comes up into the open.
+        if w.net.node(n).elev < -3.0 || w.net.node(n).segs().iter().all(|o| *o == id || w.net.seg(*o).structure == Structure::Tunnel) {
+            continue;
+        }
+        let far = c.len() * 0.48;
+        let at = |d: f32| if front { d } else { c.len() - d };
+        let deep = |d: f32| {
+            let p = c.at(at(d));
+            w.terrain.height(p.truncate()) - p.z > ROOF
+        };
+        let trim = if front { q.trim[0] } else { q.trim[1] };
+        let mut d = trim + 0.5;
+        while d < far && !deep(d) {
+            d += 2.0;
+        }
+        v.push(if front { (trim.min(d - 0.4), d) } else { (c.len() - d, c.len() - trim.min(d - 0.4)) });
+    }
+    v
 }
 
 pub struct Ground {
@@ -73,6 +102,26 @@ impl Ground {
                 }
             }
         });
+        // Open cuts lead down to tunnel mouths.
+        for (id, _) in w.net.segs().iter().filter(|(_, s)| s.structure == Structure::Tunnel) {
+            let Some(q) = g.seg(id) else { continue };
+            let half = w.net.road(id).half();
+            for (a, b) in cuts(w, q, id) {
+                let path = q.centre.sub(a, b);
+                let bb = Aabb::of(path.points().iter().map(|p| p.truncate())).grow(half + STEP);
+                let ix = |v: f32| (((v + HALF) / STEP).floor().max(0.0) as usize).min(N - 1);
+                for y in ix(bb.min.y)..=ix(bb.max.y) {
+                    for x in ix(bb.min.x)..=ix(bb.max.x) {
+                        let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
+                        let (along, d) = path.nearest(p);
+                        let past = (p - path.at(along).truncate()).dot(path.dir(along));
+                        if d < half + STEP * 0.75 && past.abs() < STEP * 0.3 {
+                            low[y * N + x] = low[y * N + x].min(path.at(along).z - 0.3);
+                        }
+                    }
+                }
+            }
+        }
         for k in 0..N * N {
             let (d, z) = near[k];
             if d < 26.0 {

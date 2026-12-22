@@ -145,6 +145,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     if ui.small_button("Find…").on_hover_text(format!("{} ({})", Act::Find.text(), self.set.key(Act::Find).text())).clicked() {
                         self.guide.finding = true;
+                        self.guide.words.clear();
                     }
                     if ui.small_button("North up").on_hover_text("Turns the view to face north").clicked() {
                         self.cam.goal.yaw = 0.0;
@@ -472,6 +473,7 @@ impl App {
         }
         if self.pressed(ctx, Act::Find) {
             self.guide.finding = !self.guide.finding;
+            self.guide.words.clear();
         }
         if self.pressed(ctx, Act::Map) {
             self.guide.folded = !self.guide.folded;

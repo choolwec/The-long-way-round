@@ -63,6 +63,8 @@ pub struct Open {
     pub confirm: Option<Confirm>,
     pub rebind: Option<Act>,
     pub signals: Option<(NodeId, lwr_world::SignalPlan, String)>,
+    /// The plan in force when the draft was begun; when that changes, so must the draft.
+    pub signals_from: Option<lwr_world::SignalPlan>,
     pub lanes: bool,
     pub lane_from: Option<(SegId, u8)>,
     pub bus_stops: Vec<StopId>,
@@ -77,6 +79,8 @@ pub struct Open {
     pub friend: Option<lwr_people::PersonId>,
     pub budget_page: usize,
     pub help_page: usize,
+    /// A name to save under, now that replacing its old city was agreed.
+    pub replace: Option<String>,
     /// A saved city to open once this frame is over.
     pub load: Option<std::path::PathBuf>,
 }
@@ -87,6 +91,11 @@ pub struct BusWay {
 }
 pub enum Confirm {
     DeleteSave(crate::files::Saved),
+    /// Save the present city under a name that another one has.
+    Replace(String),
+    /// Open another city from the one in play.
+    Open(crate::files::Saved),
+    DeleteDesign(String),
     LeaveGame,
     Quit,
 }
@@ -156,6 +165,7 @@ pub fn theme(ctx: &Context, s: &Settings) {
             w.bg_stroke = if strong { Stroke::new(1.0, Color32::from_gray(190)) } else { Stroke::NONE };
         }
         v.widgets.hovered.bg_stroke = Stroke::new(1.0, GOLD.gamma_multiply(0.7));
+        st.always_scroll_the_only_direction = true;
         st.spacing.item_spacing = vec2(8.0, 6.0);
         st.spacing.button_padding = vec2(9.0, 5.0);
         st.spacing.window_margin = Margin::same(12);
@@ -523,11 +533,13 @@ impl App {
         let (q, yes) = match c {
             Confirm::DeleteSave(s) => (format!("Delete the saved city \"{}\"? This cannot be undone.", s.name), "Delete"),
             Confirm::LeaveGame => ("Leave this city? Anything since the last save will be lost.".into(), "Leave"),
-            Confirm::Quit if self.set.autosave > 0 => ("Close the game? This city will be kept as an automatic save.".into(), "Close"),
-            Confirm::Quit => ("Close the game? Anything since the last save will be lost.".into(), "Close"),
+            Confirm::Replace(n) => (format!("There is already a saved city called \"{n}\". Replace it with this one?"), "Replace"),
+            Confirm::Open(s) => (format!("Open \"{}\"? The city you are in will be kept first, as \"{}{}\".", s.name, self.city_name, crate::files::KEPT), "Open"),
+            Confirm::DeleteDesign(n) => (format!("Delete the design \"{n}\"? This cannot be undone. Roads already built from it stay."), "Delete"),
+            Confirm::Quit => (format!("Close the game? This city will be kept first, as \"{}{}\".", self.city_name, if self.set.autosave > 0 { crate::files::AUTOMATIC } else { crate::files::KEPT }), "Close"),
         };
         let mut answer = None;
-        egui::Modal::new(Id::unique("confirm")).show(ctx, |ui| {
+        let r = egui::Modal::new(Id::unique("confirm")).show(ctx, |ui| {
             ui.set_width(340.0);
             ui.label(q);
             ui.add_space(8.0);
@@ -540,6 +552,9 @@ impl App {
                 }
             });
         });
+        if r.should_close() {
+            answer = Some(false);
+        }
         let Some(a) = answer else { return };
         let c = self.open.confirm.take().unwrap();
         if !a {
@@ -547,8 +562,23 @@ impl App {
         }
         match c {
             Confirm::DeleteSave(s) => {
-                self.files.delete_save(&s);
+                if let Err(e) = self.files.delete_save(&s) {
+                    self.toast(e, true);
+                }
                 self.open.saves = self.files.saves();
+            }
+            Confirm::Replace(n) => {
+                self.open.replace = Some(n);
+            }
+            Confirm::Open(s) => self.open.load = Some(s.path),
+            Confirm::DeleteDesign(n) => {
+                if let Err(e) = self.files.delete_design(&n) {
+                    self.toast(e, true);
+                }
+                self.open.designs.retain(|d| d.name != n);
+                if let Some(b) = &mut self.bench {
+                    b.design = None;
+                }
             }
             Confirm::LeaveGame => {
                 self.open = Default::default();
@@ -561,6 +591,6 @@ impl App {
         }
     }
     pub(crate) fn note_here(&mut self, text: String) {
-        self.toasts.push(Toast { text, bad: false, at: Instant::now(), place: None });
+        self.show_toast(Toast { text, bad: false, at: Instant::now(), place: None });
     }
 }

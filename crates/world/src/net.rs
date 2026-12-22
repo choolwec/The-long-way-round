@@ -54,7 +54,21 @@ pub struct SignalPlan {
     pub offset: f32,
     pub bus_priority: bool,
 }
+/// Amber and all red after each green, near enough for keeping step.
+const CHANGE: f32 = 4.5;
 impl SignalPlan {
+    fn time(&self) -> f32 {
+        self.stages.iter().map(|s| s.green + CHANGE).sum()
+    }
+    /// A plan on a green wave keeps its cycle when a stage comes or goes: the street's stage takes up the difference.
+    fn keep_time(&mut self, was: f32) {
+        let now = self.time();
+        if self.offset > 0.0
+            && let Some(s) = self.stages.first_mut()
+        {
+            s.green = (s.green + was - now).max(8.0);
+        }
+    }
     pub fn cycle(&self, t: &Tuning) -> f32 {
         self.stages.iter().map(|s| s.green + t.amber + t.all_red).sum()
     }
@@ -122,8 +136,10 @@ impl Node {
         self.bans.retain(|(a, b)| *a != s && *b != s);
         self.links.retain(|l| l.from.0 != s && l.to.0 != s);
         if let Control::Signals(p) = &mut self.control {
+            let was = p.time();
             p.stages.iter_mut().for_each(|st| st.moves.retain(|(a, _)| *a != s));
             p.stages.retain(|st| st.walk || !st.moves.is_empty());
+            p.keep_time(was);
         }
     }
 }
@@ -205,7 +221,13 @@ struct Journal {
 }
 /// Everything needed to reverse one player action.
 #[derive(Clone, Debug, Default)]
-pub struct Undo(Journal);
+pub struct Undo(Journal, Left);
+/// The shape in which an action left everything it touched.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Left {
+    nodes: BTreeMap<NodeId, Option<(Vec2, f32, Vec<SegId>)>>,
+    segs: BTreeMap<SegId, Option<(NodeId, NodeId, [Vec2; 4], RoadIx)>>,
+}
 impl Undo {
     pub fn is_empty(&self) -> bool {
         self.0.nodes.is_empty() && self.0.segs.is_empty()
@@ -254,7 +276,35 @@ impl Network {
         self.journal = Some(Journal::default());
     }
     pub fn commit(&mut self) -> Undo {
-        Undo(self.journal.take().unwrap_or_default())
+        let j = self.journal.take().unwrap_or_default();
+        let left = self.shape_of(&j);
+        Undo(j, left)
+    }
+    fn shape_of(&self, j: &Journal) -> Left {
+        Left {
+            nodes: j
+                .nodes
+                .keys()
+                .map(|n| {
+                    let shape = self.nodes.get(*n).map(|x| {
+                        let mut s = x.segs.clone();
+                        s.sort();
+                        (x.pos, x.elev, s)
+                    });
+                    (*n, shape)
+                })
+                .collect(),
+            segs: j.segs.keys().map(|s| (*s, self.segs.get(*s).map(|x| (x.a, x.b, x.curve.0, x.road)))).collect(),
+        }
+    }
+    /// Whether nothing the action touched has changed shape since, so that it can be reversed.
+    pub fn can_revert(&self, u: &Undo) -> bool {
+        self.shape_of(&u.0) == u.1
+    }
+    /// Keeps the slots of these actions free, so that whatever they removed can come back.
+    pub fn hold<'a>(&mut self, u: impl Iterator<Item = &'a Undo> + Clone) {
+        self.segs.hold(u.clone().flat_map(|u| u.0.segs.keys().copied()));
+        self.nodes.hold(u.flat_map(|u| u.0.nodes.keys().copied()));
     }
     /// Reverses an action and returns the action that would redo it.
     pub fn revert(&mut self, u: Undo) -> Undo {
@@ -295,6 +345,37 @@ impl Network {
         if let Some(j) = &mut self.journal {
             j.segs.entry(s).or_insert(old);
         }
+    }
+
+    /// Gives every road that arrives at signals a green, where work has left one without.
+    pub fn light_all(&mut self) {
+        let ids: Vec<NodeId> = self.journal.iter().flat_map(|j| j.nodes.keys().copied()).collect();
+        ids.into_iter().for_each(|n| self.light(n));
+    }
+    pub fn light(&mut self, n: NodeId) {
+        let Some(node) = self.nodes.get(n) else { return };
+        let Control::Signals(p) = &node.control else { return };
+        let dark: Vec<SegId> = node.segs.iter().copied().filter(|s| self.road(*s).count(self.segs[*s].b == n) > 0 && !p.stages.iter().any(|t| t.moves.iter().any(|m| m.0 == *s))).collect();
+        if dark.is_empty() && p.stages.iter().all(|t| t.moves.iter().all(|m| node.segs.contains(&m.0))) {
+            return;
+        }
+        let dirs: BTreeMap<SegId, Vec2> = node.segs.iter().map(|s| (*s, self.segs[*s].dir_from(n))).collect();
+        let Control::Signals(p) = &mut self.edit_node(n).control else { return };
+        let was = p.time();
+        p.stages.iter_mut().for_each(|t| t.moves.retain(|m| dirs.contains_key(&m.0)));
+        for s in dark {
+            // With the road opposite if there is one, otherwise in a stage of its own.
+            let facing = p.stages.iter_mut().filter(|t| !t.walk).find_map(|t| {
+                let m = t.moves.iter().find(|m| lwr_core::geom::turn_angle(dirs[&m.0], dirs[&s]).abs() > 2.4)?.1;
+                (t.moves.len() == 1).then_some((t, m))
+            });
+            match facing {
+                Some((t, m)) => t.moves.push((s, m | 0b111)),
+                None => p.stages.push(Stage { moves: vec![(s, TURNS_ALL)], green: 15.0, min: 6.0, max: 35.0, walk: false }),
+            }
+        }
+        p.stages.retain(|t| t.walk || !t.moves.is_empty());
+        p.keep_time(was);
     }
 
     // ----- changes -----

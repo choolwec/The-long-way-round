@@ -388,12 +388,22 @@ impl Ctx<'_> {
 }
 
 impl Template {
+    /// How many roads a layout without a ring is drawn for.
+    pub fn sides(&self) -> Option<usize> {
+        if self.ops.iter().any(|o| matches!(o, Op::Ring { .. })) {
+            return None;
+        }
+        self.ops.iter().find_map(|o| if let Op::Arms { angles, .. } = o { Some(angles.len()) } else { None }).filter(|k| *k > 0)
+    }
     /// Half the width of a close picture of the layout, metres; None when all of it matters.
     pub fn close_up(&self) -> Option<f32> {
         if self.family == Family::Interchange {
             return None;
         }
         let ring = self.ops.iter().filter_map(|o| if let Op::Ring { r, .. } = o { Some(*r) } else { None }).fold(0.0, f32::max);
+        if ring == 0.0 && self.sides().is_none() {
+            return None;
+        }
         Some(if ring > 0.0 { ring * self.size[0] * 1.6 + 14.0 } else { 48.0 })
     }
 }

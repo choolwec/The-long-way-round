@@ -32,6 +32,7 @@ impl App {
         if self.open.new_game.is_some() {
             if self.pressed(ctx, crate::settings::Act::Inspect) {
                 self.open.new_game = None;
+                return;
             }
             return self.new_game(ctx);
         }
@@ -45,10 +46,6 @@ impl App {
                 ui.add(egui::Image::new((logo.id(), vec2(300.0, 300.0 * logo.resolution_vec2().y / logo.resolution_vec2().x))));
                 ui.add_space(10.0);
                 let wide = |t: &str| egui::Button::new(RichText::new(t).size(17.0)).min_size(vec2(300.0, 34.0));
-                if !self.open.designs_read {
-                    self.open.designs_read = true;
-                    self.open.designs = self.files.designs().into_iter().map(std::sync::Arc::new).collect();
-                }
                 refresh_saves(self);
                 if let Some(s) = self.open.saves.first().cloned() {
                     if ui.add(wide("Carry on")).on_hover_text(format!("{}\n{}", s.name, s.about)).clicked() {
@@ -86,7 +83,7 @@ impl App {
         self.loose_windows(ctx, None);
     }
     pub(crate) fn begin_load(&mut self, p: std::path::PathBuf) {
-        self.open = super::Open { designs: std::mem::take(&mut self.open.designs), designs_read: true, ..Default::default() };
+        self.open = super::Open { designs: std::mem::take(&mut self.open.designs), designs_read: self.open.designs_read, ..Default::default() };
         self.overlay = Default::default();
         self.load_game(p);
         self.clear_city();
@@ -136,11 +133,11 @@ impl App {
                 ui.add_space(6.0);
                 egui::Grid::new("new").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                     ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(&mut n.name).desired_width(280.0));
+                    ui.add(egui::TextEdit::singleline(&mut n.name).char_limit(crate::files::NAME_LENGTH).desired_width(280.0));
                     ui.end_row();
                     ui.label("Seed");
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut n.seed).desired_width(140.0));
+                        ui.add(egui::TextEdit::singleline(&mut n.seed).char_limit(40).desired_width(140.0));
                         if ui.button("Another").clicked() {
                             n.seed = NewGame::default().seed;
                         }
@@ -186,7 +183,7 @@ impl App {
             });
         });
         if go {
-            self.city_name = if n.name.trim().is_empty() { "My city".into() } else { n.name.trim().into() };
+            self.city_name = self.files.unused(if n.name.trim().is_empty() { "My city" } else { &n.name });
             self.overlay = Default::default();
             self.start_game(seed_of(&n.seed), n.hard, n.way, "Laying out the region");
             self.clear_city();
@@ -283,18 +280,23 @@ pub(super) fn saves(app: &mut App, ui: &mut egui::Ui, g: Option<&Game>) {
             if app.open.save_name.is_empty() {
                 app.open.save_name = app.city_name.clone();
             }
-            ui.add(egui::TextEdit::singleline(&mut app.open.save_name).desired_width(240.0));
+            ui.add(egui::TextEdit::singleline(&mut app.open.save_name).char_limit(crate::files::NAME_LENGTH).desired_width(240.0));
             if ui.button("Save here").clicked() {
                 let n = app.open.save_name.clone();
-                app.city_name = n.clone();
-                app.save_game(g, &n, false);
-                app.open.saves = app.files.saves();
+                let n = crate::files::safe(&n);
+                if n.to_lowercase() != app.city_name.to_lowercase() && app.files.has_city(&n) {
+                    app.open.confirm = Some(Confirm::Replace(n));
+                } else {
+                    app.city_name = n.clone();
+                    app.save_game(g, &n, false);
+                    app.open.saves_at = None;
+                }
             }
         });
         ui.separator();
     }
     if app.open.saves.is_empty() {
-        ui.label(dim("No cities have been saved yet."));
+        ui.label(app.files.trouble().map_or(dim("No cities have been saved yet."), |t| RichText::new(t).color(super::BAD)));
         return;
     }
     let mut go = None;
@@ -307,7 +309,11 @@ pub(super) fn saves(app: &mut App, ui: &mut egui::Ui, g: Option<&Game>) {
                     ui.label(dim(format!("{}\n{}", s.about, super::ago(s.when))).small());
                 });
                 if ui.button("Open").clicked() {
-                    go = Some(s.path.clone());
+                    if g.is_some() {
+                        app.open.confirm = Some(Confirm::Open(s.clone()));
+                    } else {
+                        go = Some(s.path.clone());
+                    }
                 }
                 if ui.button("Delete").clicked() {
                     app.open.confirm = Some(Confirm::DeleteSave(s));

@@ -340,6 +340,7 @@ impl Game {
         let now = self.now();
         self.undo.retain(|p| now - p.when < 1.5);
         self.redo.clear();
+        self.hold();
         if self.dirty_dir || self.growth.building_due(now) {
             self.refresh_directory();
         }
@@ -468,6 +469,9 @@ impl Game {
         let (s, rest): (SaveFile, Vec<u8>) = lwr_core::save::decode_with(bytes).map_err(|e| e.to_string())?;
         // Cities from before these additions have nothing here.
         let extra = if rest.is_empty() { Default::default() } else { serde_json::from_slice(&rest).map_err(|_| lwr_core::save::SaveError::Damaged.to_string())? };
+        if s.world.net.check().is_err() {
+            return Err(lwr_core::save::SaveError::Damaged.to_string());
+        }
         let world = World::load(s.world);
         let mut graph = LaneGraph::build(&world.net, &world.terrain, &s.tuning);
         let mut traffic = s.traffic;

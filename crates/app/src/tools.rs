@@ -68,7 +68,7 @@ impl Op {
             }
             Self::Move(n, to, elev) => shape::move_node(net, terrain, *n, *to, *elev),
             Self::Bend(s, to) => shape::bend(net, terrain, *s, *to),
-            Self::Design { design, at, angle } => design.place(net, *at, *angle),
+            Self::Design { design, at, angle } => design.place(net, terrain, *at, *angle),
         }
     }
 }
@@ -91,7 +91,7 @@ pub struct Preview {
     pub radius: Option<f32>,
 }
 fn steepest(v: &[Ghost]) -> f32 {
-    v.iter().flat_map(|g| g.path.points().windows(2)).map(|w| (w[1].z - w[0].z).abs() / w[0].truncate().distance(w[1].truncate()).max(2.0)).fold(0.0, f32::max)
+    v.iter().filter(|g| g.structure == Structure::Ground).flat_map(|g| g.path.points().windows(2)).map(|w| (w[1].z - w[0].z).abs() / w[0].truncate().distance(w[1].truncate()).max(2.0)).fold(0.0, f32::max)
 }
 pub fn ghosts(net: &Network, terrain: &Terrain, segs: &[SegId]) -> Vec<Ghost> {
     segs.iter().filter(|s| net.segs().contains(**s)).map(|s| Ghost { path: net.centre(terrain, *s), half: net.road(*s).half(), structure: net.seg(*s).structure }).collect()
@@ -100,12 +100,13 @@ pub fn preview(g: &mut Game, op: &Op) -> Preview {
     let tuning = g.tuning.clone();
     let r = g.trial(|net, t| op.apply(net, t, &tuning), |net, t, b| {
         let bend = b.segs.iter().filter_map(|s| net.segs().get(*s)).filter(|s| !s.curve.is_straight()).map(|s| s.curve.min_radius()).min_by(f32::total_cmp);
-        (ghosts(net, t, &b.segs), bend)
+        let grade = b.segs.iter().filter_map(|s| Some((*s, net.segs().get(*s)?))).filter(|(_, s)| s.structure != Structure::Ground).map(|(_, s)| (net.node_z(t, s.a) - net.node_z(t, s.b)).abs() / s.curve.length().max(1.0)).fold(0.0, f32::max);
+        (ghosts(net, t, &b.segs), bend, grade)
     });
     match r {
-        Ok((quote, (ghosts, radius))) => {
+        Ok((quote, (ghosts, radius, grade))) => {
             let trouble = (!g.money.can_pay(quote.total())).then(|| format!("This costs {}, more than the budget holds.", text::money(quote.total())));
-            Preview { grade: steepest(&ghosts), ghosts, quote, trouble, radius }
+            Preview { grade: steepest(&ghosts).max(grade), ghosts, quote, trouble, radius }
         }
         Err(e) => Preview { trouble: Some(e), ..Default::default() },
     }
@@ -202,6 +203,8 @@ pub struct Bench {
     /// Where the drag began, and how far the junction has been lifted.
     pub pressed: Vec2,
     pub lift: f32,
+    /// The junction is being raised or lowered with keys, and a click builds it.
+    pub by_key: bool,
     /// Roads swept over with the button held, and whether each runs against the hand.
     pub sweep: Vec<(SegId, bool)>,
     /// How near the pointer must be to a guide line, metres. Grows with the view.
@@ -241,6 +244,7 @@ impl Bench {
             bending: None,
             pressed: Vec2::ZERO,
             lift: 0.0,
+            by_key: false,
             sweep: vec![],
             reach: 5.0,
             guides: vec![],
@@ -251,6 +255,10 @@ impl Bench {
         }
     }
     pub fn take(&mut self, t: Tool) {
+        if t == Tool::Junction && self.tool != t {
+            // A height set for a bridge must not lift the next roundabout.
+            self.height = 0.0;
+        }
         self.tool = t;
         self.drop_work();
     }
@@ -260,12 +268,29 @@ impl Bench {
         self.dragging = None;
         self.bending = None;
         self.lift = 0.0;
+        self.by_key = false;
         self.sweep.clear();
         self.guides.clear();
         self.corner = None;
         self.shown = Default::default();
         self.key.clear();
         self.from_height = self.height;
+    }
+    /// Lets go of anything that is no longer there: the city changes, and undo takes roads away.
+    pub fn tidy(&mut self, g: &Game) {
+        let net = &g.world.net;
+        let there = |a: &Anchor| match a {
+            Anchor::Free(_) => true,
+            Anchor::Node(n) => net.nodes().contains(*n),
+            Anchor::Seg(s, _) => net.segs().contains(*s),
+        };
+        if !self.points.iter().all(|p| there(&p.0)) {
+            self.points.clear();
+            self.key.clear();
+        }
+        self.sweep.retain(|s| net.segs().contains(s.0));
+        self.dragging = self.dragging.filter(|n| net.nodes().contains(*n));
+        self.bending = self.bending.filter(|s| net.segs().contains(*s));
     }
     /// Nothing is half done.
     pub fn idle(&self) -> bool {
@@ -297,17 +322,20 @@ impl Bench {
     pub fn aim(&self, g: &Game, p: Vec2, free: bool) -> (Anchor, Vec<(Vec2, Vec2)>) {
         let net = &g.world.net;
         let from = self.points.last().map(|a| a.0);
-        if self.snap_roads && !free {
-            let a = Anchor::snap(net, &g.graph, p, 9.0);
+        // Drawing freely still joins a road when the pointer is right on it.
+        if self.snap_roads {
+            let a = Anchor::snap(net, &g.graph, p, if free { 1.0 } else { 9.0 });
             let level = match a {
                 Anchor::Free(_) => f32::MAX,
                 Anchor::Node(n) => net.node(n).elev,
                 Anchor::Seg(s, t) => net.node(net.seg(s).a).elev * (1.0 - t) + net.node(net.seg(s).b).elev * t,
             };
             // A raised road passes over what lies below; it does not join it.
-            if (level - self.height).abs() < 2.5 {
+            // The open end of one is carried on from, whatever its height.
+            let end = matches!(a, Anchor::Node(n) if net.node(n).segs().len() == 1);
+            if (level - self.height).abs() < 2.5 || end {
                 // Meet the road squarely when the pointer is near that point.
-                if self.snap_angle && let (Anchor::Seg(s, _), Some(o)) = (a, from) {
+                if self.snap_angle && !free && let (Anchor::Seg(s, _), Some(o)) = (a, from) {
                     let o = o.pos(net);
                     let (t, q) = edit::nearest_on(&net.seg(s).curve, o);
                     if q.distance(p) < self.reach.max(net.road(s).half()) && (0.03..0.97).contains(&t) && q.distance(o) > 10.0 {
@@ -492,7 +520,7 @@ impl Bench {
             Tool::Demolish => Some(Op::Remove(vec![self.road_at(g, p)?])),
             Tool::Move => {
                 let d = p - self.pressed;
-                let still = d.length() < 1.5;
+                let still = self.by_key || d.length() < 1.5;
                 if let Some(n) = self.dragging {
                     let x = net.nodes().get(n)?;
                     let lift = (self.lift != 0.0).then_some(x.elev + self.lift);
@@ -640,7 +668,7 @@ fn self_first(first: &lwr_world::Segment, next: &lwr_world::Segment) -> bool {
 }
 /// Rounds places to half a metre so that a trembling hand does not redo the sums.
 fn short(op: &Op) -> String {
-    let r = |p: Vec2| (p * 2.0).round();
+    let r = |p: Vec2| (p * 20.0).round();
     match op {
         Op::Road(p) => {
             let a = |x: Anchor| match x {

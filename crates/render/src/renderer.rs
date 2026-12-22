@@ -493,7 +493,8 @@ impl Renderer {
             .collect();
         let dirty = self.fitted.changes(w, g);
         let urban = |p: Vec2| w.areas.cells[AreaMap::index(p.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))].urban();
-        let maker = Maker { net: &w.net, g, terrain: &w.terrain, urban: &urban };
+        let cuts = w.net.segs().iter().filter(|(_, s)| s.structure == Structure::Tunnel).filter_map(|(id, _)| Some((id, crate::ground::cuts(w, g.seg(id)?, id)))).collect();
+        let maker = Maker { net: &w.net, g, terrain: &w.terrain, cuts: &cuts, urban: &urban };
         let stale = |c: usize| self.chunks.get(c).is_none_or(|x| x.key != keys[c].0);
         let made: Vec<Option<RoadMesh>> = (0..CHUNKS * CHUNKS)
             .into_par_iter()

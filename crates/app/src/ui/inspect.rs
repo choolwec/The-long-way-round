@@ -482,6 +482,8 @@ impl App {
                     ui.label(dim("Choose lanes from").small()).on_hover_text("How far before the junction drivers start moving to the lane they need");
                     let id = ui.scope_id().with("choice");
                     let auto = g.graph.link_of(s, fwd).map_or(100.0, |x| g.graph.links[x as usize].choice);
+                    // On a step of the slider already, or showing it would count as a change.
+                    let auto = ((auto / 10.0).round() * 10.0).clamp(20.0, 800.0);
                     let mut v: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(e.choice.unwrap_or(auto));
                     let w = ui.add(Slider::new(&mut v, 20.0..=800.0).step_by(10.0).suffix(" m"));
                     if w.changed() {
@@ -521,12 +523,13 @@ impl App {
             *d = (*d).max(1);
             ui.horizontal(|ui| {
                 ui.label("For");
-                ui.add(Slider::new(d, 1..=12).suffix(" months"));
+                let one = *d == 1;
+                ui.add(Slider::new(d, 1..=12).suffix(if one { " month" } else { " months" }));
             });
             let days = *d;
             let kinds: &[TempKind] = if node.is_some() { &[TempKind::EventSignals] } else { &[TempKind::Close, TempKind::BusLane] };
             for k in kinds {
-                if ui.button(format!("{}, {}", k.name(), text::money(Money(k.cost().0 * days as i64)))).clicked() {
+                if ui.button(format!("{}, {}", k.name(), text::money(Money(k.cost().0 * days as i64)))).on_hover_text("Starts at once and ends by itself. The money cannot be taken back.").clicked() {
                     match g.add_temp(*k, seg, node, days) {
                         Ok(()) => self.note_here(format!("{} in place.", k.name())),
                         Err(e) => self.toast(e, true),
@@ -657,6 +660,9 @@ impl App {
                         for b in segs.iter().filter(|b| *b != a) {
                             let d = lwr_core::geom::turn_angle(-g.world.net.seg(*a).dir_from(n), g.world.net.seg(*b).dir_from(n));
                             let t = if d.abs() < 0.8 { "ahead" } else if d > 0.0 { "left" } else { "right" };
+                            // With many roads the same word would come twice, so the compass is used.
+                            let side = arm_name(g, n, *b);
+                            let t = if segs.len() > 4 { format!("to {}", side.split(',').next().unwrap_or(t)) } else { t.to_string() };
                             let on = node.bans.contains(&(*a, *b));
                             if ui.add(egui::Button::selectable(on, RichText::new(t).small())).on_hover_text(format!("{} into {}", if on { "Allow the turn" } else { "Ban the turn" }, arm_name(g, n, *b))).clicked() {
                                 let (a, b) = (*a, *b);
@@ -674,7 +680,8 @@ impl App {
     }
 
     fn signal_editor(&mut self, ui: &mut Ui, g: &mut Game, n: NodeId, live: &SignalPlan) {
-        if self.open.signals.as_ref().is_none_or(|s| s.0 != n) {
+        if self.open.signals.as_ref().is_none_or(|s| s.0 != n) || self.open.signals_from.as_ref() != Some(live) {
+            self.open.signals_from = Some(live.clone());
             self.open.signals = Some((n, live.clone(), String::new()));
         }
         self.tutor.did(Did::Signals);
@@ -687,9 +694,8 @@ impl App {
                     why.clear();
                 }
             }
-            if ui.small_button("Suggest timings").on_hover_text("Works out greens from the traffic measured here").clicked() && let Some((q, w)) = g.suggest_timings(n) {
-                p = q;
-                why = w;
+            if ui.small_button("Suggest timings").on_hover_text("Works out greens from the traffic measured here").clicked() {
+                (p, why) = g.suggest_for(n, &p);
             }
         });
         let streets = g.wave_streets(n);
@@ -728,6 +734,23 @@ impl App {
         if !missing.is_empty() {
             ui.add(egui::Label::new(RichText::new(format!("{} would never get a green light.", missing.join(" and "))).color(BAD)).wrap());
         }
+        // One turn without a green is easier to miss.
+        let mut dark: Vec<String> = vec![];
+        if let Some(j) = g.graph.junction(n) {
+            for c in j.conns.iter().map(|c| &g.graph.conns[*c as usize]).filter(|c| c.turn != Turn::UTurn) {
+                let s = g.graph.lanes[c.from as usize].seg;
+                let lit = |bit: TurnMask| p.stages.iter().any(|t| t.moves.iter().any(|m| m.0 == s && m.1 & bit != 0));
+                if lit(TURNS_ALL) && !lit(c.turn.bit()) {
+                    let t = format!("{} from {}", ["left", "ahead", "right"][c.turn as usize], arm_name(g, n, s));
+                    if !dark.contains(&t) {
+                        dark.push(t);
+                    }
+                }
+            }
+        }
+        if !dark.is_empty() {
+            ui.add(egui::Label::new(RichText::new(format!("No green for: {}. Vehicles would wait there for ever, so ban these turns under Rules as well.", dark.join("; "))).color(GOLD)).wrap());
+        }
         // Kept at the top, where it is seen: a plan does nothing until it is used.
         if p != *live {
             ui.horizontal(|ui| {
@@ -754,7 +777,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("Stage {}", i + 1)).strong());
                         ui.spacing_mut().slider_width = 110.0;
-                        ui.add(Slider::new(&mut st.green, 5.0..=90.0).step_by(1.0).fixed_decimals(0).suffix(" s green"));
+                        ui.add(Slider::new(&mut st.green, 5.0..=90.0).step_by(0.5).fixed_decimals(0).suffix(if p.actuated && p.offset == 0.0 { " s usual" } else { " s green" }));
                         if many > 1 && ui.small_button("×").on_hover_text("Remove this stage").clicked() {
                             gone = Some(i);
                         }
@@ -831,6 +854,9 @@ impl App {
     fn timeline(&self, ui: &mut Ui, g: &Game, n: NodeId, p: &SignalPlan) {
         let gap = g.tuning.amber + g.tuning.all_red;
         let total: f32 = p.stages.iter().map(|s| s.green + gap).sum::<f32>().max(1.0);
+        if p.actuated && p.offset == 0.0 {
+            ui.label(dim("Greens follow the traffic, between the limits of each stage. This is a usual round.").small());
+        }
         let (r, e) = ui.allocate_exact_size(vec2(326.0, 20.0), egui::Sense::hover());
         let paint = ui.painter();
         paint.rect_filled(r, 4.0, Color32::from_rgb(86, 34, 34));

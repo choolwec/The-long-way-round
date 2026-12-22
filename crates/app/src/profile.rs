@@ -17,12 +17,33 @@ pub struct Profile {
 }
 impl Profile {
     pub fn load(dir: &Path) -> Self {
-        std::fs::read_to_string(dir.join("profile.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        let p = dir.join("profile.json");
+        let Ok(t) = std::fs::read_to_string(&p) else { return Self::default() };
+        if serde_json::from_str::<Self>(&t).is_err() {
+            // Kept aside: it may still be put right by hand.
+            let _ = std::fs::copy(&p, dir.join("profile damaged.json"));
+        }
+        let mut s: Self = crate::files::read_what_fits(&t);
+        s.best.values_mut().for_each(|b| b.1 = b.1.min(3));
+        s
     }
     pub fn save(&self, dir: &Path) {
-        if let Ok(t) = serde_json::to_string_pretty(self) {
-            let p = dir.join("profile.part");
-            let _ = std::fs::write(&p, t).and_then(|_| std::fs::rename(&p, dir.join("profile.json")));
+        // Another copy of the game may have won something meanwhile.
+        let mut all = self.clone();
+        let other = Self::load(dir);
+        for m in other.medals {
+            if !all.medals.contains(&m) {
+                all.medals.push(m);
+            }
+        }
+        for (k, v) in other.best {
+            if all.best.get(&k).is_none_or(|b| v.1 > b.1) {
+                all.best.insert(k, v);
+            }
+        }
+        all.seconds = all.seconds.max(other.seconds);
+        if let Ok(t) = serde_json::to_string_pretty(&all) {
+            let _ = crate::files::write_safely(&dir.join("profile.json"), t.as_bytes());
         }
     }
     /// Takes in what this city has added. True when something new was won.

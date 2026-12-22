@@ -393,7 +393,7 @@ impl Game {
         }
         if let Some(t) = seg.toll {
             let (n, m) = self.toll_users.get(&id).copied().unwrap_or_default();
-            s.add("Toll gate", vec![("Car", text::money(Money::from_f64(t.price[0] as f64))), ("Lorry", text::money(Money::from_f64(t.price[2] as f64))), ("Lanes", if t.booths { "Booths" } else { "Free-flow" }.into()), ("Lately", format!("{} vehicles, {}", n, text::money(Money::from_f64(m))))]);
+            s.add("Toll gate", vec![("Car", text::money(Money::from_f64(t.price[0] as f64))), ("Lorry", text::money(Money::from_f64(t.price[2] as f64))), ("Lanes", if t.booths { "Booths" } else { "Free-flow" }.into()), ("Lately", format!("{} vehicles, {}", text::number((n as f64 * self.toll_scale()) as i64), text::money(Money::from_f64(m))))]);
         }
         let mut d = [0.0; DelayCause::COUNT];
         for l in q.links.iter().filter(|l| **l != NO_IX) {
@@ -500,6 +500,10 @@ impl Game {
     /// A quick fingerprint of the vehicle list, for tests.
     pub fn fingerprint(&self) -> u64 {
         self.traffic.flow.veh.keys().fold(self.traffic.flow.hash(), |h, k| hash2(h, k.slot() as u64))
+    }
+    /// Better timings for a plan at a junction, which may be one still being drawn up.
+    pub fn suggest_for(&self, n: NodeId, p: &lwr_world::SignalPlan) -> (lwr_world::SignalPlan, String) {
+        lwr_world::signals::suggest(&self.graph, n, p, |c| self.wanted_flow(c), &self.tuning)
     }
     pub fn suggest_timings(&self, n: NodeId) -> Option<(lwr_world::SignalPlan, String)> {
         let Control::Signals(p) = &self.world.net.nodes().get(n)?.control else { return None };

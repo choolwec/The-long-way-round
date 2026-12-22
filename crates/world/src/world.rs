@@ -632,7 +632,9 @@ impl World {
         for (id, b) in s.buildings.iter() {
             grid.insert(id, Aabb::of(b.obb.corners()));
         }
-        Self { terrain: Terrain::generate(&m.terrain, m.seed), areas: s.areas, area_seeds: m.areas, net: s.net, buildings: s.buildings, grid, gateways: s.gateways, road_names: s.road_names, seed: s.seed }
+        let mut gateways = s.gateways;
+        gateways.retain(|n| s.net.nodes().contains(*n));
+        Self { terrain: Terrain::generate(&m.terrain, m.seed), areas: s.areas, area_seeds: m.areas, net: s.net, buildings: s.buildings, grid, gateways, road_names: s.road_names, seed: s.seed }
     }
 }
 

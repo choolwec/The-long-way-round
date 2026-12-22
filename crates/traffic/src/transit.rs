@@ -52,6 +52,11 @@ pub struct Line {
     pub trouble: Option<String>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Layout {
+    stops: Vec<(StopId, Stop)>,
+    lines: Vec<(LineId, Vec<StopId>, u16)>,
+}
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Transit {
     pub stops: Slab<StopId, Stop>,
@@ -131,6 +136,28 @@ impl Transit {
             }
         }
         notes
+    }
+    /// Every stop and the order of every line, to be put back with `restore`.
+    pub fn layout(&self) -> Layout {
+        Layout { stops: self.stops.iter().map(|(i, s)| (i, Stop { waiting: vec![], ..s.clone() })).collect(), lines: self.lines.iter().map(|(i, l)| (i, l.stops.clone(), l.buses)).collect() }
+    }
+    /// Puts back stops that went with their road, and returns them to lines that have not been changed since.
+    pub fn restore(&mut self, was: &Layout) {
+        let gone: Vec<StopId> = was.stops.iter().filter(|(i, _)| !self.stops.contains(*i)).map(|x| x.0).collect();
+        let mut back = vec![];
+        for (i, s) in was.stops.iter().filter(|x| gone.contains(&x.0)) {
+            if self.stops.restore(*i, s.clone()) {
+                back.push(*i);
+            }
+        }
+        for (i, stops, buses) in &was.lines {
+            let Some(l) = self.lines.get_mut(*i) else { continue };
+            let left: Vec<StopId> = stops.iter().copied().filter(|s| !gone.contains(s)).collect();
+            if left.len() < stops.len() && l.stops == left {
+                l.stops = stops.iter().copied().filter(|s| left.contains(s) || back.contains(s)).collect();
+                l.buses = l.buses.max(*buses);
+            }
+        }
     }
     pub fn remove_stop(&mut self, id: StopId) {
         self.stops.remove(id);
