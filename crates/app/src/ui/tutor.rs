@@ -53,7 +53,7 @@ const LESSONS: &[Lesson] = &[
     },
     Lesson {
         title: "Small fixes first",
-        text: "Many junctions need no building work. In the junction's panel you can edit the signals, and choose which way each lane leads.",
+        text: "Many junctions need no building work. In the junction's panel, Suggest timings works out better signals from the traffic it sees. You can also choose which way each lane leads.",
         tasks: &[(Did::Signals, "Open the signal settings of a junction with signals"), (Did::Lanes, "Open lane arrows and connections")],
     },
     Lesson {

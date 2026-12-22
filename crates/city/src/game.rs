@@ -352,9 +352,9 @@ impl Game {
         self.scenery += 1;
     }
 
-    /// Share of the funding that is paid: all of it up to a year's grant in hand, and a tenth from three years' grant.
+    /// Share of the funding that is paid: all of it up to two and a half years' grant in hand, and a tenth from six years' grant.
     pub fn unspent_share(balance: f64, grant: f64) -> f64 {
-        1.0 - ((balance - grant) / (2.0 * grant)).clamp(0.0, 1.0) * 0.9
+        1.0 - ((balance - 2.5 * grant) / (3.5 * grant)).clamp(0.0, 1.0) * 0.9
     }
     fn money_month(&mut self) {
         self.money.close_month();
@@ -401,6 +401,9 @@ impl Game {
         self.reputation.add(now, (50.0 - self.reputation.score) * 0.14, "Older events are forgotten");
         // The council marks the year as well as the briefs.
         let points = ((2.0 - ratio) * 4.0).clamp(-4.0, 4.0) + ((happy - 0.55) * 12.0).clamp(-3.0, 3.0) - (crashes as f32 / 25.0 - 1.0).clamp(-1.0, 2.0);
+        // A quiet year is not the player's doing if the player did nothing.
+        let idle = self.is_term() && !self.extra.works.iter().any(|w| w.parts.iter().any(|t| now - *t <= 12.0)) && !self.story.done.iter().any(|d| d.good && now - d.when <= 12.0);
+        let points = if idle { points.min(0.0) - 5.0 } else { points };
         self.reputation.add(now, points, format!("Annual review {year}"));
         let score = self.reputation.score;
         let grade = match score as u32 {
@@ -421,7 +424,7 @@ impl Game {
             if crashes == 1 { "was 1 crash".into() } else { format!("were {crashes} crashes") },
             text::plural(done as usize, "brief", "briefs"),
             text::plural(fixes as usize, "junction", "junctions"),
-        );
+        ) + if idle { " You changed nothing on the roads all year, and the council noticed." } else { "" };
         self.reviews.push(Review { year, grade: grade.into(), score, change: score - before, income, spending, delay_ratio: ratio, satisfaction: happy, crashes, challenges: done, fixes, text: text.clone() });
         self.tell(Topic::Money, format!("Annual review {year}: grade {grade}"), text, None, true);
         if self.clock().month() >= (TERM_YEARS * 12) as i64 && !self.finished && self.is_term() {

@@ -114,6 +114,11 @@ impl Game {
         self.story.ahead.clear();
         self.check_briefs();
     }
+    /// What the council pays towards a job beforehand. Like the grant, it shrinks while much money lies unspent.
+    fn advance(&self, full: f64) -> Money {
+        let share = if self.is_term() { Self::unspent_share(self.money.balance.as_f64(), self.tuning.annual_grant) } else { 1.0 };
+        Money::from_f64((full * share / 50_000.0).round() * 50_000.0)
+    }
     fn open_brief(&mut self, c: &'static Challenge) {
         let now = self.now();
         let (centre, _) = self.circle(&c.at);
@@ -125,10 +130,11 @@ impl Game {
         let base = self.baseline(&goals, node);
         let deadline = (now + (c.time as f32 * self.difficulty.notice) as f64).floor() + 1.0;
         let at = node.map_or(centre, |n| self.world.net.node(n).pos);
-        self.money.add(Item::Rewards, Money::from_f64(c.advance));
+        let advance = self.advance(c.advance);
+        self.money.add(Item::Rewards, advance);
         let a = Active { id: c.id.clone(), fix: false, mandatory: c.mandatory, title: c.title.clone(), from: c.from.clone(), text: c.text.clone(), hint: c.hint.clone(), goals, level: base.values.clone(), base, progress: vec![], started: now, deadline, reward: c.reward, points: c.points, at, held: 0, warned: false };
         self.story.active.push(a);
-        self.tell(Topic::Story, format!("{}: {}", if c.mandatory { "New brief" } else { "Request" }, c.title), format!("{} Funding of {} has been paid in advance. Deadline: {}.", c.text, text::money(Money::from_f64(c.advance)), text::date(Clock { t: deadline })), Some(at), true);
+        self.tell(Topic::Story, format!("{}: {}", if c.mandatory { "New brief" } else { "Request" }, c.title), format!("{} Funding of {} has been paid in advance. Deadline: {}.", c.text, text::money(advance), text::date(Clock { t: deadline })), Some(at), true);
         self.check_briefs();
     }
     /// The junction near a place that wastes the most time and that the player may change.
@@ -148,9 +154,10 @@ impl Game {
         let base = self.baseline(&goals, Some(n));
         let deadline = (now + (p.months as f32 * self.difficulty.notice) as f64).floor() + 1.0;
         let text = p.text.replace("{place}", &name);
-        self.money.add(Item::Rewards, Money::from_f64(p.budget));
+        let advance = self.advance(p.budget);
+        self.money.add(Item::Rewards, advance);
         self.story.active.push(Active { id: p.id.clone(), fix: true, mandatory: false, title: p.title.clone(), from: "Traffic control room".into(), text: text.clone(), hint: p.hint.clone(), goals, level: base.values.clone(), base, progress: vec![], started: now, deadline, reward: p.budget * 0.5, points: p.points, at, held: 0, warned: false });
-        self.tell(Topic::Story, format!("Problem junction: {}", p.title), format!("{text} The council offers {} to put it right by {}.", text::money(Money::from_f64(p.budget)), text::date(Clock { t: deadline })), Some(at), true);
+        self.tell(Topic::Story, format!("Problem junction: {}", p.title), format!("{text} The council offers {} to put it right by {}.", text::money(advance), text::date(Clock { t: deadline })), Some(at), true);
         self.check_briefs();
     }
 

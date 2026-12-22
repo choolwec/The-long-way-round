@@ -658,6 +658,28 @@ impl App {
         });
         let arms = g.graph.junction(n).map(|j| j.arms.clone()).unwrap_or_default();
         let ins: Vec<SegId> = arms.iter().filter(|a| g.graph.seg(a.seg).is_some_and(|q| q.links[(a.end == 0) as usize] != NO_IX)).map(|a| a.seg).collect();
+        // A turn that never gets a green would lock the road.
+        let missing: Vec<String> = ins.iter().filter(|s| !p.stages.iter().any(|t| t.moves.iter().any(|m| m.0 == **s && m.1 != 0))).map(|s| arm_name(g, n, *s)).collect();
+        if !missing.is_empty() {
+            ui.add(egui::Label::new(RichText::new(format!("{} would never get a green light.", missing.join(" and "))).color(BAD)).wrap());
+        }
+        // Kept at the top, where it is seen: a plan does nothing until it is used.
+        if p != *live {
+            ui.horizontal(|ui| {
+                if ui.add_enabled(missing.is_empty(), egui::Button::new(RichText::new("Use this plan").strong().color(Color32::from_rgb(26, 20, 8))).fill(GOLD)).clicked() {
+                    let q = p.clone();
+                    self.adjust(g, "Signal plan", |x| {
+                        x.edit_node(n).control = Control::Signals(q);
+                        Ok(())
+                    });
+                    self.tutor.did(Did::Signals);
+                }
+                if ui.button("Put back").clicked() {
+                    p = live.clone();
+                    why.clear();
+                }
+            });
+        }
         let mut gone = None;
         let many = p.stages.len();
         for (i, st) in p.stages.iter_mut().enumerate() {
@@ -722,27 +744,8 @@ impl App {
             ui.label(dim(format!("Cycle {:.0} s", p.cycle(&g.tuning))));
         });
         if !why.is_empty() {
-            ui.add(egui::Label::new(dim(&why).small()).wrap());
+            ui.collapsing("How the timings were worked out", |ui| ui.add(egui::Label::new(dim(&why).small()).wrap()));
         }
-        // A turn that never gets a green would lock the road.
-        let missing: Vec<String> = ins.iter().filter(|s| !p.stages.iter().any(|t| t.moves.iter().any(|m| m.0 == **s && m.1 != 0))).map(|s| arm_name(g, n, *s)).collect();
-        if !missing.is_empty() {
-            ui.add(egui::Label::new(RichText::new(format!("{} would never get a green light.", missing.join(" and "))).color(BAD)).wrap());
-        }
-        ui.horizontal(|ui| {
-            if ui.add_enabled(p != *live && missing.is_empty(), egui::Button::new(RichText::new("Use this plan").strong())).clicked() {
-                let q = p.clone();
-                self.adjust(g, "Signal plan", |x| {
-                    x.edit_node(n).control = Control::Signals(q);
-                    Ok(())
-                });
-                self.tutor.did(Did::Signals);
-            }
-            if p != *live && ui.button("Put back").clicked() {
-                p = live.clone();
-                why.clear();
-            }
-        });
         self.open.signals = Some((n, p, why));
     }
 

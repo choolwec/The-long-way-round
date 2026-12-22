@@ -28,5 +28,14 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 25. Goals for junction delay never ask for less than 12 seconds.
 26. The title screen shows a bundled, already busy city, so that it opens at once.
 27. Vulkan is tried first, then Direct3D 12, because Vulkan is what the game is tested with.
-28. The game is a zip with one program file, not an installer. It is unsigned, so Windows may warn before the first run.
+28. Version 1 was a zip with one program file. Since version 2 there is an installer as well (see 32). Both are unsigned, so Windows may warn before the first run.
 29. Late game made fairer after 20-year test games: ordinary growth waits while journeys are bad, people cut trips sooner, and missing the same rule again costs 0.4 points, not 2.
+30. Version 2 adds things to see and do before new systems: a fuller city, residents who write, measured results, programmes, medals, free building and six short games.
+31. The launcher is the same program without arguments. It uses no city renderer, so it opens at once, and it offers safe mode after a fault.
+32. The installer (NSIS) installs for one user without administrator rights, and its uninstaller keeps saved cities unless told otherwise.
+33. News, soundtrack and manual ship with the game. Nothing uses the internet.
+34. Results are measured against the trend in the rest of the city, because traffic grows whatever the player does.
+35. Suggest timings used textbook values that made queues longer here. It now assumes 1,500 vehicles an hour a lane, greens of at least 12 s and detectors. In trials on ten busy signals and four seeds it cut mean delay by 18 to 33 percent against leaving them alone.
+36. The first brief picks a junction where drivers wait at least 20 s, and asks for a cut of a fifth, so that a beginner's first sensible change can win it.
+37. The council holds back new funding above two and a half years' grant, and a year without any work costs reputation. Before this, doing nothing earned praise and over ZMW 1 billion.
+38. A council rule that is never met is abandoned after three checks. It used to complain twice a year for the whole term.

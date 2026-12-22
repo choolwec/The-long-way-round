@@ -344,7 +344,7 @@ fn short_games_end_with_a_score() {
 
 #[test]
 fn unspent_money_slows_the_funding() {
-    assert_eq!(Game::unspent_share(50.0, 60.0), 1.0);
-    assert!((Game::unspent_share(120.0, 60.0) - 0.55).abs() < 1e-9);
+    assert_eq!(Game::unspent_share(150.0, 60.0), 1.0);
+    assert!((Game::unspent_share(255.0, 60.0) - 0.55).abs() < 1e-9);
     assert!((Game::unspent_share(900.0, 60.0) - 0.1).abs() < 1e-9);
 }
