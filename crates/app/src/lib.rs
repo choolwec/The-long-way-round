@@ -2,6 +2,7 @@
 pub mod app;
 pub mod files;
 pub mod overlay;
+pub mod profile;
 pub mod settings;
 pub mod shell;
 pub mod tools;

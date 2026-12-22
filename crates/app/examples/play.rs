@@ -93,7 +93,7 @@ fn main() {
             "title" => r.app.open_title(),
             "new" => {
                 r.app.screen = Screen::Settling;
-                r.app.start_game(n[0] as u64, lwr_city::Difficulty::presets()[1].clone(), "Laying out the region");
+                r.app.start_game(n[0] as u64, lwr_city::Difficulty::presets()[1].clone(), lwr_city::Way::Term, "Laying out the region");
             }
             "load" => {
                 r.app.screen = Screen::Settling;

@@ -17,6 +17,12 @@ pub struct Work {
     /// Vehicle hours lost a month in that circle.
     pub before: f32,
     pub after: Option<f32>,
+    /// Hours lost in the rest of the city at the time, to tell the work from the trend.
+    #[serde(default)]
+    pub rest: f32,
+    /// What the same circle would lose now had it followed the rest of the city.
+    #[serde(default)]
+    pub expected: f32,
     /// When it is looked at again.
     pub due: f64,
     /// Moments of the actions that make it up, so that undoing them removes them.
@@ -24,7 +30,7 @@ pub struct Work {
 }
 impl Work {
     pub fn saved(&self) -> f32 {
-        self.after.map_or(0.0, |a| self.before - a)
+        self.after.map_or(0.0, |a| self.expected - a)
     }
 }
 
@@ -64,13 +70,15 @@ impl Game {
             if far > w.reach {
                 // The circle grows; what was lost in the new part is counted too.
                 let r = far.min(900.0);
-                w.before += before.iter().filter(|x| (w.reach..r).contains(&x.0.distance(w.at))).map(|x| x.1).sum::<f32>();
+                let more = before.iter().filter(|x| (w.reach..r).contains(&x.0.distance(w.at))).map(|x| x.1).sum::<f32>();
+                w.before += more;
+                w.rest = (w.rest - more).max(0.0);
                 w.reach = r;
             }
             return;
         }
         let place = self.world.net.nodes().iter().filter(|(_, n)| n.segs().len() > 2).min_by(|a, b| a.1.pos.distance(at).total_cmp(&b.1.pos.distance(at))).map_or(String::new(), |n| self.world.node_name(n.0));
-        let w = Work { title: what.into(), place, when: now, at, reach, cost, before: Self::lost_near(&before, at, reach), after: None, due: now + 1.6, parts: vec![stamp] };
+        let w = Work { title: what.into(), place, when: now, at, reach, cost, before: Self::lost_near(&before, at, reach), rest: before.iter().filter(|x| x.0.distance(at) >= reach).map(|x| x.1).sum(), expected: 0.0, after: None, due: now + 1.6, parts: vec![stamp] };
         self.extra.works.push(w);
         if self.extra.works.len() > 120 {
             self.extra.works.remove(0);
@@ -93,15 +101,20 @@ impl Game {
         let mut say = vec![];
         for w in self.extra.works.iter_mut().filter(|w| w.after.is_none() && w.due <= now) {
             let after = Self::lost_near(&l, w.at, w.reach);
+            // The whole city has better and worse months; only the difference is the work's own doing.
+            let rest: f32 = l.iter().filter(|x| x.0.distance(w.at) >= w.reach).map(|x| x.1).sum();
+            let trend = if w.rest > 50.0 { (rest / w.rest).clamp(0.6, 1.8) } else { 1.0 };
+            w.expected = w.before * trend;
             w.after = Some(after);
             self.extra.works_done += 1;
-            self.extra.hours_saved += w.before - after;
-            self.extra.best_work = self.extra.best_work.max(w.before - after);
+            let saved = w.expected - after;
+            self.extra.hours_saved += saved;
+            self.extra.best_work = self.extra.best_work.max(saved);
             // Small change is no news.
-            if w.before.max(after) < 4.0 {
+            if w.before.max(after) < 60.0 {
                 continue;
             }
-            let share = (after / w.before.max(1.0) - 1.0) * 100.0;
+            let share = (after / w.expected.max(1.0) - 1.0) * 100.0;
             let verdict = match share {
                 s if s < -40.0 => "A great success",
                 s if s < -12.0 => "It worked",
@@ -109,12 +122,17 @@ impl Game {
                 _ => "Worse than before",
             };
             let end = match share {
-                s if s < -12.0 => format!(" Drivers save about {} between them every month.", text::plural((w.before - after).round() as usize, "hour", "hours")),
+                s if s < -12.0 => format!(" Drivers save about {} between them every month.", text::plural(saved.round() as usize, "hour", "hours")),
                 s if s < 12.0 => " The cause may lie at another junction close by.".into(),
                 _ => " A better road often attracts more traffic, or the queue has moved. The junction panel shows what holds people up now.".into(),
             };
+            let drift = match trend {
+                t if t > 1.08 => format!(" Traffic elsewhere became {:.0} percent slower meanwhile, and that is allowed for.", (t - 1.0) * 100.0),
+                t if t < 0.92 => format!(" Traffic elsewhere eased by {:.0} percent meanwhile, and that is allowed for.", (1.0 - t) * 100.0),
+                _ => String::new(),
+            };
             let cost = if w.cost > Money::ZERO { format!(" It cost {}.", text::money(w.cost)) } else { String::new() };
-            say.push((format!("{verdict}: {}", w.place), format!("{} at {}: time lost there went from {:.0} to {:.0} hours a month.{end}{cost}", w.title, w.place, w.before, after), w.at));
+            say.push((format!("{verdict}: {}", w.place), format!("{} at {}: time lost there went from {} to {} hours a month.{drift}{end}{cost}", w.title, w.place, text::number(w.before as i64), text::number(after as i64)), w.at));
         }
         for (a, b, at) in say {
             self.tell(Topic::Network, a, b, Some(at), false);

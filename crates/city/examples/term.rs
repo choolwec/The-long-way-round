@@ -11,7 +11,9 @@ fn main() {
     let mut g = match a.get(5).filter(|f| *f != "-") {
         Some(f) => Game::load(&std::fs::read(f).unwrap()).unwrap(),
         None => {
-            let mut g = Game::new(arg(4, "3").parse().unwrap(), Difficulty::presets()[preset].clone(), Default::default());
+            // WAY=free or the name of a short game plays that instead of the twenty years.
+            let way = std::env::var("WAY").map_or(Way::Term, |w| if w == "free" { Way::Free } else { Way::Short(w) });
+            let mut g = Game::new_way(arg(4, "3").parse().unwrap(), Difficulty::presets()[preset].clone(), Default::default(), way);
             g.warm_up();
             g
         }
@@ -53,6 +55,10 @@ fn main() {
             println!("   stages {:?}", p.stages.iter().map(|s| (s.green, s.max, s.moves.iter().map(|m| m.1).collect::<Vec<_>>())).collect::<Vec<_>>());
         }
     }
+    if let Some(s) = g.score() {
+        println!("SCORE {} {s:.2} {:?}", g.extra.way.name(), g.extra.result);
+    }
+    println!("saved {:.0} h, best {:.0}, works {}, thanks {}, medals {:?}", g.extra.hours_saved, g.extra.best_work, g.extra.works_done, g.extra.thanks, g.extra.medals.iter().map(|m| m.id.as_str()).collect::<Vec<_>>());
     println!("works {:#?}\nrefused {:#?}\nfaults {:?}", hand.works, hand.refused, g.faults());
     for d in &g.story.done {
         println!("done {} good {} at {:.0} {:.0}->{:.0}", d.id, d.good, d.when, d.before, d.after);

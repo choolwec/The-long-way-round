@@ -94,6 +94,8 @@ pub struct App {
     pub shared: Arc<Shared>,
     pub audio: Audio,
     pub set: Settings,
+    pub profile: crate::profile::Profile,
+    profile_at: f32,
     pub files: Files,
     pub screen: Screen,
     pub cam: Rig,
@@ -143,6 +145,7 @@ pub struct App {
 impl App {
     pub fn new(files: Files, audio: Audio) -> Self {
         let set = Settings::load(&files.root);
+        let profile = crate::profile::Profile::load(&files.root);
         let a = Self {
             shared: Shared::start(),
             audio,
@@ -187,6 +190,8 @@ impl App {
             leave: false,
             quit: false,
             set,
+            profile,
+            profile_at: 0.0,
         };
         a.tell_audio();
         if let Some(f) = a.set.music_folder.clone() {
@@ -220,14 +225,15 @@ impl App {
     }
 
     // ------------------------------------------------------------------ games coming and going
-    pub fn start_game(&mut self, seed: u64, d: Difficulty, text: &str) {
+    pub fn start_game(&mut self, seed: u64, d: Difficulty, way: lwr_city::Way, text: &str) {
+        self.profile.cities += 1;
         let (to, from) = channel();
         let roads = self.files.roads();
         let tuning = Tuning { max_vehicles: self.set.max_vehicles, ..Default::default() };
         std::thread::Builder::new()
             .stack_size(16 << 20)
             .spawn(move || {
-                let mut g = Game::new(seed, d, tuning);
+                let mut g = Game::new_way(seed, d, tuning, way);
                 roads.into_iter().for_each(|r| {
                     g.world.net.lib.add(r);
                 });
@@ -281,6 +287,7 @@ impl App {
             self.keep("(automatic)");
         }
         self.save_settings();
+        self.profile.save(&self.files.root);
         self.shared.stop();
     }
     /// Saves what can be saved after a fault.
@@ -857,6 +864,16 @@ impl App {
             self.save_game(g, &n, true);
         }
         self.new_notices(g);
+        if self.screen == Screen::Play {
+            self.profile.seconds += dt as f64;
+            self.profile_at += dt;
+            if self.profile_at > 2.0 {
+                self.profile_at = 0.0;
+                if self.profile.learn(g) {
+                    self.profile.save(&self.files.root);
+                }
+            }
+        }
         let _ = ctx;
     }
     fn new_notices(&mut self, g: &Game) {

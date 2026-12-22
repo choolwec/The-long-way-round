@@ -2,18 +2,20 @@
 use super::{Confirm, DIM, GOLD, Win, bar, card, choice, dim, header};
 use crate::app::{App, Screen};
 use egui::{Align2, Context, Id, RichText, ScrollArea, Slider, vec2};
-use lwr_city::{Difficulty, Game};
+use lwr_city::ways::{MEDAL_NAMES, SHORTS};
+use lwr_city::{Difficulty, Game, Way};
 use lwr_core::text;
 
 pub struct NewGame {
     name: String,
     seed: String,
     hard: Difficulty,
+    way: Way,
 }
 impl Default for NewGame {
     fn default() -> Self {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64);
-        Self { name: "My city".into(), seed: (lwr_core::hash2(t, 5) % 1_000_000).to_string(), hard: Difficulty::presets()[1].clone() }
+        Self { name: "My city".into(), seed: (lwr_core::hash2(t, 5) % 1_000_000).to_string(), hard: Difficulty::presets()[1].clone(), way: Way::Term }
     }
 }
 /// Words are welcome as a seed too.
@@ -52,7 +54,7 @@ impl App {
                     self.open.wins.clear();
                     self.open.new_game = Some(Default::default());
                 }
-                for (t, w) in [("Saved cities", Win::Saves), ("Settings", Win::Settings), ("Music", Win::Music), ("How to play", Win::Help)] {
+                for (t, w) in [("Saved cities", Win::Saves), ("Medals", Win::Medals), ("Settings", Win::Settings), ("Music", Win::Music), ("How to play", Win::Help)] {
                     if ui.add(wide(t)).clicked() {
                         let on = self.open.has(w);
                         self.open.wins.clear();
@@ -92,8 +94,37 @@ impl App {
         let (mut go, mut back) = (false, false);
         egui::Area::new(Id::unique("new")).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             card().inner_margin(24).show(ui, |ui| {
-                ui.set_width(520.0);
+                ui.set_width(620.0);
                 ui.heading("New city");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    for (w, t) in [(Way::Term, "Twenty years"), (Way::Free, "Free building"), (n.way.short().map_or(Way::Short(SHORTS[0].id.into()), |s| Way::Short(s.id.into())), "Short games")] {
+                        if ui.add(egui::Button::selectable(n.way == w, RichText::new(t).size(15.0)).frame_when_inactive(true).min_size(vec2(130.0, 32.0))).clicked() {
+                            n.way = w;
+                        }
+                    }
+                });
+                match n.way.short() {
+                    None => {
+                        ui.label(if n.way == Way::Term { "The full game: briefs, problem junctions, rules, elections and a review every year." } else { "All the money you want and nobody asking for anything. The city still grows and events still happen." });
+                    }
+                    Some(on) => {
+                        egui::Grid::new("shorts").num_columns(3).spacing([6.0, 6.0]).show(ui, |ui| {
+                            for (i, s) in SHORTS.iter().enumerate() {
+                                let b = self.profile.best.get(s.id).map_or(0, |b| b.1);
+                                let t = if b > 0 { format!("{} ({})", s.title, MEDAL_NAMES[b as usize]) } else { s.title.into() };
+                                if ui.add(egui::Button::selectable(on.id == s.id, t).frame_when_inactive(true).min_size(vec2(200.0, 28.0))).clicked() {
+                                    n.way = Way::Short(s.id.into());
+                                }
+                                if i % 3 == 2 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                        ui.label(on.text);
+                        ui.label(dim(format!("{} months. {}: bronze {}, silver {}, gold {}.", on.months, on.measure.text(), on.measure.show(on.goals[0]), on.measure.show(on.goals[1]), on.measure.show(on.goals[2]))).small());
+                    }
+                }
                 ui.add_space(6.0);
                 egui::Grid::new("new").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                     ui.label("Name");
@@ -149,7 +180,7 @@ impl App {
         if go {
             self.city_name = if n.name.trim().is_empty() { "My city".into() } else { n.name.trim().into() };
             self.overlay = Default::default();
-            self.start_game(seed_of(&n.seed), n.hard, "Laying out the region");
+            self.start_game(seed_of(&n.seed), n.hard, n.way, "Laying out the region");
             self.clear_city();
         } else if !back {
             self.open.new_game = Some(n);
@@ -191,7 +222,7 @@ impl App {
             ui.set_width(260.0);
             ui.vertical_centered(|ui| {
                 ui.heading(&self.city_name);
-                ui.label(dim(format!("{}, {}", text::date(g.clock()), g.difficulty.name)));
+                ui.label(dim(format!("{}, {}, {}", g.extra.way.name(), text::date(g.clock()), g.difficulty.name)));
                 ui.add_space(6.0);
                 let wide = |t: &str| egui::Button::new(RichText::new(t).size(15.0)).min_size(vec2(240.0, 32.0));
                 close |= ui.add(wide("Back to the city")).clicked();

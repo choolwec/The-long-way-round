@@ -156,7 +156,23 @@ impl App {
         }
     }
 
-    fn vehicle_actions(&mut self, ui: &mut Ui, g: &Game, v: VehId) {
+    fn vehicle_actions(&mut self, ui: &mut Ui, g: &mut Game, v: VehId) {
+        if let Some(lwr_traffic::Driver::Resident(id)) = g.traffic.flow.veh.get(v).map(|x| x.trip.driver) {
+            let known = g.is_friend(id);
+            if choice(ui, known, if known { "In touch" } else { "Keep in touch" }).on_hover_text("They will travel every day and write to you when their journey changes").clicked() {
+                if known {
+                    self.open.friend = Some(id);
+                    if !self.open.has(super::Win::People) {
+                        self.open.flip(super::Win::People);
+                    }
+                } else {
+                    match g.befriend(id) {
+                        Ok(()) => self.note_here("You are now in touch. Look under People.".into()),
+                        Err(e) => self.toast(e, true),
+                    }
+                }
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             if choice(ui, self.follow, "Follow").on_hover_text(self.set.key(Act::Follow).text()).clicked() {
                 self.follow = !self.follow;

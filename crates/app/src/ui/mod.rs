@@ -1,6 +1,7 @@
 //! Panels and windows drawn over the city.
 mod icons;
 mod inspect;
+mod life;
 mod menu;
 mod tooling;
 mod tutor;
@@ -33,6 +34,10 @@ pub enum Win {
     Budget,
     City,
     Rules,
+    People,
+    Results,
+    Programmes,
+    Medals,
     Music,
     Settings,
     Saves,
@@ -61,6 +66,7 @@ pub struct Open {
     pub bus_line: Option<LineId>,
     pub draft: RoadDraft,
     pub notice: Option<u32>,
+    pub friend: Option<lwr_people::PersonId>,
     pub budget_page: usize,
     pub help_page: usize,
     /// A saved city to open once this frame is over.
@@ -267,6 +273,21 @@ impl App {
                             self.open.flip(w);
                         }
                     }
+                    let letters = g.inbox.iter().filter(|n| n.topic == lwr_city::Topic::Letter && !n.read).count();
+                    let b = egui::Button::selectable(self.open.has(Win::People), RichText::new(if letters > 0 { format!("People {letters}") } else { "People".into() }).color(if letters > 0 { Color32::from_rgb(140, 196, 248) } else { INK }));
+                    if ui.add(b).on_hover_text("The residents you keep in touch with, and their letters").clicked() {
+                        self.open.flip(Win::People);
+                        g.inbox.iter_mut().filter(|n| n.topic == lwr_city::Topic::Letter).for_each(|n| n.read = true);
+                    }
+                    ui.menu_button("Office", |ui| {
+                        ui.set_min_width(170.0);
+                        for (w, t, tip) in [(Win::Results, "Results", "What each piece of work achieved"), (Win::Programmes, "City programmes", "Things to spend money on besides roads"), (Win::City, "City report", "The city in numbers, and what is coming"), (Win::Rules, "Rules of the council", "What the council has decided"), (Win::Budget, "Budget", "Income, spending and annual reviews"), (Win::Medals, "Medals", "Things worth trying for")] {
+                            if ui.add(egui::Button::selectable(self.open.has(w), t)).on_hover_text(tip).clicked() {
+                                self.open.flip(w);
+                                ui.close();
+                            }
+                        }
+                    });
                     if ui.button("Menu").clicked() {
                         self.open.menu = true;
                     }
@@ -357,15 +378,16 @@ impl App {
 
     /// The briefs in hand, always in view.
     fn brief_box(&mut self, ctx: &Context, g: &mut Game) {
-        if g.story.active.is_empty() || self.pick != Pick::None {
+        if g.story.active.is_empty() && g.extra.way.short().is_none() || self.pick != Pick::None {
             return;
         }
         let now = g.now();
         egui::Area::new(Id::unique("brief box")).anchor(Align2::RIGHT_TOP, vec2(-8.0, 72.0)).show(ctx, |ui| {
             card().show(ui, |ui| {
                 ui.set_width(250.0);
+                let short = self.score_card(ui, g);
                 for (i, a) in g.story.active.iter().enumerate().take(3) {
-                    if i > 0 {
+                    if i > 0 || short {
                         ui.separator();
                     }
                     let left = (a.deadline - now).max(0.0);
@@ -387,7 +409,7 @@ impl App {
                     }
                     ui.label(RichText::new(format!("{} left", text::plural(left.ceil() as usize, "month", "months"))).small().color(if left < 2.0 { BAD } else { DIM }));
                 }
-                if ui.small_button("All briefs").clicked() {
+                if !g.story.active.is_empty() && ui.small_button("All briefs").clicked() {
                     self.open.flip(Win::Briefs);
                 }
             });

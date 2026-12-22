@@ -25,6 +25,9 @@ impl App {
                 Win::Budget => window(ctx, w, "Budget and reputation", 560.0, &mut open, |ui| self.budget(ui, g)),
                 Win::City => window(ctx, w, "City report", 520.0, &mut open, |ui| self.city(ui, g)),
                 Win::Rules => window(ctx, w, "Rules of the council", 460.0, &mut open, |ui| self.rules(ui, g)),
+                Win::People => window(ctx, w, "People you know", 460.0, &mut open, |ui| self.people(ui, g)),
+                Win::Results => window(ctx, w, "Results of your work", 480.0, &mut open, |ui| self.results(ui, g)),
+                Win::Programmes => window(ctx, w, "City programmes", 480.0, &mut open, |ui| self.programmes(ui, g)),
                 Win::RoadDesigner => self.road_designer(ctx, g),
                 _ => {}
             }
@@ -42,6 +45,7 @@ impl App {
             match w {
                 Win::Music => window(ctx, w, "Music", 400.0, &mut open, |ui| self.music(ui)),
                 Win::Settings => window(ctx, w, "Settings", 520.0, &mut open, |ui| self.settings(ui, g.as_deref_mut())),
+                Win::Medals => window(ctx, w, "Medals", 600.0, &mut open, |ui| self.medals(ui, g.as_deref())),
                 Win::Saves => window(ctx, w, "Saved cities", 480.0, &mut open, |ui| menu::saves(self, ui, g.as_deref())),
                 Win::Help => window(ctx, w, "How to play", 560.0, &mut open, |ui| self.help(ui, g.is_some())),
                 _ => {}
@@ -80,6 +84,8 @@ impl App {
                     Topic::Event => Color32::from_rgb(206, 150, 226),
                     Topic::Incident => BAD,
                     Topic::Growth => GOOD,
+                    Topic::Letter => Color32::from_rgb(140, 196, 248),
+                    Topic::Medal => GOLD,
                     _ => DIM,
                 };
                 let r = ui.horizontal(|ui| {
@@ -517,12 +523,19 @@ impl App {
 
     // ------------------------------------------------------------------ help
     fn help(&mut self, ui: &mut Ui, playing: bool) {
-        const PAGES: [(&str, &[(&str, &str)]); 5] = [
+        const PAGES: [(&str, &[(&str, &str)]); 6] = [
             ("The job", &[
                 ("What you do", "You run the roads of a growing region for twenty years: roads, junctions, signals, lanes, tolls, buses. You do not zone, build houses or set taxes."),
                 ("How it is judged", "Briefs ask for a result, not a method. Meeting them raises your reputation, and reputation brings funding. The council also reviews every year."),
                 ("If a brief fails", "You lose reputation and some money, and the next brief comes. The game never ends early."),
                 ("Time", "One day of traffic stands for one month. Costs and income are for the month."),
+            ]),
+            ("People and results", &[
+                ("People you know", "A few residents write to you at the start. Click any vehicle and choose Keep in touch to add its driver. They make their journey every day and tell you how it changes."),
+                ("Results", "Every piece of work is measured before and after. Open Office, then Results, to see how many hours it gives back, or takes."),
+                ("City programmes", "Money can also change how people travel: work from home, night deliveries, recovery patrols and more. Each has a monthly cost."),
+                ("Requests", "Clubs, traders and neighbours ask for help between briefs. Turning them down costs little."),
+                ("Medals", "Twenty-six things to try for, in any order. Medals are kept for all your cities together."),
             ]),
             ("Reading traffic", &[
                 ("Start at the front of the queue", "A queue forms behind its cause. Follow it forwards until the road is clear: the last junction before that is the one to fix."),
@@ -557,7 +570,7 @@ impl App {
             }
         });
         ui.separator();
-        for (h, t) in PAGES[self.open.help_page.min(4)].1 {
+        for (h, t) in PAGES[self.open.help_page.min(5)].1 {
             ui.label(RichText::new(*h).strong().color(GOLD));
             ui.label(*t);
             ui.add_space(4.0);

@@ -159,6 +159,12 @@ impl Game {
         for i in 0..self.story.active.len() {
             let a = &self.story.active[i];
             let p: Vec<Progress> = a.goals.iter().enumerate().map(|(k, g)| self.progress(g, k, &a.base, a.level.get(k).copied())).collect();
+            let mut p = p;
+            if a.fix {
+                // Traffic has its ups and downs. The junction counts as put right only if something was done there.
+                let worked = self.extra.works.iter().any(|w| w.at.distance(a.at) < w.reach + 40.0 && w.parts.iter().any(|t| *t >= a.started));
+                p.push(Progress { text: "Work at the junction".into(), now: if worked { "done" } else { "none yet" }.into(), want: "something changed".into(), done: worked, share: worked as u8 as f32 });
+            }
             // Give a change a month to prove itself.
             let all = p.iter().all(|x| x.done) && now - a.started > 1.0;
             let a = &mut self.story.active[i];

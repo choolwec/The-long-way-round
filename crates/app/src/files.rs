@@ -59,7 +59,11 @@ impl Files {
         v
     }
     pub fn about(g: &Game) -> String {
-        format!("{}, {}, reputation {:.0}, {}", text::date(g.clock()), text::money(g.money.balance), g.reputation.score, g.difficulty.name)
+        if g.is_term() {
+            format!("{}, {}, reputation {:.0}, {}", text::date(g.clock()), text::money(g.money.balance), g.reputation.score, g.difficulty.name)
+        } else {
+            format!("{}, {}, {}", g.extra.way.name(), text::date(g.clock()), g.difficulty.name)
+        }
     }
     pub fn write_save(&self, name: &str, about: &str, bytes: &[u8]) -> Result<PathBuf, String> {
         let p = self.root.join("Saves").join(format!("{}.lwr", safe(name)));
