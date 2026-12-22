@@ -143,6 +143,45 @@ pub fn save_picture(device: &Device, queue: &Queue, tex: &Texture, path: &std::p
     p.write_header().and_then(|mut x| x.write_image_data(&px)).map_err(|e| e.to_string())
 }
 
+/// A window's drawing surface and the graphics card behind it.
+pub struct Gear {
+    pub adapter: Adapter,
+    pub surface: Surface<'static>,
+    pub config: SurfaceConfiguration,
+    pub device: Device,
+    pub queue: Queue,
+}
+pub fn open_device(window: &Arc<Window>, vsync: bool) -> Result<Gear, String> {
+    // Vulkan first, because that is what the game is tested with.
+    let mut said = vec![];
+    let found = [Backends::VULKAN, Backends::DX12, Backends::all()].into_iter().find_map(|b| {
+        let mut d = InstanceDescriptor::new_without_display_handle_from_env();
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            d.backends = b;
+        }
+        let i = Instance::new(d);
+        let surface = i.create_surface(window.clone()).map_err(|e| said.push(e.to_string())).ok()?;
+        let o = RequestAdapterOptions { power_preference: PowerPreference::HighPerformance, compatible_surface: Some(&surface), ..Default::default() };
+        let ad = pollster::block_on(i.request_adapter(&o)).map_err(|e| said.push(e.to_string())).ok()?;
+        let limits = Limits { max_buffer_size: ad.limits().max_buffer_size, ..Limits::default() }.using_resolution(ad.limits());
+        let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_limits: limits, ..Default::default() })).map_err(|e| said.push(e.to_string())).ok()?;
+        Some((surface, ad, dev, queue))
+    });
+    let (surface, ad, dev, queue) = found.ok_or_else(|| format!("No graphics card that can run the game was found. Updating the graphics driver usually helps.\n\n{}", said.join("\n")))?;
+    let caps = surface.get_capabilities(&ad);
+    // The city writes finished colours itself, so the plain formats are the right ones.
+    let format = [TextureFormat::Bgra8Unorm, TextureFormat::Rgba8Unorm].into_iter().find(|f| caps.formats.contains(f)).or(caps.formats.first().copied()).ok_or("The screen offers no picture format.")?;
+    let size = window.inner_size();
+    let mut config = surface.get_default_config(&ad, size.width.max(1), size.height.max(1)).ok_or("The screen cannot be drawn to.")?;
+    config.format = format;
+    config.view_formats = vec![];
+    config.usage = TextureUsages::RENDER_ATTACHMENT | (caps.usages & TextureUsages::COPY_SRC);
+    config.present_mode = if vsync { PresentMode::AutoVsync } else { PresentMode::AutoNoVsync };
+    config.desired_maximum_frame_latency = 2;
+    surface.configure(&dev, &config);
+    Ok(Gear { adapter: ad, surface, config, device: dev, queue })
+}
+
 struct Live {
     window: Arc<Window>,
     surface: Surface<'static>,
@@ -170,33 +209,8 @@ impl Live {
             at = at.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }
         let window = Arc::new(el.create_window(at).map_err(|e| format!("The window could not be opened: {e}"))?);
-        // Vulkan first, because that is what the game is tested with.
-        let mut said = vec![];
-        let found = [Backends::VULKAN, Backends::DX12, Backends::all()].into_iter().find_map(|b| {
-            let mut d = InstanceDescriptor::new_without_display_handle_from_env();
-            if std::env::var_os("WGPU_BACKEND").is_none() {
-                d.backends = b;
-            }
-            let i = Instance::new(d);
-            let surface = i.create_surface(window.clone()).map_err(|e| said.push(e.to_string())).ok()?;
-            let o = RequestAdapterOptions { power_preference: PowerPreference::HighPerformance, compatible_surface: Some(&surface), ..Default::default() };
-            let ad = pollster::block_on(i.request_adapter(&o)).map_err(|e| said.push(e.to_string())).ok()?;
-            let limits = Limits { max_buffer_size: ad.limits().max_buffer_size, ..Limits::default() }.using_resolution(ad.limits());
-            let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_limits: limits, ..Default::default() })).map_err(|e| said.push(e.to_string())).ok()?;
-            Some((surface, ad, dev, queue))
-        });
-        let (surface, ad, dev, queue) = found.ok_or_else(|| format!("No graphics card that can run the game was found. Updating the graphics driver usually helps.\n\n{}", said.join("\n")))?;
-        let caps = surface.get_capabilities(&ad);
-        // The city writes finished colours itself, so the plain formats are the right ones.
-        let format = [TextureFormat::Bgra8Unorm, TextureFormat::Rgba8Unorm].into_iter().find(|f| caps.formats.contains(f)).or(caps.formats.first().copied()).ok_or("The screen offers no picture format.")?;
-        let size = window.inner_size();
-        let mut config = surface.get_default_config(&ad, size.width.max(1), size.height.max(1)).ok_or("The screen cannot be drawn to.")?;
-        config.format = format;
-        config.view_formats = vec![];
-        config.usage = TextureUsages::RENDER_ATTACHMENT | (caps.usages & TextureUsages::COPY_SRC);
-        config.present_mode = if app.set.vsync { PresentMode::AutoVsync } else { PresentMode::AutoNoVsync };
-        config.desired_maximum_frame_latency = 2;
-        surface.configure(&dev, &config);
+        let Gear { surface, config, device: dev, queue, .. } = open_device(&window, app.set.vsync)?;
+        let format = config.format;
         let ctx = Context::default();
         let side = dev.limits().max_texture_dimension_2d as usize;
         let input = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, &window, Some(window.scale_factor() as f32), None, Some(side));
@@ -322,31 +336,54 @@ impl ApplicationHandler for Shell {
     }
 }
 
-/// Two roads round a hill, drawn in code so no picture file is needed.
+/// The small picture for the window and the task bar.
 pub fn icon() -> (Vec<u8>, u32) {
-    let n = 64u32;
-    let mut v = Vec::with_capacity((n * n * 4) as usize);
-    for y in 0..n {
-        for x in 0..n {
-            let (px, py) = (x as f32 + 0.5 - 32.0, y as f32 + 0.5 - 32.0);
-            let r = (px * px + py * py).sqrt();
-            let c = if r > 31.0 {
-                [0, 0, 0, 0]
-            } else if (13.0..26.0).contains(&r) && !(px > 0.0 && py > 4.0 && py < 9.0) {
-                if (19.0..20.4).contains(&r) && (py.atan2(px) * 4.0).sin() > 0.0 { [242, 176, 62, 255] } else { [58, 64, 74, 255] }
-            } else if r <= 13.0 {
-                [96, 158, 88, 255]
-            } else {
-                [30, 40, 54, 255]
-            };
-            v.extend(c);
-        }
-    }
-    (v, n)
+    let (s, px) = crate::brand::unpack(include_bytes!("../assets/brand/icon64.png"));
+    (px, s[0] as u32)
 }
 
-/// Opens the game and runs until the player leaves.
-pub fn run() {
+/// How the game was asked to start.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Start {
+    pub play: bool,
+    pub launcher: bool,
+    pub safe: bool,
+    pub load: Option<std::path::PathBuf>,
+}
+impl Start {
+    pub fn read(args: impl Iterator<Item = String>) -> Self {
+        let mut s = Self::default();
+        let mut args = args.peekable();
+        while let Some(a) = args.next() {
+            match a.as_str() {
+                "--play" => s.play = true,
+                "--launcher" => s.launcher = true,
+                "--safe" => (s.safe, s.play) = (true, true),
+                "--load" => (s.load, s.play) = (args.next().map(Into::into), true),
+                // A saved city opened from the file window.
+                f if f.to_lowercase().ends_with(".lwr") => (s.load, s.play) = (Some(f.into()), true),
+                _ => {}
+            }
+        }
+        s
+    }
+}
+
+/// Opens the launcher, or the game itself.
+pub fn main() {
+    let start = Start::read(std::env::args().skip(1));
+    let skip = Settings::load(&Files::find().root).skip_launcher;
+    if !start.play && (start.launcher || !skip) && crate::launch::run() {
+        return;
+    }
+    if !run(start) {
+        // The launcher takes this as a sign to offer help.
+        std::process::exit(3);
+    }
+}
+
+/// Opens the game and runs until the player leaves. False when it ended badly.
+pub fn run(start: Start) -> bool {
     let files = Files::find();
     let log = files.root.join("crash.txt");
     let usual = std::panic::take_hook();
@@ -355,13 +392,26 @@ pub fn run() {
         usual(i);
     }));
     let mut app = App::new(files, Audio::start());
-    app.open_title();
+    if start.safe {
+        app.set.safe();
+    }
+    match start.load {
+        Some(p) => app.begin_load(p),
+        None => {
+            app.intro = (!start.safe && !app.set.calm).then_some(0.0);
+            app.open_title();
+        }
+    }
+    app.start_music();
     let say = |t: &str| {
         rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(NAME).set_description(t).show();
     };
     let el = match EventLoop::new() {
         Ok(e) => e,
-        Err(e) => return say(&format!("The game could not start: {e}")),
+        Err(e) => {
+            say(&format!("The game could not start: {e}"));
+            return false;
+        }
     };
     el.set_control_flow(ControlFlow::Poll);
     let mut shell = Shell { app, live: None, trouble: None };
@@ -378,11 +428,20 @@ pub fn run() {
     if let Some(t) = &shell.trouble {
         say(t);
     }
+    shell.trouble.is_none()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ways_to_start() {
+        let s = |a: &[&str]| Start::read(a.iter().map(|x| x.to_string()));
+        assert_eq!(s(&[]), Start::default());
+        assert!(s(&["--safe"]).play && s(&["--safe"]).safe);
+        assert_eq!(s(&["--play", "--load", "a b.lwr"]).load, Some("a b.lwr".into()));
+        assert_eq!(s(&["C:\\x\\My city.LWR"]).load, Some("C:\\x\\My city.LWR".into()));
+    }
     #[test]
     fn a_slow_computer_gets_a_smaller_picture_and_a_fast_one_gets_it_back() {
         let mut w = Watch::default();

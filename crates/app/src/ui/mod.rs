@@ -41,6 +41,7 @@ pub enum Win {
     Music,
     Settings,
     Saves,
+    Credits,
     Help,
     RoadDesigner,
 }
@@ -182,7 +183,52 @@ pub fn colour32(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
+/// How long ago something was saved, in words.
+pub fn ago(t: std::time::SystemTime) -> String {
+    t.elapsed().map_or(String::new(), |d| match d.as_secs() / 60 {
+        0..=1 => "Saved just now".into(),
+        m @ 2..=119 => format!("Saved {m} minutes ago"),
+        m @ 120..=2879 => format!("Saved {} hours ago", m / 60),
+        m => format!("Saved {} days ago", m / 1440),
+    })
+}
+
 impl App {
+    /// The logo on black, then the title screen behind it. Any key or click ends it.
+    fn opening(&mut self, ctx: &Context) {
+        let Some(t) = self.intro else { return };
+        let skip = ctx.input(|i| i.pointer.any_click() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
+        // Loading may take a moment; the logo stays until there is something to show.
+        let ready = self.coming.is_none();
+        let t = if skip && t < 3.6 { 3.6 } else { t };
+        const END: f32 = 4.6;
+        if t >= END && ready {
+            self.intro = None;
+            return;
+        }
+        self.intro = Some((t + ctx.input(|i| i.stable_dt).min(0.05)).min(if ready { END } else { 3.6 }));
+        let r = ctx.content_rect();
+        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Debug, Id::unique("opening")));
+        let ramp = |a: f32, b: f32| { let x = ((t - a) / (b - a)).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+        let out = 1.0 - ramp(3.6, END);
+        p.rect_filled(r, 0.0, Color32::from_rgb(8, 11, 17).gamma_multiply(out));
+        let x = crate::brand::picture(ctx, crate::brand::Art::Logo);
+        let wide = (r.width() * 0.5).min(760.0) * (0.96 + 0.04 * ramp(0.0, 3.6));
+        let size = vec2(wide, wide * x.resolution_vec2().y / x.resolution_vec2().x);
+        let at = egui::Rect::from_center_size(r.center() - vec2(0.0, 16.0), size);
+        p.image(x.id(), at, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE.gamma_multiply(ramp(0.2, 1.2) * out));
+        // A road is laid under the name.
+        let y = at.bottom() + 26.0;
+        let long = wide * ramp(0.7, 2.3);
+        p.rect_filled(egui::Rect::from_min_size(egui::pos2(at.left(), y), vec2(long, 12.0)), 2.0, Color32::from_rgb(57, 66, 79).gamma_multiply(out));
+        let mut d = 8.0;
+        while d + 16.0 < long {
+            p.rect_filled(egui::Rect::from_min_size(egui::pos2(at.left() + d, y + 5.0), vec2(16.0, 2.0)), 0.0, GOLD.gamma_multiply(out));
+            d += 28.0;
+        }
+        p.text(egui::pos2(r.center().x, y + 44.0), Align2::CENTER_CENTER, "Everybody is going somewhere. Get them there.", egui::FontId::proportional(17.0), INK.gamma_multiply(ramp(1.6, 2.6) * out));
+        ctx.request_repaint();
+    }
     pub(crate) fn interface(&mut self, ctx: &Context, game: Option<&mut Game>) {
         match self.screen {
             Screen::Title => self.title(ctx, game.as_deref()),
@@ -207,6 +253,7 @@ impl App {
         }
         self.dialogs(ctx);
         self.toast_list(ctx);
+        self.opening(ctx);
     }
 
     fn top_bar(&mut self, ctx: &Context, g: &mut Game) {

@@ -107,6 +107,8 @@ pub struct App {
     pub toasts: Vec<Toast>,
     pub asks: Vec<Ask>,
     pub hidden: bool,
+    /// Seconds into the opening pictures, while they run.
+    pub intro: Option<f32>,
     pub follow: bool,
     pub show_day: bool,
     pub show_same: bool,
@@ -160,6 +162,7 @@ impl App {
             toasts: vec![],
             asks: vec![],
             hidden: false,
+            intro: None,
             follow: false,
             show_day: false,
             show_same: false,
@@ -194,10 +197,16 @@ impl App {
             profile_at: 0.0,
         };
         a.tell_audio();
-        if let Some(f) = a.set.music_folder.clone() {
-            a.audio.folder(f);
-        }
         a
+    }
+    /// The player's own folder if there is one, otherwise the game's soundtrack.
+    pub fn start_music(&self) {
+        if let Some(f) = self.set.music_folder.clone().filter(|f| f.is_dir()) {
+            self.audio.folder(f);
+        } else if self.set.soundtrack && let Some(f) = Files::soundtrack() {
+            self.audio.folder(f);
+            self.audio.play(0);
+        }
     }
     /// A city to look at behind the title.
     pub fn open_title(&mut self) {

@@ -167,6 +167,11 @@ pub struct Settings {
     pub max_vehicles: u32,
     pub pause_on_urgent: bool,
     pub tutorial_done: bool,
+    /// Starts the game without the launcher.
+    pub skip_launcher: bool,
+    pub launcher_returns: bool,
+    /// Plays the game's own soundtrack when no folder has been chosen.
+    pub soundtrack: bool,
     pub keys: BTreeMap<Act, Bind>,
 }
 impl Default for Settings {
@@ -196,6 +201,9 @@ impl Default for Settings {
             max_vehicles: 10_000,
             pause_on_urgent: false,
             tutorial_done: false,
+            skip_launcher: false,
+            launcher_returns: false,
+            soundtrack: true,
             keys: Default::default(),
         }
     }
@@ -206,6 +214,10 @@ impl Settings {
         s.text_size = s.text_size.clamp(0.7, 2.0);
         s.max_vehicles = s.max_vehicles.clamp(2_000, 20_000);
         s
+    }
+    /// The simplest picture there is, for when something is wrong. Lasts until the settings are changed again.
+    pub fn safe(&mut self) {
+        (self.preset, self.adapt, self.shadows, self.full_screen, self.vsync, self.max_vehicles) = (Preset::Feel, true, false, false, true, 5_000);
     }
     pub fn save(&self, dir: &Path) {
         if let Ok(t) = serde_json::to_string_pretty(self) {

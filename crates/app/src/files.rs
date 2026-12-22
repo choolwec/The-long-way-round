@@ -43,6 +43,11 @@ impl Files {
         }
         Self { root }
     }
+    /// The game's own music, beside the program.
+    pub fn soundtrack() -> Option<PathBuf> {
+        let d = std::env::current_exe().ok()?.parent()?.join("Soundtrack");
+        d.is_dir().then_some(d)
+    }
     pub fn saves(&self) -> Vec<Saved> {
         let mut v: Vec<Saved> = std::fs::read_dir(self.root.join("Saves"))
             .into_iter()

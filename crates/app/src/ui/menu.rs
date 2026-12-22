@@ -24,8 +24,15 @@ fn seed_of(s: &str) -> u64 {
 }
 
 impl App {
-    pub(super) fn title(&mut self, ctx: &Context, _game: Option<&Game>) {
+    pub(super) fn title(&mut self, ctx: &Context, game: Option<&Game>) {
+        if game.is_none() || self.coming.is_some() {
+            // A picture of the game until there is a city to look at.
+            crate::brand::backdrop(ctx, &ctx.layer_painter(egui::LayerId::background()), ctx.content_rect(), crate::brand::Art::Dusk, 0.5, 1.0);
+        }
         if self.open.new_game.is_some() {
+            if self.pressed(ctx, crate::settings::Act::Inspect) {
+                self.open.new_game = None;
+            }
             return self.new_game(ctx);
         }
         if self.pressed(ctx, crate::settings::Act::Inspect) {
@@ -34,12 +41,10 @@ impl App {
         egui::Area::new(Id::unique("title")).anchor(Align2::LEFT_CENTER, vec2(70.0, 0.0)).show(ctx, |ui| {
             card().inner_margin(28).show(ui, |ui| {
                 ui.set_width(300.0);
-                ui.label(RichText::new("The Long").size(42.0).family(super::bold()).strong());
-                ui.label(RichText::new("Way Round").size(42.0).family(super::bold()).strong().color(GOLD));
-                ui.add_space(2.0);
-                ui.label(dim("Everybody is going somewhere. Get them there."));
-                ui.add_space(16.0);
-                let wide = |t: &str| egui::Button::new(RichText::new(t).size(17.0)).min_size(vec2(300.0, 38.0));
+                let logo = crate::brand::picture(ctx, crate::brand::Art::Logo);
+                ui.add(egui::Image::new((logo.id(), vec2(300.0, 300.0 * logo.resolution_vec2().y / logo.resolution_vec2().x))));
+                ui.add_space(10.0);
+                let wide = |t: &str| egui::Button::new(RichText::new(t).size(17.0)).min_size(vec2(300.0, 34.0));
                 if !self.open.designs_read {
                     self.open.designs_read = true;
                     self.open.designs = self.files.designs().into_iter().map(std::sync::Arc::new).collect();
@@ -54,7 +59,7 @@ impl App {
                     self.open.wins.clear();
                     self.open.new_game = Some(Default::default());
                 }
-                for (t, w) in [("Saved cities", Win::Saves), ("Medals", Win::Medals), ("Settings", Win::Settings), ("Music", Win::Music), ("How to play", Win::Help)] {
+                for (t, w) in [("Saved cities", Win::Saves), ("Medals", Win::Medals), ("Settings", Win::Settings), ("Music", Win::Music), ("How to play", Win::Help), ("Credits", Win::Credits)] {
                     if ui.add(wide(t)).clicked() {
                         let on = self.open.has(w);
                         self.open.wins.clear();
@@ -74,6 +79,9 @@ impl App {
                     });
                 }
             });
+        });
+        egui::Area::new(Id::unique("version")).anchor(Align2::RIGHT_BOTTOM, vec2(-14.0, -10.0)).show(ctx, |ui| {
+            ui.label(RichText::new(format!("Version {}", crate::brand::VERSION)).small().color(egui::Color32::WHITE).background_color(egui::Color32::from_black_alpha(110)));
         });
         self.loose_windows(ctx, None);
     }
@@ -198,7 +206,11 @@ impl App {
         ];
         let screen = ctx.content_rect();
         if game.is_none() {
-            ctx.layer_painter(egui::LayerId::background()).rect_filled(screen, 0.0, egui::Color32::from_rgb(17, 22, 30));
+            use crate::brand::Art;
+            let p = ctx.layer_painter(egui::LayerId::background());
+            p.rect_filled(screen, 0.0, egui::Color32::from_rgb(17, 22, 30));
+            let n = self.city_name.bytes().map(|b| b as usize).sum::<usize>();
+            crate::brand::backdrop(ctx, &p, screen, [Art::Dusk, Art::River, Art::Streets][n % 3], 0.5, 0.85);
         }
         egui::Area::new(Id::unique("settling")).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -60.0)).show(ctx, |ui| {
             card().inner_margin(20).show(ui, |ui| {
@@ -292,13 +304,7 @@ pub(super) fn saves(app: &mut App, ui: &mut egui::Ui, g: Option<&Game>) {
                 ui.vertical(|ui| {
                     ui.set_width(330.0);
                     ui.label(RichText::new(&s.name).strong());
-                    let ago = s.when.elapsed().map_or(String::new(), |d| match d.as_secs() / 60 {
-                        0..=1 => "just now".into(),
-                        m @ 2..=119 => format!("{m} minutes ago"),
-                        m @ 120..=2879 => format!("{} hours ago", m / 60),
-                        m => format!("{} days ago", m / 1440),
-                    });
-                    ui.label(dim(format!("{}\nSaved {ago}", s.about)).small());
+                    ui.label(dim(format!("{}\n{}", s.about, super::ago(s.when))).small());
                 });
                 if ui.button("Open").clicked() {
                     go = Some(s.path.clone());

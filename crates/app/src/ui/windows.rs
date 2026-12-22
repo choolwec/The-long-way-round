@@ -46,6 +46,10 @@ impl App {
                 Win::Music => window(ctx, w, "Music", 400.0, &mut open, |ui| self.music(ui)),
                 Win::Settings => window(ctx, w, "Settings", 520.0, &mut open, |ui| self.settings(ui, g.as_deref_mut())),
                 Win::Medals => window(ctx, w, "Medals", 600.0, &mut open, |ui| self.medals(ui, g.as_deref())),
+                Win::Credits => window(ctx, w, "Credits", 460.0, &mut open, |ui| {
+                    ui.set_height(520.0);
+                    crate::launch::credits(ui)
+                }),
                 Win::Saves => window(ctx, w, "Saved cities", 480.0, &mut open, |ui| menu::saves(self, ui, g.as_deref())),
                 Win::Help => window(ctx, w, "How to play", 560.0, &mut open, |ui| self.help(ui, g.is_some())),
                 _ => {}
@@ -344,6 +348,12 @@ impl App {
             {
                 self.audio.folder(p.clone());
                 self.set.music_folder = Some(p);
+            }
+            if self.set.music_folder.is_some() && crate::files::Files::soundtrack().is_some() && ui.button("Game soundtrack").on_hover_text("Go back to the music that came with the game").clicked() {
+                self.set.music_folder = None;
+                self.set.soundtrack = true;
+                self.start_music();
+                self.save_settings();
             }
             if let Some(f) = &s.folder {
                 ui.add(egui::Label::new(dim(f.display().to_string()).small()).truncate());
