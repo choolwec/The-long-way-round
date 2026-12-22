@@ -91,6 +91,38 @@ fn pane(f: vec2f, lo: vec2f, hi: vec2f, w: vec2f) -> f32 {
             }
             case 8u: { s.albedo *= 0.85 + dirt.r * 0.25; }
             case 15u: { s.albedo *= 0.8 + dirt.r * 0.35; }
+            case 16u: { // marked bays, four rows with aisles
+                let row = abs(abs(i.q.x) / i.size.x - 0.46);
+                let bay = abs(fract((i.q.y + i.size.y - 0.6) / 2.6) - 0.5) * 2.6;
+                let line = (1.0 - smoothstep(0.05, 0.05 + uw + zw + fwidth(i.q.y), 1.3 - bay)) * step(0.1, row) * step(row, 0.45);
+                s.albedo = mix(s.albedo * (0.8 + dirt.r * 0.35), i.col2, line * 0.8);
+            }
+            case 17u: { // lawns between crossing paths
+                let q = i.q.xy;
+                let walk = min(min(abs(q.x), abs(q.y)), abs(length(q) - 9.0) + 0.35);
+                let edge = min(i.size.x - abs(q.x), i.size.y - abs(q.y));
+                let path = max(1.0 - smoothstep(1.2, 1.35 + fwidth(walk), walk), 1.0 - smoothstep(1.0, 1.15 + fwidth(edge), edge));
+                s.albedo = mix(i.col * (0.75 + dirt.r * 0.5), i.col2 * (0.85 + dirt.g * 0.3), path);
+            }
+            case 18u: { // rows of plants
+                let fade = 1.0 - smoothstep(0.25, 0.9, fwidth(i.q.x));
+                let row = smoothstep(0.1, 0.75, sin(i.q.x * 4.4 + dirt.g * 1.2) * 0.5 + 0.5);
+                let grown = 0.55 + 0.6 * dirt.r;
+                s.albedo = mix(i.col, i.col2 * grown, mix(0.62, row, fade));
+            }
+            case 19u: { // still water
+                s.albedo *= 0.85 + 0.25 * dirt.g;
+                s.gloss = 0.85;
+            }
+            case 20u: { // painted court or panels: a frame and a middle line in each half
+                let q = vec2f(i.q.x, abs(i.q.y) - i.size.y * 0.5);
+                let h = vec2f(i.size.x * 0.72, i.size.y * 0.4);
+                let e = abs(abs(q) - h);
+                let inside = step(abs(q.x), h.x + 0.1) * step(abs(q.y), h.y + 0.1);
+                let line = min(min(e.x, e.y), min(abs(q.x) + step(h.y * 0.55, abs(q.y)) * 9.0, abs(abs(q.y) - h.y * 0.55)));
+                s.albedo = mix(i.col2, s.albedo * (0.88 + dirt.r * 0.2), max(smoothstep(0.05, 0.12 + fwidth(i.q.x) + fwidth(i.q.y), line), 1.0 - inside));
+                s.gloss = 0.1;
+            }
             default: { s.albedo = mix(vec3f(0.24, 0.23, 0.22), i.col, 0.25) * (0.75 + dirt.r * 0.5); }
         }
         s.albedo *= 1.0 - wet * 0.3;

@@ -1,0 +1,622 @@
+//! What fills the land between buildings: parks, pitches, car parks, yards and farms.
+//! All of it is scenery, and the same map always gets the same yards.
+use crate::ground::Ground;
+use crate::houses::*;
+use crate::mesh::rgb;
+use crate::roads::TreeSpot;
+use lwr_core::geom::Obb;
+use lwr_core::grid::Aabb;
+use lwr_core::*;
+use lwr_world::terrain::HALF;
+use lwr_world::{AreaMap, LaneGraph, World};
+use rayon::prelude::*;
+
+/// People and animals that belong to a yard. They are drawn only near the camera.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Life {
+    /// Standing about and talking.
+    Stand,
+    Child,
+    /// One side of a ball game; `size` is the half-length of the pitch.
+    Player,
+    Cow,
+    /// A lorry at rest.
+    Truck,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
+    pub pos: Vec3,
+    pub dir: Vec2,
+    pub life: Life,
+    pub size: Vec2,
+}
+
+pub struct Yard {
+    pub at: Vec2,
+    pub parts: Parts,
+    pub bays: Vec<(Vec3, Vec2)>,
+    pub spots: Vec<Spot>,
+    pub trees: Vec<TreeSpot>,
+    /// Ground taken, so that wild trees keep off.
+    pub obb: Obb,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    CarPark,
+    Park,
+    Plaza,
+    Playground,
+    Pitch,
+    Chapel,
+    Plots,
+    Stalls,
+    Pool,
+    Containers,
+    Tanks,
+    LorryPark,
+    Heaps,
+    Substation,
+    Farm,
+    Field,
+    Solar,
+    WaterTower,
+    Mast,
+    Fuel,
+    Courts,
+    Site,
+}
+use Kind::*;
+impl Kind {
+    fn flexes(self) -> bool {
+        matches!(self, CarPark | Park | Plaza | Pitch | Plots | Field | LorryPark | Solar)
+    }
+    /// Half-depth and half-width, metres.
+    fn size(self) -> Vec2 {
+        let (a, b) = match self {
+            CarPark => (15.0, 21.0),
+            Park => (18.0, 21.0),
+            Plaza => (10.0, 12.0),
+            Playground => (8.0, 9.0),
+            Pitch => (13.0, 20.0),
+            Chapel => (13.0, 9.0),
+            Plots => (9.0, 12.0),
+            Stalls => (8.0, 11.0),
+            Pool => (6.5, 8.0),
+            Containers => (12.0, 17.0),
+            Tanks => (11.0, 14.0),
+            LorryPark => (13.0, 20.0),
+            Heaps => (10.0, 14.0),
+            Substation => (9.0, 11.0),
+            Farm => (18.0, 21.0),
+            Field => (21.0, 23.0),
+            Solar => (17.0, 22.0),
+            WaterTower => (5.0, 5.0),
+            Mast => (4.0, 4.0),
+            Fuel => (10.0, 14.0),
+            Courts => (10.0, 18.0),
+            Site => (7.0, 7.0),
+        };
+        vec2(a, b)
+    }
+}
+
+const STEP: f32 = 38.0;
+pub const LOTS: u32 = 16;
+pub const GARDEN: u32 = 17;
+pub const CROPS: u32 = 18;
+pub const POOL: u32 = 19;
+pub const COURT: u32 = 20;
+
+pub fn all(w: &World, g: &LaneGraph, ground: &Ground) -> Vec<Yard> {
+    let n = (2.0 * HALF / STEP) as usize;
+    let mut v: Vec<Option<Yard>> = (0..n * n).into_par_iter().map(|k| one(w, g, ground, k, n)).collect();
+    // A large yard may lean over into the next squares: the first one keeps the ground.
+    for k in 0..n * n {
+        let Some(o) = v[k].as_ref().map(|y| Obb { half: y.obb.half + 0.6, ..y.obb }) else { continue };
+        let (i, j) = ((k % n) as i32, (k / n) as i32);
+        let clash = (-2..=0).flat_map(|b| (-2..=2).map(move |a| (a, b))).filter(|(a, b)| *b < 0 || *a < 0).any(|(a, b)| {
+            let (x, y) = (i + a, j + b);
+            x >= 0 && y >= 0 && x < n as i32 && v[y as usize * n + x as usize].as_ref().is_some_and(|y| y.obb.overlaps(&o))
+        });
+        if clash {
+            v[k] = None;
+        }
+    }
+    v.into_iter().flatten().collect()
+}
+
+fn one(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize) -> Option<Yard> {
+    let mut r = Rng::new(hash2(w.seed ^ 0x9a7d, k as u64));
+    let mid = (vec2((k % n) as f32, (k / n) as f32) + Vec2::splat(0.5)) * STEP - Vec2::splat(HALF);
+    let c = w.areas.cells[AreaMap::index(mid.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))];
+    // First the pieces that suit the place, most wanted first, then small ones for tight corners.
+    let (chance, list): (f32, &[(Kind, f32)]) = match c.kind {
+        AreaType::Commercial => (0.97, &[(CarPark, 3.0), (Park, 2.4), (Plaza, 2.2), (Stalls, 1.2), (Fuel, 0.8), (Courts, 0.5), (Site, 0.3)]),
+        AreaType::Residential if c.level <= 1 => (0.85, &[(Pitch, 1.6), (Plots, 2.4), (Stalls, 2.0), (Chapel, 0.8), (Playground, 0.6), (WaterTower, 0.8), (Fuel, 0.2)]),
+        AreaType::Residential => (0.92, &[(Park, 2.4), (Playground, 1.6), (Pitch, 1.1), (CarPark, 1.3), (Pool, 1.6), (Plots, 0.7), (Chapel, 0.7), (Courts, 0.8), (Stalls, 0.5), (Fuel, 0.3)]),
+        AreaType::Industry => (0.97, &[(Containers, 2.6), (LorryPark, 2.4), (Tanks, 1.5), (Heaps, 1.6), (Substation, 0.8), (CarPark, 0.9), (WaterTower, 0.3), (Mast, 0.3)]),
+        AreaType::Countryside => (0.30, &[(Field, 3.2), (Farm, 1.5), (Plots, 0.6), (Solar, 0.25), (Mast, 0.12), (Pitch, 0.2)]),
+        AreaType::Escarpment => (0.12, &[(Pool, 0.5), (Plaza, 0.3), (Farm, 0.4), (Mast, 0.1)]),
+        AreaType::Water => return None,
+    };
+    if !r.chance(chance) {
+        return None;
+    }
+    let weights: Vec<f32> = list.iter().map(|x| x.1).collect();
+    let first = list[r.weighted(&weights)].0;
+    let small: &[Kind] = match c.kind {
+        AreaType::Commercial => &[Park, CarPark, Plaza, Stalls, Site],
+        AreaType::Industry => &[LorryPark, Heaps, Substation, WaterTower],
+        AreaType::Residential if c.level <= 1 => &[Plots, Stalls, Playground, WaterTower],
+        AreaType::Residential => &[Park, Playground, Pool, Plots],
+        _ => &[],
+    };
+    for (i, kind) in [first].into_iter().chain(small.iter().copied()).enumerate() {
+        for turn in 0..if i == 0 { 9 } else { 6 } {
+            // Some kinds may shrink to fit the gap.
+            let k = if kind.flexes() { [1.0, 0.8, 0.62][turn % 3] } else { 1.0 };
+            // Rows of parked vehicles keep their depth.
+            let half = kind.size() * vec2(if matches!(kind, CarPark | LorryPark) { 1.0 } else { k }, k);
+            let at = mid + if turn == 0 { Vec2::ZERO } else { vec2(r.range(-0.42, 0.42), r.range(-0.42, 0.42)) * STEP };
+            let dir = match g.nearest_seg(at, 90.0, |s| w.net.seg(s).structure == Structure::Ground && g.seg(s).is_some()) {
+                Some((s, _, _)) => {
+                    let q = g.seg(s)?;
+                    let (p, _) = q.centre.nearest(at);
+                    // Face the road squarely.
+                    let d = q.centre.dir(p);
+                    let l = lwr_core::geom::left_of(d);
+                    if (q.centre.pos(p) - at).dot(l) > 0.0 { l } else { -l }
+                }
+                None => Vec2::from_angle(r.range(0.0, 6.28)),
+            };
+            let o = Obb { c: at, dir, half };
+            if let Some((lo, hi)) = fits(w, g, ground, &o) {
+                let mut y = Yard { at, obb: o, parts: Default::default(), bays: vec![], spots: vec![], trees: vec![] };
+                build(kind, &mut y, lo, hi, &mut r, c.level);
+                return Some(y);
+            }
+        }
+    }
+    None
+}
+
+/// Lowest and highest land under a free plot, or nothing if it is taken, wet or steep.
+fn fits(w: &World, g: &LaneGraph, ground: &Ground, o: &Obb) -> Option<(f32, f32)> {
+    let side = lwr_core::geom::left_of(o.dir);
+    let (nx, ny) = ((o.half.x / 2.5).ceil() as i32, (o.half.y / 2.5).ceil() as i32);
+    let bb = Aabb::of(o.corners()).grow(4.0);
+    let houses = w.grid.query(&bb);
+    let roads: Vec<_> = g.grid.query(&bb.grow(20.0)).into_iter().filter(|s| w.net.seg(*s).structure != Structure::Tunnel).filter_map(|s| g.seg(s).map(|q| (q, w.net.road(s).half()))).collect();
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for i in -nx..=nx {
+        for j in -ny..=ny {
+            let p = o.c + o.dir * (o.half.x * i as f32 / nx as f32) + side * (o.half.y * j as f32 / ny as f32);
+            if p.abs().max_element() > HALF - 5.0 || houses.iter().any(|b| w.buildings[*b].obb.distance(p) < 3.2) || roads.iter().any(|(q, h)| q.centre.nearest(p).1 < h + 2.2) {
+                return None;
+            }
+            if i.abs() == nx || j.abs() == ny || (i, j) == (0, 0) {
+                let z = ground.sample(p);
+                (lo, hi) = (lo.min(z), hi.max(z));
+            }
+        }
+    }
+    (lo > 2.0 && hi - lo < 1.5).then_some((lo, hi))
+}
+
+fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
+    let (a, b) = (y.obb.half.x, y.obb.half.y);
+    let (o, x) = (y.obb.c, y.obb.dir);
+    let side = lwr_core::geom::left_of(x);
+    // Ground level of the plot, and how far a slab reaches down.
+    let z = hi + 0.06;
+    let deep = hi - lo + 0.5;
+    let world = move |px: f32, py: f32, pz: f32| (o + x * px + side * py).extend(z + pz);
+    let seed = r.u64();
+    let Yard { parts, bays, spots, trees, .. } = y;
+    let mut f = Frame { out: parts, o: o.extend(z), x, seed: seed as u32 };
+    let slab = |f: &mut Frame, style: u32, c: u32, c2: u32| f.put(false, Shape::Box, [0.0, 0.0, -deep], [a, b], deep, style, rgb(c), rgb(c2));
+    let mut tree = |px: f32, py: f32, kind: u8, r: &mut Rng| trees.push(TreeSpot { pos: world(px, py, -0.1), kind, size: r.range(0.75, 1.2), seed: r.u64() });
+    let mut life = |px: f32, py: f32, l: Life, d: Vec2| spots.push(Spot { pos: world(px, py, 0.02), dir: d, life: l, size: vec2(a, b) });
+    let any = |r: &mut Rng| Vec2::from_angle(r.range(0.0, 6.28));
+    const BRIGHT: [u32; 7] = [0xc8452f, 0x2f7f5a, 0x2c5fa0, 0xd9a32a, 0x7a3f82, 0x1f8c94, 0xe07a2f];
+    match kind {
+        CarPark => {
+            slab(&mut f, LOTS, 0x55575a, 0xd8d8d2);
+            // Two double rows with an aisle between them.
+            for row in [-0.74f32, -0.18, 0.18, 0.74] {
+                let mut py = -b + 1.9;
+                while py < b - 1.2 {
+                    if (py.abs() - b * 0.5).abs() > 0.01 {
+                        bays.push((world(row * a, py, 0.02), x * if row < 0.0 && row > -0.5 || row > 0.5 { 1.0 } else { -1.0 }));
+                    }
+                    py += 2.6;
+                }
+            }
+            f.plain(false, [a - 1.2, b - 1.4, 0.0], [0.9, 0.9], 2.4, 0xd8d2c4);
+            f.plain(true, [a - 1.2, b - 1.4, 2.4], [1.2, 1.2], 0.15, 0x2c5fa0);
+            f.plain(true, [a - 0.5, -b + 1.0, 0.0], [0.08, 0.08], 3.2, 0x7a8088);
+            f.plain(true, [a - 0.5, -b + 1.0, 2.6], [0.06, 0.6], 1.1, 0x2c5fa0);
+        }
+        Park => {
+            slab(&mut f, GARDEN, 0x4e6e32, 0xcdb58c);
+            // A fountain, statue or bandstand in the middle.
+            match r.below(3) {
+                0 => {
+                    f.put(false, Shape::Drum, [0.0, 0.0, 0.0], [3.0, 3.0], 0.6, PLAIN, rgb(0xb8b0a4), rgb(0xb8b0a4));
+                    f.put(true, Shape::Drum, [0.0, 0.0, 0.02], [2.6, 2.6], 0.62, POOL, rgb(0x4fa6bd), rgb(0x4fa6bd));
+                    f.put(true, Shape::Drum, [0.0, 0.0, 0.6], [0.4, 0.4], 1.6, PLAIN, rgb(0xc9c2b4), rgb(0xc9c2b4));
+                    f.put(true, Shape::Drum, [0.0, 0.0, 2.0], [1.1, 1.1], 0.2, PLAIN, rgb(0xc9c2b4), rgb(0xc9c2b4));
+                }
+                1 => {
+                    for q in 0..6 {
+                        let v = Vec2::from_angle(q as f32 * 1.047) * 2.9;
+                        f.plain(true, [v.x, v.y, 0.4], [0.1, 0.1], 2.8, 0xe8e4da);
+                    }
+                    f.put(false, Shape::Drum, [0.0, 0.0, 0.0], [3.3, 3.3], 0.45, PLAIN, rgb(0xc4b59c), rgb(0xc4b59c));
+                    f.put(false, Shape::Hip, [0.0, 0.0, 3.2], [3.4, 3.4], 1.6, TILES, rgb(0x8e4a35), rgb(0x8e4a35));
+                }
+                _ => {
+                    f.plain(false, [0.0, 0.0, 0.0], [1.5, 1.5], 1.4, 0xa8a49c);
+                    f.plain(false, [0.0, 0.0, 1.4], [0.35, 0.5], 2.4, 0x5f6a52);
+                    f.plain(true, [0.0, 0.0, 3.8], [0.28, 0.28], 0.5, 0x5f6a52);
+                }
+            }
+            for (sx, sy) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let c = [0xd8456a, 0xe8b52f, 0x8a4fb0, 0xe86a2f][r.below(4)];
+                f.put(true, Shape::Box, [sx * 5.0, sy * 5.0, 0.0], [1.4, 1.4], 0.42, PLAIN, rgb(c), rgb(c));
+                f.plain(true, [sx * 2.0, sy * 8.0, 0.4], [0.25, 0.9], 0.08, 0x8a6a48);
+                f.plain(true, [sx * 2.0, sy * 8.0, 0.0], [0.18, 0.7], 0.4, 0x5a5f64);
+                for _ in 0..3 {
+                    let (px, py) = (sx * r.range(0.42, 0.92) * a, sy * r.range(0.42, 0.93) * b);
+                    let kind = [1, 1, 0, 2][r.below(4)];
+                    tree(px, py, kind, r);
+                }
+                for _ in 0..r.int(1, 3) {
+                    let (px, py) = (sx * r.range(1.0, 7.0), sy * r.range(1.5, 14.0));
+                    let d = any(r);
+                    life(px, py, if r.chance(0.3) { Life::Child } else { Life::Stand }, d);
+                }
+            }
+        }
+        Plaza => {
+            slab(&mut f, PLOT, 0xc9bda6, 0xc9bda6);
+            for i in 0..3 {
+                for j in 0..3 {
+                    if r.chance(0.25) {
+                        continue;
+                    }
+                    let (px, py) = ((i as f32 - 1.0) * a * 0.6, (j as f32 - 1.0) * b * 0.6);
+                    let c = BRIGHT[r.below(7)];
+                    umbrella(&mut f, px, py, c);
+                    f.put(true, Shape::Drum, [px, py, 0.0], [0.6, 0.6], 0.75, PLAIN, rgb(0xe8e2d4), rgb(0xe8e2d4));
+                    for _ in 0..r.int(0, 4) {
+                        let d = any(r);
+                        life(px + d.x * 1.1, py + d.y * 1.1, Life::Stand, -(x * d.x + side * d.y));
+                    }
+                }
+            }
+            for s in [1.0f32, -1.0] {
+                f.plain(true, [a * 0.9 * s, 0.0, 0.0], [0.7, 0.7], 0.7, 0x9c9690);
+                tree(a * 0.9 * s, b * 0.9, 1, r);
+                tree(a * 0.9 * s, -b * 0.9, 2, r);
+            }
+        }
+        Playground => {
+            slab(&mut f, PLOT, 0xd2b27a, 0xd2b27a);
+            fence(&mut f, a, b, 0x3f7f5a, 0.9);
+            // Swings, a slide and a climbing frame.
+            for s in [1.0f32, -1.0] {
+                f.plain(true, [-a * 0.5, s * 2.4 - 3.0, 0.0], [0.7, 0.07], 2.3, 0xc8452f);
+                f.plain(true, [-a * 0.5, s * 0.9 - 3.0, 0.45], [0.2, 0.3], 0.07, 0x33363a);
+            }
+            f.plain(true, [-a * 0.5, -3.0, 2.3], [0.08, 2.5], 0.1, 0xc8452f);
+            f.plain(true, [a * 0.35, 3.4, 0.0], [0.8, 0.8], 1.9, 0x2c5fa0);
+            f.put(true, Shape::Hip, [a * 0.35, 3.4, 3.1], [1.1, 1.1], 0.9, PLAIN, rgb(0xd9a32a), rgb(0xd9a32a));
+            for k in 0..4 {
+                f.plain(true, [a * 0.35, 1.9 - k as f32 * 0.75, 0.0], [0.4, 0.38], 1.5 - k as f32 * 0.4, 0xe0e4e4);
+            }
+            f.put(true, Shape::Drum, [a * 0.4, -4.5, 0.2], [1.5, 1.5], 0.12, PLAIN, rgb(0x7a3f82), rgb(0x7a3f82));
+            for _ in 0..r.int(3, 8) {
+                let (px, py, d) = (r.range(-a, a) * 0.8, r.range(-b, b) * 0.8, any(r));
+                life(px, py, if r.chance(0.75) { Life::Child } else { Life::Stand }, d);
+            }
+        }
+        Pitch => {
+            let dirt = level <= 1;
+            slab(&mut f, PITCH, if dirt { 0x9a7450 } else { 0x4a6c30 }, 0xdcdcd2);
+            for s in [1.0f32, -1.0] {
+                for q in [1.0f32, -1.0] {
+                    f.plain(true, [q * 1.9, s * b * 0.9, 0.0], [0.06, 0.06], 2.1, 0xf2f2ee);
+                }
+                f.plain(true, [0.0, s * b * 0.9, 2.1], [1.95, 0.06], 0.1, 0xf2f2ee);
+            }
+            if r.chance(0.75) {
+                for k in 0..14 {
+                    life((k % 7) as f32 / 3.0 * a * 0.4 - a * 0.4, if k < 7 { b * 0.3 } else { -b * 0.3 }, Life::Player, x);
+                }
+                for _ in 0..r.int(4, 12) {
+                    let (px, py) = (a * 0.97, r.range(-b, b) * 0.8);
+                    life(px, py, Life::Stand, -x);
+                }
+            }
+        }
+        Chapel => {
+            slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
+            let wall = rgb([0xeae4d6, 0xe0d2b4, 0xc98a62][r.below(3)]);
+            let roof = rgb([0x8e4a35, 0x4f6f7a, 0x5d6a63][r.below(3)]);
+            f.put(false, Shape::Box, [-2.0, 0.0, 0.0], [8.5, 4.6], 5.2, 1, wall, roof);
+            f.put(false, Shape::Gable, [-2.0, 0.0, 5.2], [9.0, 5.0], 3.6, TILES, roof, wall);
+            f.put(false, Shape::Box, [8.0, 0.0, 0.0], [1.9, 1.9], 9.5, PLAIN, wall, wall);
+            f.put(false, Shape::Hip, [8.0, 0.0, 9.5], [2.1, 2.1], 4.2, TILES, roof, wall);
+            f.plain(true, [8.0, 0.0, 13.4], [0.1, 0.1], 1.8, 0xf2f2ee);
+            f.plain(true, [8.0, 0.0, 14.3], [0.1, 0.55], 0.2, 0xf2f2ee);
+            tree(a * 0.7, b * 0.85, 1, r);
+            tree(-a * 0.8, -b * 0.85, 1, r);
+            for _ in 0..r.int(2, 7) {
+                let (py, d) = (r.range(-5.0, 5.0), any(r));
+                life(a * 0.92, py, Life::Stand, d);
+            }
+        }
+        Plots => {
+            slab(&mut f, CROPS, 0x6a4a34, 0x3a5422);
+            fence(&mut f, a, b, 0x8a6a48, 0.8);
+            f.put(true, Shape::Box, [-a * 0.8, b * 0.8, 0.0], [1.2, 1.3], 2.0, SHEET, rgb(0x8a8f92), rgb(0x8a8f92));
+            for _ in 0..r.int(1, 4) {
+                let (px, py, d) = (r.range(-a, a) * 0.8, r.range(-b, b) * 0.8, any(r));
+                life(px, py, Life::Stand, d);
+            }
+        }
+        Stalls => {
+            slab(&mut f, PLOT, 0xb08e66, 0xb08e66);
+            for i in 0..3 {
+                for j in 0..4 {
+                    if r.chance(0.2) {
+                        continue;
+                    }
+                    let (px, py) = ((i as f32 - 1.0) * a * 0.64, (j as f32 - 1.5) * b * 0.5);
+                    let c = BRIGHT[r.below(7)];
+                    if r.chance(0.5) { umbrella(&mut f, px, py, c) } else { f.put(false, Shape::Gable, [px, py, 2.2], [1.5, 1.8], 0.7, SHEET, rgb(c), rgb(c)) }
+                    f.plain(true, [px, py, 0.0], [0.6, 1.3], 0.8, 0x8a6a48);
+                    // Tomatoes, mangoes, greens.
+                    let fruit = [0xd8402a, 0xe8a52f, 0x5f9a3a, 0xe8d04a][r.below(4)];
+                    f.plain(true, [px, py, 0.8], [0.5, 1.1], 0.18, fruit);
+                    for _ in 0..r.int(1, 3) {
+                        let (dx, dy) = (r.range(1.0, 1.5) * if r.chance(0.5) { 1.0 } else { -1.0 }, r.range(-1.2, 1.2));
+                        life(px + dx, py + dy, Life::Stand, x * -dx.signum());
+                    }
+                }
+            }
+        }
+        Pool => {
+            slab(&mut f, PLOT, 0xcfc4ae, 0xcfc4ae);
+            f.put(false, Shape::Box, [0.0, 0.0, 0.0], [3.0, 4.6], 0.05, POOL, rgb(0x3fa3bf), rgb(0x3fa3bf));
+            for k in 0..3 {
+                f.plain(true, [4.6, -3.0 + k as f32 * 3.0, 0.0], [0.95, 0.35], 0.35, 0xf0ece0);
+            }
+            umbrella(&mut f, 4.6, -1.5, BRIGHT[r.below(7)]);
+            wall(&mut f, a, b, 0xd6c9b0, 1.7);
+            tree(-a * 0.8, b * 0.8, 2, r);
+            tree(-a * 0.8, -b * 0.8, 2, r);
+        }
+        Containers => {
+            slab(&mut f, PLOT, 0x8f8a82, 0x8f8a82);
+            for i in 0..3 {
+                for j in 0..5 {
+                    let n = r.int(0, 4);
+                    for k in 0..n {
+                        let c = rgb([0xb0452f, 0x2f6a9a, 0x3f8a5a, 0xc08a2f, 0x7a7a7a, 0x9a3f5a, 0x1f6f7f, 0xd8d4c8][r.below(8)]);
+                        f.put(false, Shape::Box, [(i as f32 - 1.0) * 7.0, (j as f32 - 2.0) * 3.4 + (i % 2) as f32 * 0.5, k as f32 * 2.6], [3.05, 1.22], 2.55, SHEET, c, c);
+                    }
+                }
+            }
+            // The gantry that moves them.
+            let c = rgb(0xe0a21f);
+            for s in [1.0f32, -1.0] {
+                f.put(false, Shape::Box, [s * 10.8, 7.8, 0.0], [0.4, 0.5], 13.0, SHEET, c, c);
+            }
+            f.put(false, Shape::Box, [0.0, 7.8, 13.0], [11.4, 0.7], 1.1, SHEET, c, c);
+        }
+        Tanks => {
+            slab(&mut f, PLOT, 0x9a948a, 0x9a948a);
+            wall(&mut f, a, b, 0xb0a89c, 1.0);
+            for (px, py) in [(-4.2, -7.0), (-4.2, 7.0), (4.6, -7.0), (4.6, 7.0), (0.0, 0.0)] {
+                if r.chance(0.18) {
+                    continue;
+                }
+                let c = rgb([0xdadcd8, 0xc4c8c4, 0xb8a890][r.below(3)]);
+                let (w, h) = (r.range(2.6, 4.0), r.range(5.0, 10.0));
+                f.put(false, Shape::Drum, [px, py, 0.0], [w, w], h, PLAIN, c, c);
+                f.plain(true, [px + w, py, 0.0], [0.12, 0.35], h + 0.9, 0x7a8088);
+            }
+            f.plain(true, [0.0, 0.0, 0.5], [0.18, b * 0.8], 0.3, 0xc8b02f);
+        }
+        LorryPark => {
+            slab(&mut f, LOTS, 0x77736c, 0xc9c2b0);
+            for k in 0..8 {
+                let py = -b + 3.0 + k as f32 * 4.6;
+                if py < b - 2.0 && a > 10.0 && r.chance(0.62) {
+                    life(1.0, py, Life::Truck, if r.chance(0.8) { x } else { -x });
+                }
+            }
+            f.plain(false, [-a + 2.2, b - 3.0, 0.0], [1.8, 2.4], 3.0, 0xd0c8b4);
+            for _ in 0..r.int(1, 4) {
+                let (py, d) = (r.range(-b, b) * 0.8, any(r));
+                life(a * 0.8, py, Life::Stand, d);
+            }
+        }
+        Heaps => {
+            slab(&mut f, PLOT, 0x9a8a70, 0x9a8a70);
+            for i in 0..2 {
+                for j in 0..3 {
+                    let c = rgb([0xc8a86a, 0x8a8a88, 0x6a4a3a, 0xb0683a, 0x4a4a4c][r.below(5)]);
+                    let s = r.range(2.2, 3.8);
+                    f.put(false, Shape::Hip, [(i as f32 - 0.5) * 9.6, (j as f32 - 1.0) * 8.6, 0.0], [s, s * 1.05], s * 0.75, THATCH, c, c);
+                }
+            }
+            for _ in 0..3 {
+                f.plain(true, [r.range(-a, a) * 0.8, r.range(-b, b) * 0.85, 0.0], [0.6, 0.6], r.range(0.6, 1.6), 0xb08a58);
+            }
+        }
+        Substation => {
+            slab(&mut f, PLOT, 0xa8a298, 0xa8a298);
+            fence(&mut f, a, b, 0x8a9094, 2.0);
+            for i in 0..2 {
+                for j in 0..3 {
+                    let (px, py) = ((i as f32 - 0.5) * 7.0, (j as f32 - 1.0) * 6.0);
+                    f.plain(false, [px, py, 0.0], [1.2, 1.5], 2.6, 0x7d8a86);
+                    for q in 0..3 {
+                        f.put(true, Shape::Drum, [px, py - 0.9 + q as f32 * 0.9, 2.6], [0.16, 0.16], 1.2, PLAIN, rgb(0x6a4030), rgb(0x6a4030));
+                    }
+                }
+            }
+            for s in [1.0f32, -1.0] {
+                f.plain(false, [0.0, s * b * 0.8, 0.0], [0.25, 0.25], 9.0, 0x9aa0a4);
+            }
+            f.plain(false, [0.0, 0.0, 8.6], [0.15, b * 0.84], 0.3, 0x9aa0a4);
+        }
+        Farm => {
+            slab(&mut f, PLOT, 0xa88a5e, 0xa88a5e);
+            let wall = rgb([0xe0d2b4, 0xd8b38c, 0xeae4d6][r.below(3)]);
+            f.put(false, Shape::Box, [6.0, -10.0, 0.0], [4.5, 7.0], 3.2, 1, wall, rgb(0x8e4a35));
+            f.put(false, Shape::Hip, [6.0, -10.0, 3.2], [5.4, 7.9], 2.6, TILES, rgb(0x8e4a35), wall);
+            f.put(false, Shape::Box, [-9.0, -9.0, 0.0], [5.0, 8.0], 4.6, 6, rgb(0xa8503a), rgb(0xe8e2d4));
+            f.put(false, Shape::Gable, [-9.0, -9.0, 4.6], [5.4, 8.4], 2.8, SHEET, rgb(0x8f9498), wall);
+            for k in 0..r.int(1, 4) {
+                f.put(false, Shape::Drum, [-12.0 + k as f32 * 4.6, 3.6, 0.0], [1.9, 1.9], 8.0, SHEET, rgb(0xc9ccce), rgb(0xc9ccce));
+                f.put(false, Shape::Hip, [-12.0 + k as f32 * 4.6, 3.6, 8.0], [1.95, 1.95], 1.3, SHEET, rgb(0xb0b4b6), rgb(0xb0b4b6));
+            }
+            // The kraal.
+            let c = rgb(0x7a5a3a);
+            for (px, py, hx, hy) in [(9.0, 12.0, 8.0, 0.07), (9.0, 3.0, 8.0, 0.07), (1.0, 7.5, 0.07, 4.5), (17.0, 7.5, 0.07, 4.5)] {
+                for h in [0.45, 0.95] {
+                    f.put(true, Shape::Box, [px, py, h], [hx, hy], 0.12, PLAIN, c, c);
+                }
+            }
+            for _ in 0..r.int(4, 10) {
+                let (px, py, d) = (r.range(2.5, 15.5), r.range(4.2, 10.8), any(r));
+                life(px, py, Life::Cow, d);
+            }
+            for _ in 0..r.int(1, 4) {
+                let (px, py, d) = (r.range(-2.0, 12.0), r.range(-2.0, 1.5), any(r));
+                life(px, py, Life::Stand, d);
+            }
+            tree(14.0, -18.0, 1, r);
+            tree(-15.0, 16.0, 0, r);
+        }
+        Field => {
+            let (soil, green) = [(0x6a4a34, 0x587a2e), (0x7a5a3a, 0xb0923a), (0x5f4632, 0x44702c), (0x74543a, 0x7f9040)][r.below(4)];
+            slab(&mut f, CROPS, soil, green);
+            if r.chance(0.3) {
+                // A sprinkler boom on wheels.
+                f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
+                for k in 0..4 {
+                    f.plain(true, [0.0, (k as f32 - 1.5) * b * 0.6, 0.0], [0.5, 0.08], 2.6, 0xc4c8ca);
+                }
+            }
+            for _ in 0..r.int(0, 4) {
+                let (px, py, d) = (r.range(-a, a) * 0.8, r.range(-b, b) * 0.8, any(r));
+                life(px, py, Life::Stand, d);
+            }
+        }
+        Solar => {
+            slab(&mut f, PLOT, 0x9a8f66, 0x9a8f66);
+            fence(&mut f, a, b, 0x8a9094, 1.6);
+            for i in 0..6 {
+                let px = -a + 3.0 + i as f32 * 5.6;
+                f.put(false, Shape::Box, [px, 0.0, 1.1], [1.4, b * 0.9], 0.12, COURT, rgb(0x1a2c4a), rgb(0x3c5878));
+                f.plain(true, [px, 0.0, 0.0], [0.1, b * 0.85], 1.1, 0x9aa0a4);
+            }
+        }
+        WaterTower => {
+            slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
+            for (px, py) in [(1.5, 1.5), (1.5, -1.5), (-1.5, 1.5), (-1.5, -1.5)] {
+                f.plain(false, [px, py, 0.0], [0.13, 0.13], 7.0, 0x8a9094);
+            }
+            f.put(false, Shape::Drum, [0.0, 0.0, 7.0], [2.3, 2.3], 2.8, PLAIN, rgb(0x3f7f5a), rgb(0x3f7f5a));
+            f.plain(true, [2.8, 0.0, 0.0], [0.3, 0.8], 0.9, 0x9c9690);
+            for _ in 0..r.int(2, 6) {
+                let py = r.range(-2.5, 2.5);
+                life(3.8, py, Life::Stand, -x);
+            }
+        }
+        Mast => {
+            slab(&mut f, PLOT, 0xa8a298, 0xa8a298);
+            fence(&mut f, a, b, 0x8a9094, 1.8);
+            for k in 0..6 {
+                f.plain(false, [0.0, 0.0, k as f32 * 6.0], [0.55 - k as f32 * 0.07, 0.55 - k as f32 * 0.07], 6.0, if k % 2 == 0 { 0xc8322b } else { 0xf0ece4 });
+            }
+            f.put(true, Shape::Drum, [0.7, 0.0, 27.0], [0.9, 0.9], 0.7, PLAIN, rgb(0xe4e6e6), rgb(0xe4e6e6));
+        }
+        Fuel => {
+            slab(&mut f, PLOT, 0x7f7c76, 0x7f7c76);
+            let c = BRIGHT[r.below(7)];
+            f.put(false, Shape::Box, [2.6, 0.0, 4.8], [4.6, 8.0], 0.9, PLAIN, rgb(c), rgb(c));
+            f.plain(false, [2.6, 0.0, 4.75], [4.65, 8.05], 0.3, 0xf0ece4);
+            for s in [1.0f32, -1.0] {
+                f.plain(false, [2.6, s * 5.0, 0.0], [0.25, 0.25], 4.8, 0xd8d8d4);
+                for q in [1.8f32, 5.0] {
+                    f.plain(true, [2.6, s * q, 0.0], [0.4, 0.55], 1.7, c);
+                }
+                bays.push((world(5.0, s * 4.0, 0.02), side));
+                bays.push((world(0.2, s * 4.0, 0.02), side));
+            }
+            f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
+            f.plain(false, [a - 1.0, b - 1.5, 0.0], [0.2, 0.9], 6.5, 0xd8d8d4);
+            f.plain(false, [a - 1.0, b - 1.5, 4.4], [0.25, 1.3], 2.4, c);
+            for _ in 0..r.int(1, 4) {
+                let (py, d) = (r.range(-7.0, 7.0), any(r));
+                life(-3.4, py, Life::Stand, d);
+            }
+        }
+        Courts => {
+            slab(&mut f, COURT, 0x3f7f8a, 0xf2f2ee);
+            fence(&mut f, a, b, 0x5f7a6a, 2.6);
+            for s in [1.0f32, -1.0] {
+                f.plain(true, [0.0, s * b * 0.5, 0.0], [a * 0.7, 0.04], 1.0, 0xe8e8e2);
+                for q in [1.0f32, -1.0] {
+                    let px = r.range(-3.0, 3.0);
+                    life(px, s * b * 0.5 + q * 5.5, Life::Stand, side * -q);
+                }
+            }
+        }
+        Site => {
+            slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
+            // A billboard on legs.
+            let c = BRIGHT[r.below(7)];
+            for s in [1.0f32, -1.0] {
+                f.plain(false, [a * 0.5, s * 2.6, 0.0], [0.15, 0.15], 4.0, 0x6a7076);
+            }
+            f.plain(false, [a * 0.5, 0.0, 4.0], [0.2, 4.4], 3.4, 0xf0ece0);
+            f.plain(false, [a * 0.5 + 0.12, -1.6, 4.4], [0.14, 2.4], 2.6, c);
+            f.plain(true, [a * 0.5 + 0.12, 2.5, 5.6], [0.14, 1.3], 0.5, 0x3d3f45);
+            f.plain(true, [a * 0.5 + 0.12, 2.5, 4.7], [0.14, 1.3], 0.3, 0x3d3f45);
+            tree(-a * 0.6, b * 0.6, 1, r);
+        }
+    }
+}
+fn umbrella(f: &mut Frame, x: f32, y: f32, c: u32) {
+    f.plain(true, [x, y, 0.0], [0.05, 0.05], 2.2, 0xd8d2c4);
+    f.put(false, Shape::Hip, [x, y, 2.1], [1.5, 1.5], 0.65, SHEET, rgb(c), rgb(c));
+}
+/// Posts and two rails round the plot, open at the front.
+fn fence(f: &mut Frame, a: f32, b: f32, c: u32, h: f32) {
+    for z in [h * 0.45, h] {
+        f.plain(true, [-a, 0.0, z], [0.04, b], 0.07, c);
+        for s in [1.0f32, -1.0] {
+            f.plain(true, [0.0, s * b, z], [a, 0.04], 0.07, c);
+            f.plain(true, [a, s * b * 0.6, z], [0.04, b * 0.4], 0.07, c);
+        }
+    }
+    let n = (b / 2.5) as i32;
+    for k in -n..=n {
+        f.plain(true, [-a, k as f32 * b / n as f32, 0.0], [0.06, 0.06], h + 0.1, c);
+    }
+}
+fn wall(f: &mut Frame, a: f32, b: f32, c: u32, h: f32) {
+    f.plain(false, [-a, 0.0, 0.0], [0.12, b], h, c);
+    for s in [1.0f32, -1.0] {
+        f.plain(false, [0.0, s * b, 0.0], [a, 0.12], h, c);
+        f.plain(false, [a, s * b * 0.6, 0.0], [0.12, b * 0.4], h, c);
+    }
+}

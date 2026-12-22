@@ -242,7 +242,7 @@ fn field(p: Vec2) -> Vec3 {
 }
 
 /// Wild and garden trees, the same every time for the same map.
-pub fn trees(w: &World, g: &LaneGraph, ground: &Ground) -> Vec<crate::roads::TreeSpot> {
+pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, taken: &(impl Fn(Vec2) -> bool + Sync)) -> Vec<crate::roads::TreeSpot> {
     let gap = 16.0;
     let n = (2.0 * HALF / gap) as usize;
     (0..n * n)
@@ -262,6 +262,9 @@ pub fn trees(w: &World, g: &LaneGraph, ground: &Ground) -> Vec<crate::roads::Tre
                 AreaType::Water => 0.0,
             };
             if rng::unit(hash2(h, 2)) > share {
+                return None;
+            }
+            if taken(p) {
                 return None;
             }
             let z = ground.sample(p);

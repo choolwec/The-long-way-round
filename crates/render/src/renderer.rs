@@ -7,8 +7,10 @@ use crate::mesh::*;
 use crate::models::*;
 use crate::roads::{LaneVert, Maker, RoadMesh, TreeSpot};
 use crate::scene::{Glow, Scene};
+use crate::yards::Spot;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec4};
+use lwr_core::geom::Obb;
 use lwr_core::slab::Key;
 use lwr_core::*;
 use lwr_world::terrain::HALF;
@@ -78,6 +80,16 @@ struct Globals {
     look: Vec4,
 }
 
+/// The yards of one chunk, gathered.
+#[derive(Default)]
+struct Yards {
+    key: u64,
+    parts: Parts,
+    bays: Vec<(Vec3, Vec2)>,
+    spots: Vec<Spot>,
+    trees: Vec<TreeSpot>,
+}
+
 struct Chunk {
     key: u64,
     house_key: u64,
@@ -92,6 +104,8 @@ struct Chunk {
     street_trees: Vec<TreeSpot>,
     lamps: Vec<Vec3>,
     pub bays: Vec<(Vec3, Vec2)>,
+    houses: Parts,
+    yards: Yards,
 }
 
 struct Targets {
@@ -440,7 +454,7 @@ impl Renderer {
         let empty = |u| Bag::new(d, u, 64);
         if first {
             self.chunks = (0..CHUNKS * CHUNKS)
-                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), street_trees: vec![], lamps: vec![], bays: vec![] })
+                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), street_trees: vec![], lamps: vec![], bays: vec![], houses: Default::default(), yards: Default::default() })
                 .collect();
         }
         for (c, m) in made.into_iter().enumerate() {
@@ -503,20 +517,49 @@ impl Renderer {
             .collect();
         for (c, p) in parts.into_iter().enumerate() {
             let Some(p) = p else { continue };
-            let x = &mut self.chunks[c];
-            x.house_key = keys[c].1;
-            for s in 0..SHAPES {
-                x.parts[s][0].set(d, q, &p.far[s]);
-                x.parts[s][1].set(d, q, &p.near[s]);
-            }
+            self.chunks[c].house_key = keys[c].1;
+            self.chunks[c].houses = p;
         }
         if roads_changed || homes_changed.iter().any(|x| *x) {
-            let wild = ground::trees(w, g, self.ground.as_ref().unwrap());
+            let all = crate::yards::all(w, g, self.ground.as_ref().unwrap());
+            let mut near: std::collections::HashMap<(i32, i32), Vec<Obb>> = Default::default();
+            let square = |p: Vec2| ((p.x / 32.0).floor() as i32, (p.y / 32.0).floor() as i32);
+            let mut by: Vec<Yards> = (0..CHUNKS * CHUNKS).map(|_| Yards::default()).collect();
+            for y in all {
+                let c = &mut by[chunk_of(y.at)];
+                c.key = hash3(c.key, y.obb.c.x.to_bits() as u64 ^ (y.obb.dir.x.to_bits() as u64) << 32, hash2(y.obb.c.y.to_bits() as u64, y.obb.half.x.to_bits() as u64));
+                for s in 0..SHAPES {
+                    c.parts.far[s].extend_from_slice(&y.parts.far[s]);
+                    c.parts.near[s].extend_from_slice(&y.parts.near[s]);
+                }
+                c.bays.extend(y.bays);
+                c.spots.extend(y.spots);
+                c.trees.extend(y.trees);
+                let bb = lwr_core::grid::Aabb::of(y.obb.corners()).grow(3.0);
+                let (a, b) = (square(bb.min), square(bb.max));
+                for i in a.0..=b.0 {
+                    for j in a.1..=b.1 {
+                        near.entry((i, j)).or_default().push(y.obb);
+                    }
+                }
+            }
+            for (c, y) in by.into_iter().enumerate() {
+                let x = &mut self.chunks[c];
+                if homes_changed[c] || first || y.key != x.yards.key {
+                    for s in 0..SHAPES {
+                        x.parts[s][0].set(d, q, &[&x.houses.far[s][..], &y.parts.far[s][..]].concat());
+                        x.parts[s][1].set(d, q, &[&x.houses.near[s][..], &y.parts.near[s][..]].concat());
+                    }
+                }
+                x.yards = y;
+            }
+            let taken = |p: Vec2| near.get(&square(p)).is_some_and(|v| v.iter().any(|o| o.distance(p) < 2.0));
+            let wild = ground::trees(w, g, self.ground.as_ref().unwrap(), &taken);
             self.wild = vec![vec![]; CHUNKS * CHUNKS];
             wild.into_iter().for_each(|t| self.wild[chunk_of(t.pos.truncate())].push(t));
             for (c, x) in self.chunks.iter_mut().enumerate() {
                 let mut by: [Vec<Inst>; 3] = Default::default();
-                for t in self.wild[c].iter().chain(&x.street_trees) {
+                for t in self.wild[c].iter().chain(&x.street_trees).chain(&x.yards.trees) {
                     let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
                     // One jacaranda in seven is in flower.
                     let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
@@ -565,6 +608,17 @@ impl Renderer {
     /// Kerbside spaces near a point.
     pub fn bays(&self, p: Vec2, r: f32) -> impl Iterator<Item = &[(Vec3, Vec2)]> {
         self.chunks.iter().filter(move |c| c.lo.truncate().cmplt(p + Vec2::splat(r)).all() && c.hi.truncate().cmpgt(p - Vec2::splat(r)).all()).map(|c| c.bays.as_slice())
+    }
+    /// Spaces in car parks near a point.
+    pub fn yard_bays(&self, p: Vec2, r: f32) -> impl Iterator<Item = &[(Vec3, Vec2)]> {
+        self.near(p, r).map(|c| c.yards.bays.as_slice())
+    }
+    /// People and animals in the yards near a point.
+    pub fn life(&self, p: Vec2, r: f32) -> impl Iterator<Item = &[Spot]> {
+        self.near(p, r).map(|c| c.yards.spots.as_slice())
+    }
+    fn near(&self, p: Vec2, r: f32) -> impl Iterator<Item = &Chunk> {
+        self.chunks.iter().filter(move |c| c.lo.truncate().cmplt(p + Vec2::splat(r)).all() && c.hi.truncate().cmpgt(p - Vec2::splat(r)).all())
     }
     /// Colour per lane, then per connector, as 0xAABBGGRR; alpha 0 hides it.
     pub fn set_lane_colours(&mut self, c: &[u32]) {

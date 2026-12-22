@@ -241,6 +241,137 @@ impl Scene {
         }
     }
 
+    /// People, animals and games in the yards.
+    pub fn yards(&mut self, spots: &[crate::yards::Spot], eye: Vec3, time: f32, hour: f32) {
+        use crate::yards::Life;
+        let day = (6.5..18.8).contains(&hour);
+        for (k, s) in spots.iter().enumerate() {
+            let d = s.pos.distance(eye);
+            if d > if s.life == Life::Truck { 700.0 } else { 330.0 } {
+                continue;
+            }
+            let h = hash2(s.pos.x.to_bits() as u64, s.pos.y.to_bits() as u64);
+            let near = d < 90.0;
+            let still = |pos: Vec3, scale: f32, dir: Vec2, col| Inst { pos: pos.to_array(), scale, dir: dir.to_array(), pitch: 0.0, flags: 0, col };
+            // Not everybody is out at every hour.
+            let out = if day { rng::unit(hash2(h, hour as u64 / 2)) < 0.8 } else { h % 9 == 0 };
+            match s.life {
+                Life::Truck => {
+                    let m = if h % 5 == 0 { Model::Tanker } else { Model::Lorry };
+                    self.add(m, d < 170.0, Inst { flags: STRETCH, ..still(s.pos, 1.0, s.dir, colour_of(VehClass::Lorry, h)) });
+                }
+                Life::Cow => {
+                    let t = time * 0.05 + rng::unit(h) * 60.0;
+                    let a = rng::unit(hash2(h, t as u64)) * 6.28;
+                    self.add(Model::Cow, near, still(s.pos, 0.85 + 0.3 * rng::unit(hash2(h, 3)), Vec2::from_angle(a), rgb([0x7a4a30, 0xd8ccb8, 0x3a3230, 0xa87a50][h as usize % 4])));
+                }
+                Life::Stand | Life::Child if out => {
+                    let child = s.life == Life::Child;
+                    // Children run in small circles; everybody else shifts from foot to foot.
+                    let (pos, dir) = if child {
+                        let a = time * (0.7 + 0.6 * rng::unit(hash2(h, 6))) + rng::unit(h) * 6.28;
+                        let r = 0.8 + 1.6 * rng::unit(hash2(h, 5));
+                        (s.pos + (Vec2::from_angle(a) * r).extend(0.06 * (time * 9.0 + h as f32 % 7.0).sin().abs()), Vec2::from_angle(a + 1.57))
+                    } else {
+                        (s.pos, (s.dir + Vec2::from_angle(time * 0.3 + rng::unit(h) * 6.28) * 0.35).normalize_or(Vec2::X))
+                    };
+                    self.add(Model::Person, near, still(pos, if child { 0.66 } else { 0.94 + 0.12 * rng::unit(hash2(h, 4)) }, dir, cloth(h)));
+                }
+                Life::Player if day => {
+                    // The ball wanders over the pitch and everyone goes after it, each keeping a place.
+                    let team = spots[k.saturating_sub(13)..=k].iter().rev().take_while(|o| o.life == Life::Player && o.size == s.size).count();
+                    let no = team - 1;
+                    let seed = hash2(s.size.x.to_bits() as u64, (spots[k + 1 - team].pos.x * 8.0) as i64 as u64);
+                    let y = left_of(s.dir);
+                    let mid = spots[k + 1 - team].pos.truncate() - s.dir * (-s.size.x * 0.4) - y * (s.size.y * 0.3);
+                    let ball = |t: f32| {
+                        let n = |i: u64| rng::noise(seed ^ i, t * 0.22, 0.5);
+                        s.dir * (n(1) * s.size.x * 1.5).clamp(-s.size.x * 0.8, s.size.x * 0.8) + y * (n(2) * s.size.y * 1.6).clamp(-s.size.y * 0.85, s.size.y * 0.85)
+                    };
+                    let b = ball(time);
+                    let place = |t: f32| {
+                        let home = s.pos.truncate() - mid;
+                        let pull = 0.35 + 0.5 * rng::unit(hash2(seed, no as u64));
+                        home.lerp(ball(t - 0.4), pull) + Vec2::from_angle(rng::unit(hash2(h, 1)) * 6.28 + t * 0.4) * (1.4 + 1.6 * rng::unit(hash2(h, 2)))
+                    };
+                    let (p, was) = (place(time), place(time - 0.25));
+                    let dir = (p - was).normalize_or(s.dir);
+                    let run = (p - was).length() * 4.0;
+                    let shirt = if no < 7 { rgb(0xc8322b) } else { rgb(0xf0ece4) };
+                    self.add(Model::Person, near, Inst { pitch: (time * 9.0 + no as f32).sin() * 0.05 * run.min(3.0), ..still((mid + p).extend(s.pos.z), 0.95, dir, shirt) });
+                    if no == 0 {
+                        self.add(Model::Ball, true, still((mid + b).extend(s.pos.z + (time * 1.7).sin().max(0.0) * 0.9), 1.0, Vec2::X, [255; 4]));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    /// Boats, birds and chimney smoke.
+    pub fn wild(&mut self, w: &World, eye: Vec3, look: Vec2, time: f32, hour: f32) {
+        let day = (5.8..19.2).contains(&hour);
+        let river = w.terrain.river();
+        let len = river.len();
+        let on_water = |s: &mut Self, pos: Vec2, dir: Vec2, h: u64| {
+            if pos.extend(0.0).distance(eye) > 1700.0 || w.terrain.height(pos) > -0.6 {
+                return;
+            }
+            let ferry = h % 3 == 0;
+            let bob = (time * 1.1 + h as f32 % 9.0).sin() * 0.05;
+            s.add(if ferry { Model::Boat } else { Model::Canoe }, pos.extend(0.0).distance(eye) < 200.0, Inst { pos: [pos.x, pos.y, bob], scale: 1.0, dir: dir.to_array(), pitch: bob * 0.4, flags: 0, col: if ferry { rgb([0x2c5fa0, 0xc8452f, 0x2f7f5a, 0xe8e4da][(h >> 5) as usize % 4]) } else { cloth(h) } });
+        };
+        for k in 0..26u64 {
+            let h = hash2(w.seed ^ 0xb0a7, k);
+            if !day && h % 4 != 0 {
+                continue;
+            }
+            let speed = if h % 3 == 0 { 3.2 } else { 0.7 };
+            let along = (rng::unit(h) * 2.0 * len + time * speed) % (2.0 * len);
+            let (s, back) = if along > len { (2.0 * len - along, true) } else { (along, false) };
+            let d = river.dir(s);
+            let off = (rng::unit(hash2(h, 1)) - 0.5) * w.terrain.spec.river_width * 0.45;
+            on_water(self, river.pos(s) + left_of(d) * off, if back { -d } else { d }, h);
+        }
+        let (c, r) = (Vec2::from(w.terrain.spec.lake_centre), Vec2::from(w.terrain.spec.lake_radius));
+        for k in 0..16u64 {
+            let h = hash2(w.seed ^ 0x1a4e, k);
+            let ring = 0.25 + 0.55 * rng::unit(hash2(h, 1));
+            let a = rng::unit(h) * 6.28 + time * if h % 3 == 0 { 0.006 } else { 0.0012 };
+            let p = c + Vec2::from_angle(a) * r * ring;
+            on_water(self, p, (Vec2::from_angle(a + 1.57) * r).normalize_or(Vec2::X), h);
+        }
+        // Egrets circling in loose flocks.
+        if day && eye.z < 900.0 {
+            for f in 0..5u64 {
+                let h = hash2(w.seed ^ 0xb12d, f);
+                let cell = (look / 700.0).round() * 700.0 + (vec2(rng::unit(h), rng::unit(hash2(h, 1))) - 0.5) * 1100.0;
+                let high = 34.0 + 40.0 * rng::unit(hash2(h, 2)) + w.terrain.height(cell).max(0.0);
+                let (r, sp) = (45.0 + 70.0 * rng::unit(hash2(h, 3)), 0.09 + 0.05 * rng::unit(hash2(h, 4)));
+                for b in 0..7 + h % 8 {
+                    let q = hash2(h, b + 20);
+                    let a = time * sp + rng::unit(h) * 6.28 - b as f32 * 0.07;
+                    let p = cell + Vec2::from_angle(a) * (r + (rng::unit(q) - 0.5) * 16.0);
+                    let z = high + (rng::unit(hash2(q, 1)) - 0.5) * 9.0 + (time * 0.5 + b as f32).sin();
+                    self.add(Model::Bird, true, Inst { pos: [p.x, p.y, z], scale: 1.3 + 0.35 * (time * 7.0 + b as f32 * 1.7).sin(), dir: Vec2::from_angle(a + 1.57).to_array(), pitch: 0.0, flags: 0, col: [255; 4] });
+                }
+            }
+        }
+        // Works that are running.
+        for b in w.buildings.values().filter(|b| b.site.as_ref().is_some_and(|s| s.0 == lwr_world::SiteKind::Factory) && b.obb.c.extend(0.0).distance(eye) < 2600.0) {
+            let front = if b.left { -left_of(b.obb.dir) } else { left_of(b.obb.dir) };
+            for i in 0..3 {
+                let p = b.obb.c + front * (-b.obb.half.y * 0.75 + i as f32 * 6.0) + left_of(front) * b.obb.half.x * 0.85;
+                let top = b.ground + (b.height + 0.4) * 2.4 - i as f32 * 4.0;
+                for k in 0..9 {
+                    let t = (time * 0.11 + k as f32 / 9.0 + i as f32 * 0.04).fract();
+                    let wind = vec2(0.86, 0.5) * t * t * 46.0;
+                    let grey = (188.0 + 55.0 * t) as u8;
+                    self.add(Model::Puff, false, Inst { pos: [p.x + wind.x, p.y + wind.y, top + t * 30.0], scale: (0.9 + t * 5.0) * (1.0 - t).powf(0.4), dir: [1.0, 0.0], pitch: 0.0, flags: 0, col: [grey, grey, grey, 255] });
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ drawn lines
     fn strip(&mut self, a: [Vec3; 2], b: [Vec3; 2], c: [u8; 4]) {
         let v = |p: Vec3| LineVert { pos: p.to_array(), col: c };

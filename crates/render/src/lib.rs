@@ -8,6 +8,7 @@ pub mod models;
 pub mod renderer;
 pub mod roads;
 pub mod scene;
+pub mod yards;
 
 pub use camera::Camera;
 pub use models::{Inst, Model};

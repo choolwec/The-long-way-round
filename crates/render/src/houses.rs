@@ -42,27 +42,27 @@ pub const THATCH: u32 = 14;
 pub const PLOT: u32 = 15;
 
 /// Parts drawn from afar, and extra ones for close views.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Parts {
     pub far: [Vec<Part>; SHAPES],
     pub near: [Vec<Part>; SHAPES],
 }
 
-struct Frame<'a> {
-    out: &'a mut Parts,
-    o: Vec3,
-    x: Vec2,
-    seed: u32,
+pub(crate) struct Frame<'a> {
+    pub out: &'a mut Parts,
+    pub o: Vec3,
+    pub x: Vec2,
+    pub seed: u32,
 }
 impl Frame<'_> {
     #[allow(clippy::too_many_arguments)]
-    fn put(&mut self, near: bool, shape: Shape, at: [f32; 3], half: [f32; 2], h: f32, style: u32, col: [u8; 4], col2: [u8; 4]) {
+    pub fn put(&mut self, near: bool, shape: Shape, at: [f32; 3], half: [f32; 2], h: f32, style: u32, col: [u8; 4], col2: [u8; 4]) {
         let y = left_of(self.x);
         let p = self.o + (self.x * at[0] + y * at[1]).extend(at[2]);
         let list = if near { &mut self.out.near } else { &mut self.out.far };
         list[shape as usize].push(Part { pos: p.to_array(), height: h, dir: self.x.to_array(), half, col, col2, style, seed: self.seed });
     }
-    fn plain(&mut self, near: bool, at: [f32; 3], half: [f32; 2], h: f32, c: u32) {
+    pub fn plain(&mut self, near: bool, at: [f32; 3], half: [f32; 2], h: f32, c: u32) {
         self.put(near, Shape::Box, at, half, h, PLAIN, rgb(c), rgb(c));
     }
 }
@@ -133,8 +133,29 @@ pub fn building(b: &Building, now: f64, out: &mut Parts) {
         2 => {
             let wall = pick(&mut r, &PLASTER);
             let trim = pick(&mut r, &[0x8a5a44, 0x5f7a80, 0x7a7466, 0xa8653f]);
-            f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 2, wall, trim);
-            roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+            match r.below(4) {
+                // Two blocks of different height, a slab with a set-back top, or one plain block.
+                0 if w > 7.0 => {
+                    let cut = r.range(-0.2, 0.3) * w;
+                    let low = (h * 0.66 / 3.0).round() * 3.0 + 0.4;
+                    f.put(false, Shape::Box, [0.0, (w + cut) * 0.5, 0.0], [d, (w - cut) * 0.5], h + 0.4, 2, wall, trim);
+                    f.put(false, Shape::Box, [0.0, (cut - w) * 0.5, 0.0], [d * 0.9, (w + cut) * 0.5], low, 2, pick(&mut r, &PLASTER), trim);
+                    roof_deck(&mut f, 0.0, (cut - w) * 0.5, d * 0.9, (w + cut) * 0.5, low, &mut r);
+                }
+                1 if h > 8.0 => {
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h - 2.6, 2, wall, trim);
+                    f.put(false, Shape::Box, [-d * 0.15, 0.0, h - 2.6], [d * 0.72, w * 0.82], 3.0, 2, shade_u(wall, 1.05), trim);
+                }
+                2 => {
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 2, wall, trim);
+                    let roof = pick(&mut r, &ROOFS);
+                    f.put(false, Shape::Hip, [0.0, 0.0, h + 0.4], [d + 0.5, w + 0.5], (d.min(w) * 0.4).min(3.4), TILES, roof, wall);
+                }
+                _ => {
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 2, wall, trim);
+                    roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+                }
+            }
             // Stair tower.
             f.put(false, Shape::Box, [d + 0.5, 0.0, 0.0], [0.7, 1.5], h + 2.2, PLAIN, shade_u(wall, 0.92), trim);
         }
@@ -144,19 +165,112 @@ pub fn building(b: &Building, now: f64, out: &mut Parts) {
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 3, wall, sign);
             f.put(true, Shape::Box, [d + 0.8, 0.0, 3.1], [0.85, w * 0.94], 0.1, SHEET, sign, sign);
             f.put(true, Shape::Box, [d + 0.12, 0.0, 3.45], [0.12, w * 0.8], 0.75, PLAIN, sign, sign);
-            roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+            match r.below(5) {
+                0 => {
+                    // A stepped gable over the front.
+                    f.put(false, Shape::Box, [d - 0.25, 0.0, h + 0.4], [0.25, w * 0.6], 1.3, PLAIN, wall, sign);
+                    f.put(false, Shape::Box, [d - 0.25, 0.0, h + 1.7], [0.25, w * 0.3], 0.9, PLAIN, sign, sign);
+                    roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+                }
+                1 => {
+                    // A roof terrace under a shade.
+                    roof_deck(&mut f, 0.0, 0.0, d, w, h + 0.4, &mut r);
+                    let cloth = if r.chance(0.3) { sign } else { pick(&mut r, &[0xe0d8c4, 0xc8b89a, 0xb8c4c4]) };
+                    f.put(false, Shape::Box, [d * 0.3, 0.0, h + 2.9], [d * 0.35, w * 0.5], 0.12, SHEET, cloth, cloth);
+                    for s in [1.0f32, -1.0] {
+                        f.plain(true, [d * 0.6, s * w * 0.46, h + 0.4], [0.06, 0.06], 2.5, 0x8a8f92);
+                    }
+                }
+                2 if h > 6.0 => {
+                    // A sign down the corner.
+                    f.put(false, Shape::Box, [d + 0.6, w * 0.82, 4.4], [0.6, 0.12], (h - 4.4).max(2.0), PLAIN, sign, sign);
+                    roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+                }
+                3 => {
+                    let tin = pick(&mut r, &SHEETS);
+                    f.put(false, Shape::Gable, [0.0, 0.0, h + 0.4], [d + 0.3, w + 0.3], (d * 0.35).min(2.6), SHEET, tin, tin);
+                }
+                _ => roof_kit(&mut f, d, w, h + 0.4, wall, &mut r),
+            }
         }
         4 => {
             let wall = pick(&mut r, &STONE);
             let trim = pick(&mut r, &TOWERS);
-            f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 4, wall, trim);
-            roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+            match r.below(5) {
+                0 if h > 14.0 => {
+                    // Steps back twice on the way up.
+                    let (a, b) = ((h * 0.5 / 3.4).round() * 3.4 + 0.4, (h * 0.8 / 3.4).round() * 3.4 + 0.4);
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], a, 4, wall, trim);
+                    f.put(false, Shape::Box, [-d * 0.08, 0.0, a - 0.4], [d * 0.84, w * 0.84], b - a, 4, wall, trim);
+                    f.put(false, Shape::Box, [-d * 0.16, 0.0, b - 0.8], [d * 0.62, w * 0.62], h - b + 1.2, 4, wall, trim);
+                    roof_deck(&mut f, d * 0.88, 0.0, d * 0.1, w * 0.9, a, &mut r);
+                }
+                1 if w > 7.0 => {
+                    // Two wings either side of a glass stair.
+                    let g = pick(&mut r, &TOWERS);
+                    for s in [1.0f32, -1.0] {
+                        f.put(false, Shape::Box, [0.0, s * w * 0.58, 0.0], [d, w * 0.42], h + 0.4, 4, wall, trim);
+                    }
+                    f.put(false, Shape::Box, [-d * 0.1, 0.0, 0.0], [d * 0.86, w * 0.18], h + 2.6, 5, g, wall);
+                }
+                2 => {
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 4, wall, trim);
+                    roof_deck(&mut f, 0.0, 0.0, d, w, h + 0.4, &mut r);
+                }
+                3 if h > 10.0 => {
+                    let g = pick(&mut r, &TOWERS);
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h * 0.8, 4, wall, trim);
+                    f.put(false, Shape::Box, [0.0, 0.0, h * 0.8], [d * 0.94, w * 0.94], h * 0.2, 5, g, wall);
+                    roof_kit(&mut f, d * 0.94, w * 0.94, h, wall, &mut r);
+                }
+                _ => {
+                    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 4, wall, trim);
+                    roof_kit(&mut f, d, w, h + 0.4, wall, &mut r);
+                }
+            }
         }
         5 => {
             let glass = pick(&mut r, &TOWERS);
             let stone = pick(&mut r, &STONE);
             let low = 9.0f32.min(h * 0.3);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], low, 3, stone, glass);
+            match r.below(5) {
+                0 => {
+                    // Three storeys of glass, each narrower than the last.
+                    let third = (h - low) / 3.0;
+                    for k in 0..3 {
+                        let q = 0.88 - k as f32 * 0.16;
+                        f.put(false, Shape::Box, [0.0, 0.0, low + third * k as f32], [d * q, w * q], third, 5, glass, stone);
+                    }
+                    f.plain(false, [0.0, 0.0, h], [0.14, 0.14], h * 0.16, 0xc9ccd0);
+                    return;
+                }
+                1 => {
+                    // A twin, one half taller.
+                    let g2 = pick(&mut r, &TOWERS);
+                    f.put(false, Shape::Box, [0.0, w * 0.42, low], [d * 0.8, w * 0.4], h - low, 5, glass, stone);
+                    f.put(false, Shape::Box, [0.0, -w * 0.42, low], [d * 0.72, w * 0.38], (h - low) * 0.78, 5, g2, stone);
+                    f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.4, w * 0.1], (h - low) * 0.7, 4, stone, glass);
+                    return;
+                }
+                2 if d.min(w) > 6.0 => {
+                    // Round, with a flat crown.
+                    let q = d.min(w) * 0.86;
+                    f.put(false, Shape::Drum, [0.0, 0.0, low], [q, q], h - low, 5, glass, stone);
+                    f.put(false, Shape::Drum, [0.0, 0.0, h], [q * 1.06, q * 1.06], 1.2, PLAIN, stone, stone);
+                    return;
+                }
+                3 => {
+                    f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.84, w * 0.84], h - low, 5, glass, stone);
+                    // Stone fins up the corners and a lit crown.
+                    for (x, y) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                        f.put(false, Shape::Box, [x * d * 0.83, y * w * 0.83, low], [0.55, 0.55], h - low + 2.4, PLAIN, stone, stone);
+                    }
+                    f.put(false, Shape::Hip, [0.0, 0.0, h], [d * 0.7, w * 0.7], h * 0.1, SHEET, shade_u(glass, 0.9), stone);
+                    return;
+                }
+                _ => {}
+            }
             f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.84, w * 0.84], h - low, 5, glass, stone);
             if r.chance(0.5) {
                 f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.55, w * 0.55], h * 0.12, 5, glass, stone);
@@ -191,6 +305,37 @@ fn c0(h: u32) -> [u8; 4] {
 }
 fn shade_u(c: [u8; 4], k: f32) -> [u8; 4] {
     crate::mesh::shade(c, k)
+}
+/// A used roof: planters, chairs under an umbrella, washing, or solar panels.
+fn roof_deck(f: &mut Frame, x: f32, y: f32, d: f32, w: f32, z: f32, r: &mut Rng) {
+    if d < 2.5 || w < 3.0 {
+        return;
+    }
+    match r.below(3) {
+        0 => {
+            f.put(true, Shape::Box, [x, y, z], [d * 0.8, w * 0.8], 0.06, crate::yards::CROPS, rgb(0x35491f), rgb(0x425a2c));
+            f.put(true, Shape::Hip, [x, y, z + 2.0], [1.3, 1.3], 0.6, SHEET, rgb(0xe8e2d4), rgb(0xe8e2d4));
+            f.plain(true, [x, y, z], [0.05, 0.05], 2.1, 0xd8d2c4);
+        }
+        1 => {
+            for k in 0..((w * 0.8) as i32).min(7) {
+                let py = y - w * 0.7 + k as f32 * 2.0;
+                if py < y + w * 0.75 {
+                    f.put(true, Shape::Box, [x, py, z + 0.5], [d * 0.7, 0.75], 0.1, crate::yards::COURT, rgb(0x1a2c4a), rgb(0x3c5878));
+                }
+            }
+        }
+        _ => {
+            for k in 0..3 {
+                let py = y - w * 0.5 + k as f32 * w * 0.45;
+                f.plain(true, [x - d * 0.6, py, z], [0.05, 0.05], 1.9, 0x8a8f92);
+                f.plain(true, [x + d * 0.6, py, z], [0.05, 0.05], 1.9, 0x8a8f92);
+                let c = SIGNS[r.below(8)];
+                f.plain(true, [x + r.range(-0.3, 0.3) * d, py, z + 0.9], [0.8, 0.03], 0.95, c);
+                f.plain(true, [x + r.range(-0.5, 0.0) * d, py, z + 1.1], [0.4, 0.03], 0.75, 0xf0ece4);
+            }
+        }
+    }
 }
 /// Parapet, tanks, stairs and air conditioning.
 fn roof_kit(f: &mut Frame, d: f32, w: f32, z: f32, wall: [u8; 4], r: &mut Rng) {

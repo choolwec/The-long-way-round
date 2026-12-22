@@ -916,6 +916,14 @@ impl App {
                 (g.traffic.parked[i] as f32 / g.traffic.spaces[i].max(1) as f32).clamp(0.12, 1.0)
             });
         }
+        if eye.z < 700.0 {
+            let bays: Vec<(Vec3, Vec2)> = r.yard_bays(look, near).flat_map(|b| b.iter().copied()).collect();
+            let work = if (7.0..18.5).contains(&g.hour_now()) { 0.72 } else { 0.22 };
+            sc.parked(&bays, eye, near + cam.distance, |_| work);
+            let spots: Vec<_> = r.life(look, near).flat_map(|b| b.iter().copied()).collect();
+            sc.yards(&spots, eye, if self.set.calm { 0.0 } else { time }, g.hour_now());
+        }
+        sc.wild(&g.world, eye, look, if self.set.calm { 0.0 } else { time }, g.hour_now());
         sc.signals(&g.world, &g.graph, &g.traffic.flow, eye);
         sc.stops(&g.world, &g.graph, &g.traffic.transit, eye);
         if !self.set.calm {
