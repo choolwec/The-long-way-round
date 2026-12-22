@@ -1,5 +1,6 @@
 //! What fills the land between buildings: parks, pitches, car parks, yards and farms.
 //! All of it is scenery, and the same map always gets the same yards.
+use std::sync::Arc;
 use crate::ground::Ground;
 use crate::houses::*;
 use crate::mesh::rgb;
@@ -108,9 +109,20 @@ pub const CROPS: u32 = 18;
 pub const POOL: u32 = 19;
 pub const COURT: u32 = 20;
 
-pub fn all(w: &World, g: &LaneGraph, ground: &Ground) -> Vec<Yard> {
+/// Plots in map order, kept between changes so that only those near a change are worked out again.
+pub type Plots = Vec<Option<Arc<Yard>>>;
+
+pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: &[Aabb]) -> Vec<Arc<Yard>> {
     let n = (2.0 * HALF / STEP) as usize;
-    let mut v: Vec<Option<Yard>> = (0..n * n).into_par_iter().map(|k| one(w, g, ground, k, n)).collect();
+    let first = plots.is_empty();
+    plots.resize(n * n, None);
+    // A plot looks for a road up to 90 m away.
+    let stale = |k: usize| {
+        let mid = (vec2((k % n) as f32, (k / n) as f32) + Vec2::splat(0.5)) * STEP - Vec2::splat(HALF);
+        first || dirty.iter().any(|b| b.grow(130.0).contains(mid))
+    };
+    plots.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = one(w, g, ground, k, n).map(Arc::new));
+    let mut v = plots.clone();
     // A large yard may lean over into the next squares: the first one keeps the ground.
     for k in 0..n * n {
         let Some(o) = v[k].as_ref().map(|y| Obb { half: y.obb.half + 0.6, ..y.obb }) else { continue };
@@ -618,5 +630,28 @@ fn wall(f: &mut Frame, a: f32, b: f32, c: u32, h: f32) {
     for s in [1.0f32, -1.0] {
         f.plain(false, [0.0, s * b, 0.0], [a, 0.12], h, c);
         f.plain(false, [a, s * b * 0.6, 0.0], [0.12, b * 0.4], h, c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn plots_kept_from_before_equal_plots_made_afresh() {
+        let mut w = World::generate(5);
+        let tune = Tuning::default();
+        let g = LaneGraph::build(&w.net, &w.terrain, &tune);
+        let mut kept = vec![];
+        all(&w, &g, &Ground::new(&w, &g), &mut kept, &[]);
+        let road = w.net.lib.ix("coll_2");
+        let (a, b) = (vec2(-760.0, 2560.0), vec2(-560.0, 2600.0));
+        let plan = lwr_world::edit::RoadPlan { road, a: lwr_world::edit::Anchor::Free(a), b: lwr_world::edit::Anchor::Free(b), bend: None, elev: (0.0, 0.0), structure: None };
+        lwr_world::edit::build_road(&mut w.net, &w.terrain, &plan).unwrap();
+        let g = LaneGraph::build(&w.net, &w.terrain, &tune);
+        let land = Ground::new(&w, &g);
+        let some = all(&w, &g, &land, &mut kept, &[Aabb::of([a, b]).grow(30.0)]);
+        let fresh = all(&w, &g, &land, &mut vec![], &[]);
+        assert_eq!(some.len(), fresh.len());
+        assert!(some.iter().zip(&fresh).all(|(x, y)| x.at == y.at && x.obb.half == y.obb.half));
     }
 }

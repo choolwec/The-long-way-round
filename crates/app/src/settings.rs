@@ -43,6 +43,7 @@ actions! {
     Redo = Y + ctrl, "Redo";
     Raise = PageUp, "Raise the road";
     Lower = PageDown, "Lower the road";
+    PickRoad = I, "Pick up a road's type";
     SpinLeft = Comma, "Turn the junction left";
     SpinRight = Period, "Turn the junction right";
     OverlayFlow = F1, "Overlay: traffic";
@@ -55,6 +56,9 @@ actions! {
     Briefs = K, "Briefs";
     Money = L, "Budget";
     Follow = F, "Follow the chosen vehicle";
+    Map = V, "Show or hide the small map";
+    Find = F + ctrl, "Find a road or place";
+    Centre = Home, "Go to the city centre";
     Hide = H, "Hide the interface";
     Picture = F12, "Save a picture";
     QuickSave = F9, "Quick save";
@@ -173,6 +177,8 @@ pub struct Settings {
     /// Plays the game's own soundtrack when no folder has been chosen.
     pub soundtrack: bool,
     pub keys: BTreeMap<Act, Bind>,
+    /// Views kept under number keys, by city and number.
+    pub views: BTreeMap<String, [f32; 5]>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -205,6 +211,7 @@ impl Default for Settings {
             launcher_returns: false,
             soundtrack: true,
             keys: Default::default(),
+            views: Default::default(),
         }
     }
 }

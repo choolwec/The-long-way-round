@@ -424,3 +424,81 @@ fn areas_change_and_roads_clear_buildings() {
     assert!(gone > 0 && cost > 0.0 && w.buildings.len() <= n - gone);
     assert!(w.buildings.values().all(|b| w.net.segs().contains(b.seg)));
 }
+
+mod shapes {
+    use super::*;
+    use crate::shape::*;
+
+    fn road(net: &mut Network, a: Vec2, b: Vec2) -> SegId {
+        let ix = net.lib.ix("coll_2");
+        build_road(net, &Terrain::flat(), &RoadPlan { road: ix, a: Anchor::Free(a), b: Anchor::Free(b), bend: None, elev: (0.0, 0.0), structure: None }).unwrap().segs[0]
+    }
+    #[test]
+    fn a_road_bends_by_its_middle_and_straightens_again() {
+        let mut net = Network::default();
+        let s = road(&mut net, vec2(0.0, 0.0), vec2(200.0, 0.0));
+        let b = bend(&mut net, &Terrain::flat(), s, vec2(100.0, 40.0)).unwrap();
+        assert!(net.seg(s).curve.at(0.5).distance(vec2(100.0, 40.0)) < 0.5 && b.cost > 0.0);
+        net.check().unwrap();
+        assert!(bend(&mut net, &Terrain::flat(), s, vec2(100.0, 1500.0)).is_err());
+        bend(&mut net, &Terrain::flat(), s, vec2(100.0, 1.0)).unwrap();
+        assert!(net.seg(s).curve.is_straight());
+    }
+    #[test]
+    fn roads_cannot_be_dragged_across_each_other() {
+        let mut net = Network::default();
+        let s = road(&mut net, vec2(0.0, 0.0), vec2(200.0, 0.0));
+        road(&mut net, vec2(100.0, 30.0), vec2(100.0, 200.0));
+        net.begin();
+        assert!(bend(&mut net, &Terrain::flat(), s, vec2(100.0, 60.0)).is_err());
+        net.rollback();
+        net.begin();
+        let end = net.seg(s).b;
+        assert!(move_node(&mut net, &Terrain::flat(), end, vec2(200.0, 120.0), None).is_err());
+        net.rollback();
+        // High enough, it passes over.
+        let end = net.seg(s).b;
+        let start = net.seg(s).a;
+        move_node(&mut net, &Terrain::flat(), end, vec2(200.0, 0.0), Some(9.0)).unwrap();
+        move_node(&mut net, &Terrain::flat(), start, vec2(0.0, 0.0), Some(7.0)).unwrap();
+        assert_eq!(net.seg(s).structure, Structure::Bridge);
+        move_node(&mut net, &Terrain::flat(), end, vec2(200.0, 120.0), None).unwrap();
+        net.check().unwrap();
+        // It cannot come down on the road below.
+        assert!(move_node(&mut net, &Terrain::flat(), end, vec2(200.0, 120.0), Some(0.0)).is_err());
+    }
+    #[test]
+    fn interchanges_dock_with_the_road_they_continue() {
+        let land = Terrain::flat();
+        let mut bad = vec![];
+        for t in template::library().iter().filter(|t| !t.adaptive || t.family == template::Family::Interchange) {
+            let p = template::Params { scale: t.size[0], arms: t.arms.map_or(4, |a| a[0]), ..Default::default() };
+            let mut alone = Network::default();
+            let placed = template::place(&mut alone, &land, &Tuning::default(), t, &p, Vec2::ZERO, None).unwrap();
+            let ports = ports_of(&alone, &placed.segs);
+            if ports.is_empty() {
+                continue;
+            }
+            let mut net = Network::default();
+            let (at, out, z) = ports[0];
+            if z != 0.0 {
+                continue;
+            }
+            // A road that ends a little away from where the first port will be, turned by 0.2.
+            let e = at + vec2(6.0, -5.0);
+            let s = road(&mut net, e + geom::rotate(out, 0.2) * 150.0, e);
+            let end = net.seg(s).b;
+            let Some((c, turn)) = dock(&net, &ports, Vec2::ZERO, 0.0, 30.0) else {
+                bad.push(format!("{}: no dock", t.id));
+                continue;
+            };
+            let r = place_joined(&mut net, &land, &Tuning::default(), t, &template::Params { angle: turn, ..p }, c, None);
+            match r {
+                Err(e) => bad.push(format!("{}: {e}", t.id)),
+                Ok(_) if net.node(end).segs().len() != 2 => bad.push(format!("{}: not joined", t.id)),
+                Ok(_) => net.check().unwrap(),
+            }
+        }
+        assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+    }
+}

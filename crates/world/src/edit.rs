@@ -64,13 +64,21 @@ impl Anchor {
         }
         let near = g.nearest_seg(p, r + 20.0, |s| net.segs().contains(s) && net.road(s).class != RoadClass::Path);
         match near {
-            Some((s, d, away)) if away < r.max(net.road(s).half()) => {
-                let len = g.seg(s).map_or(1.0, |x| x.centre.len());
-                Self::Seg(s, (d / len).clamp(0.02, 0.98))
+            Some((s, _, away)) if away < r.max(net.road(s).half()) => {
+                Self::Seg(s, nearest_on(&net.seg(s).curve, p).0.clamp(0.02, 0.98))
             }
             _ => Self::Free(p),
         }
     }
+}
+
+/// The place on a curve nearest to `p`, with its parameter.
+pub fn nearest_on(c: &Bezier, p: Vec2) -> (f32, Vec2) {
+    let at = |t: f32| c.at(t).distance_squared(p);
+    let near = |a: f32, b: f32, n: usize| (0..=n).map(|i| a + (b - a) * i as f32 / n as f32).min_by(|x, y| at(*x).total_cmp(&at(*y))).unwrap();
+    let t = near(0.0, 1.0, 32);
+    let t = near((t - 0.032).max(0.0), (t + 0.032).min(1.0), 32);
+    (t, c.at(t))
 }
 
 fn resolve(net: &mut Network, a: Anchor, elev: f32) -> Result<NodeId, String> {
@@ -154,11 +162,7 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
         _ if wet > 0 => Structure::Bridge,
         _ => Structure::Ground,
     });
-    let max_grade = match rt.class {
-        RoadClass::Motorway => 0.09,
-        RoadClass::Local | RoadClass::Rural => 0.16,
-        _ => 0.12,
-    };
+    let max_grade = crate::shape::max_grade(rt.class);
     if structure != Structure::Ground && rise / len > max_grade {
         return Err(format!("Too steep: {:.0} %, and this road allows {:.0} %. Start further away.", rise / len * 100.0, max_grade * 100.0));
     }
@@ -277,6 +281,7 @@ pub fn build_parallel(net: &mut Network, terrain: &Terrain, along: &[SegId], roa
         all.segs.push(id);
         last = Some(b);
     }
+    crate::shape::fit(net, &mut all)?;
     Ok(all)
 }
 
@@ -352,37 +357,6 @@ pub fn remove(net: &mut Network, s: SegId) -> Result<(), String> {
     Ok(())
 }
 
-/// Moves a junction and bends its roads to follow.
-pub fn move_node(net: &mut Network, terrain: &Terrain, n: NodeId, to: Vec2) -> Result<(), String> {
-    if !Terrain::in_bounds(to) || terrain.is_water(to) && net.node(n).elev < 3.0 {
-        return Err("The junction cannot go there.".into());
-    }
-    for s in net.node(n).segs().to_vec() {
-        may_edit(net, s)?;
-        let half = net.road(s).half();
-        let g = net.edit_seg(s);
-        let c = &mut g.curve;
-        let straight = c.is_straight();
-        if g.a == n {
-            let d = to - c.0[0];
-            c.0[0] = to;
-            c.0[1] += d;
-        } else {
-            let d = to - c.0[3];
-            c.0[3] = to;
-            c.0[2] += d;
-        }
-        if straight {
-            *c = Bezier::line(c.0[0], c.0[3]);
-        }
-        if c.length() < MIN_LEN || c.min_radius() < half + 3.0 {
-            return Err("A road here would become too short or bend too tightly.".into());
-        }
-    }
-    net.edit_node(n).pos = to;
-    Ok(())
-}
-
 /// A saved design: a copy of part of the network that can be placed again (blueprints).
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Blueprint {
@@ -416,6 +390,17 @@ impl Blueprint {
     }
     pub fn is_empty(&self) -> bool {
         self.segs.is_empty()
+    }
+    /// Ends that lead nowhere: place about the centre, direction out, height.
+    pub fn ports(&self) -> crate::shape::Ports {
+        let mut v = vec![];
+        for (n, id) in self.nodes.iter().zip(&self.ids) {
+            let mut at = self.segs.iter().filter(|s| s.a == id.0 || s.b == id.0);
+            if let (Some(s), None) = (at.next(), at.next()) {
+                v.push((n.pos, -s.dir_from(id.0), n.elev));
+            }
+        }
+        v
     }
     pub fn outline(&self, at: Vec2, angle: f32) -> Vec<Vec<Vec2>> {
         self.segs.iter().map(|s| s.curve.flatten(8.0).into_iter().map(|p| at + lwr_core::geom::rotate(p, angle)).collect()).collect()
@@ -462,6 +447,7 @@ impl Blueprint {
                 c => c.clone(),
             };
         }
+        crate::shape::fit(net, &mut out)?;
         Ok(out)
     }
 }

@@ -53,12 +53,12 @@ const LESSONS: &[Lesson] = &[
     },
     Lesson {
         title: "Small fixes first",
-        text: "Many junctions need no building work. In the junction's panel, Suggest timings works out better signals from the traffic it sees. You can also choose which way each lane leads.",
-        tasks: &[(Did::Signals, "Open the signal settings of a junction with signals"), (Did::Lanes, "Open lane arrows and connections")],
+        text: "Many junctions need no building work. A junction's panel has pages. On Control, Suggest timings works out better signals from the traffic it sees. On Lanes, you choose which way each lane leads.",
+        tasks: &[(Did::Signals, "Choose a junction with signals and open its Control page"), (Did::Lanes, "Open its Lanes page")],
     },
     Lesson {
         title: "Building",
-        text: "Click where a road starts, then where it ends. The price shows before you commit, and {Undo} takes work back for up to a month.",
+        text: "Click where a road starts, then where it ends. The price shows before you commit. Dashed lines help you keep straight, and {Undo} takes work back for up to a month.",
         tasks: &[(Did::Tool(Tool::Road), "Take the road tool with {Road}"), (Did::Built, "Build a road, or change a road's type")],
     },
     Lesson {

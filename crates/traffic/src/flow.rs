@@ -9,6 +9,32 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Where a plan with fixed times is in its cycle: the stage, and whether its green is over.
+pub fn on_clock(p: &lwr_world::SignalPlan, time: f64, t: &Tuning) -> (u8, bool) {
+    let mut x = (time - p.offset as f64).rem_euclid(p.cycle(t).max(1.0) as f64) as f32;
+    for (i, s) in p.stages.iter().enumerate() {
+        let whole = s.green + t.amber + t.all_red;
+        if x < whole {
+            return (i as u8, x >= s.green);
+        }
+        x -= whole;
+    }
+    (0, false)
+}
+
+/// Seconds of green the clock still gives the present stage.
+fn left_on_clock(p: &lwr_world::SignalPlan, time: f64, t: &Tuning) -> f32 {
+    let mut x = (time - p.offset as f64).rem_euclid(p.cycle(t).max(1.0) as f64) as f32;
+    for s in &p.stages {
+        let whole = s.green + t.amber + t.all_red;
+        if x < whole {
+            return (s.green - x).max(0.0);
+        }
+        x -= whole;
+    }
+    0.0
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     Green,
@@ -230,7 +256,7 @@ impl Flow {
             if let Control::Signals(p) = &n.control
                 && !p.stages.is_empty()
             {
-                let start = (p.offset as u32 % p.stages.len().max(1) as u32) as u8;
+                let start = 0;
                 let l = self.lights.entry(id).or_insert(Light { stage: start, phase: Phase::Green, t: 0.0, next: 0, idle: 0.0 });
                 l.stage = l.stage.min(p.stages.len() as u8 - 1);
                 l.next = l.next.min(p.stages.len() as u8 - 1);
@@ -502,9 +528,41 @@ impl Flow {
                         l.next = s;
                     } else if k > 1 {
                         l.next = ((l.stage as usize + 1) % k) as u8;
-                        if st.walk {
+                        if !p.actuated {
+                            // Fixed times follow the clock, so that neighbours with the same cycle keep in step.
+                            let (now, over) = on_clock(p, self.time, t);
+                            if now != l.stage {
+                                end = true;
+                                l.next = now;
+                            } else if over {
+                                end = true;
+                            }
+                        } else if p.offset > 0.0 {
+                            // On a green wave with detectors: the first stage is the street and keeps its place on the
+                            // clock; the others are given up as soon as nobody wants them.
+                            let (now, over) = on_clock(p, self.time, t);
+                            let asked = |s: u8| {
+                                let st = &p.stages[s as usize];
+                                if st.walk { self.crossings.get(n).is_some_and(|c| c.waiting >= 1.0) } else { self.wanted(g, *n, s, 45.0) }
+                            };
+                            if l.stage == 0 {
+                                if now > 0 && !over && asked(now) && left_on_clock(p, self.time, t) >= p.stages[now as usize].min.min(8.0) {
+                                    (end, l.next) = (true, now);
+                                } else if now == 0 && over && asked(1) {
+                                    (end, l.next) = (true, 1);
+                                }
+                            } else {
+                                l.idle = if st.walk || self.wanted(g, *n, l.stage, 35.0) { 0.0 } else { l.idle + dt };
+                                let done = st.walk && l.t >= st.green || l.t >= st.min && l.idle > 2.0;
+                                if done || now != l.stage || over {
+                                    end = true;
+                                    let after = l.stage + 1;
+                                    l.next = if (after as usize) < k && asked(after) && now <= after && now > 0 { after } else { 0 };
+                                }
+                            }
+                        } else if st.walk {
                             end = l.t >= st.green;
-                        } else if p.actuated {
+                        } else {
                             l.idle = if self.wanted(g, *n, l.stage, 35.0) { 0.0 } else { l.idle + dt };
                             if l.t >= st.min && (l.idle > 2.0 || l.t >= st.max) {
                                 // Skip stages nobody is waiting for.
@@ -517,8 +575,6 @@ impl Flow {
                                     end = true;
                                 }
                             }
-                        } else {
-                            end = l.t >= st.green;
                         }
                         if end && p.bus_priority && l.t < st.max + 10.0 {
                             let bus = self.aux.in_lanes[n.slot()].iter().any(|i| {

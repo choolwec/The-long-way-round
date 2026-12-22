@@ -15,8 +15,15 @@ pub struct SheetCache {
     price: Option<(u16, Result<Money, String>)>,
     want: u16,
     days: u32,
+    /// Page of the panel.
+    pub tab: usize,
     /// Values being dragged, applied when let go.
     limit: Option<f32>,
+}
+impl SheetCache {
+    pub fn page(tab: usize) -> Self {
+        Self { tab, ..Default::default() }
+    }
 }
 const WHO: [(&str, ClassMask); 6] = [("Everyone", ClassMask::ALL), ("Buses, minibuses and taxis", ClassMask::TRANSIT), ("Buses only", ClassMask::BUS_ONLY), ("Lorries only", ClassMask::LORRY), ("No lorries", ClassMask::NO_LORRY), ("Closed", ClassMask(1 << 7))];
 
@@ -85,7 +92,24 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::TOP), |ui| close = ui.button("×").on_hover_text("Close").clicked());
                 });
                 ui.separator();
-                let room = (tall - 245.0 - if self.overlay != Overlay::Off { 130.0 } else { 0.0 }).max(220.0);
+                let pages: &[&str] = match self.pick {
+                    Pick::Road(x) if g.world.net.segs().get(x).is_some_and(|x| x.owner != Owner::Authority) => &["About", "Change", "Rules", "Lanes", "Toll"],
+                    Pick::Junction(n) if g.world.net.nodes().get(n).is_some_and(|n| n.segs().iter().any(|s| g.world.net.seg(*s).owner != Owner::Authority)) => &["About", "Control", "Lanes", "Rules"],
+                    _ => &[],
+                };
+                if pages.is_empty() {
+                    self.sheet.tab = 0;
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for (i, t) in pages.iter().enumerate() {
+                            if choice(ui, self.sheet.tab == i, *t).clicked() {
+                                self.sheet.tab = i;
+                            }
+                        }
+                    });
+                }
+                let room = (tall - 285.0 - if self.overlay != Overlay::Off { 130.0 } else { 0.0 }).max(220.0);
                 ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, |ui| {
                     ui.set_width(336.0);
                     match self.pick {
@@ -100,7 +124,9 @@ impl App {
                         }
                         _ => {}
                     }
-                    self.sheet_body(ui, &s);
+                    if self.sheet.tab == 0 {
+                        self.sheet_body(ui, &s);
+                    }
                 });
             });
         });
@@ -108,6 +134,7 @@ impl App {
             self.set_pick(Pick::None);
         }
         if let Pick::Junction(n) = self.pick && self.open.lanes && g.world.net.nodes().contains(n) {
+            self.tutor.did(Did::Lanes);
             self.lane_handles(ctx, g, n);
         }
     }
@@ -208,22 +235,23 @@ impl App {
         let Some(seg) = g.world.net.segs().get(s).cloned() else { return };
         let r = g.world.net.road(s).clone();
         tooling::cross_section(ui, &r, vec2(318.0, 34.0));
-        ui.horizontal(|ui| {
-            if choice(ui, self.show_users, "Show its users").on_hover_text("Marks every vehicle whose route uses this road").clicked() {
-                self.show_users = !self.show_users;
+        if self.sheet.tab == 0 {
+            ui.horizontal(|ui| {
+                if choice(ui, self.show_users, "Show its users").on_hover_text("Marks every vehicle whose route uses this road").clicked() {
+                    self.show_users = !self.show_users;
+                }
+                if ui.button("Build another like it").on_hover_text("Takes the road tool with this road type").clicked() && let Some(b) = &mut self.bench {
+                    b.take(crate::tools::Tool::Road);
+                    b.pick_road(seg.road);
+                }
+            });
+            self.temps(ui, g, Some(s), None);
+            if seg.owner == Owner::Authority {
+                ui.add(egui::Label::new(dim("The council looks after this street. You can close it for a time, but not rebuild it.")).wrap());
             }
-            if ui.button("Find another like it").on_hover_text("Takes the road tool with this road type").clicked() && let Some(b) = &mut self.bench {
-                b.road = seg.road;
-                b.class_tab = if r.custom { 6 } else { b.class_tab };
-                b.take(crate::tools::Tool::Road);
-            }
-        });
-        self.temps(ui, g, Some(s), None);
-        if seg.owner == Owner::Authority {
-            ui.add(egui::Label::new(dim("The council looks after this street. You can close it for a time, but not rebuild it.")).wrap());
             return;
         }
-        CollapsingHeader::new("Change this road").id_salt("change road").show(ui, |ui| {
+        if self.sheet.tab == 1 {
             if self.sheet.want == 0 {
                 self.sheet.want = seg.road;
             }
@@ -250,8 +278,8 @@ impl App {
                     }
                 };
                 if ui.add_enabled(ok, egui::Button::new("Rebuild")).clicked() {
-                    self.do_op(g, &Op::Change { segs: vec![s], road: want });
-                    self.sheet = Default::default();
+                    self.do_op(g, &Op::Change { segs: vec![s], road: want, turn: vec![] });
+                    self.sheet = SheetCache { tab: self.sheet.tab, ..Default::default() };
                 }
             }
             ui.horizontal(|ui| {
@@ -262,8 +290,8 @@ impl App {
                     self.do_op(g, &Op::Remove(vec![s]));
                 }
             });
-        });
-        CollapsingHeader::new("Rules for this road").id_salt("road rules").show(ui, |ui| {
+        }
+        if self.sheet.tab == 2 {
             let mut v = self.sheet.limit.unwrap_or(g.world.net.limit(s));
             ui.horizontal(|ui| {
                 ui.label("Speed limit");
@@ -320,8 +348,9 @@ impl App {
                     Ok(())
                 });
             }
-        });
-        CollapsingHeader::new("Toll gate").id_salt("toll").show(ui, |ui| match seg.toll {
+        }
+        if self.sheet.tab == 4 {
+            match seg.toll {
             None => {
                 ui.add(egui::Label::new(dim("A toll earns money and turns some drivers away. Booths stop every vehicle; free-flow gates do not.")).wrap());
                 ui.horizontal(|ui| {
@@ -362,8 +391,11 @@ impl App {
                     }
                 });
             }
-        });
-        CollapsingHeader::new("Lanes").id_salt("lanes").show(ui, |ui| self.lane_rules(ui, g, s));
+            }
+        }
+        if self.sheet.tab == 3 {
+            self.lane_rules(ui, g, s);
+        }
     }
 
     /// Arrows, bans, solid lines and signs lane by lane.
@@ -511,20 +543,20 @@ impl App {
     // ------------------------------------------------------------------ junctions
     fn junction_actions(&mut self, ui: &mut Ui, g: &mut Game, n: NodeId) {
         let Some(node) = g.world.net.nodes().get(n).cloned() else { return };
-        let locked = node.segs().iter().all(|s| g.world.net.seg(*s).owner == Owner::Authority);
-        ui.horizontal(|ui| {
-            if choice(ui, self.show_users, "Show its users").on_hover_text("Marks every vehicle whose route comes through here").clicked() {
-                self.show_users = !self.show_users;
+        if self.sheet.tab == 0 {
+            ui.horizontal(|ui| {
+                if choice(ui, self.show_users, "Show its users").on_hover_text("Marks every vehicle whose route comes through here").clicked() {
+                    self.show_users = !self.show_users;
+                }
+                if ui.button("Rebuild…").on_hover_text("Choose another layout for this junction").clicked() && let Some(b) = &mut self.bench {
+                    b.take(crate::tools::Tool::Junction);
+                }
+            });
+            if node.segs().iter().all(|s| g.world.net.seg(*s).owner == Owner::Authority) {
+                ui.add(egui::Label::new(dim("Only council streets meet here, so the junction is not yours to change.")).wrap());
             }
-            if ui.button("Rebuild…").on_hover_text("Choose another layout for this junction").clicked() && let Some(b) = &mut self.bench {
-                b.take(crate::tools::Tool::Junction);
-                b.family_tab = 1;
-            }
-        });
-        if locked {
-            ui.add(egui::Label::new(dim("Only council streets meet here, so the junction is not yours to change.")).wrap());
-            return;
         }
+        if self.sheet.tab == 1 {
         let kind = match &node.control {
             Control::Auto => 0,
             Control::AllWayStop => 1,
@@ -547,10 +579,13 @@ impl App {
             }
         });
         if let Control::Signals(p) = &node.control {
-            CollapsingHeader::new("Signal stages").id_salt("stages").default_open(false).show(ui, |ui| self.signal_editor(ui, g, n, p));
+            self.signal_editor(ui, g, n, p);
             self.temps(ui, g, None, Some(n));
+        } else {
+            ui.add(egui::Label::new(dim(if kind == 0 { "Smaller roads give way to larger ones. Set signs for each road on its Lanes page." } else { "Everybody stops, then goes in turn. Works for light, even traffic." })).wrap());
         }
-        let e = CollapsingHeader::new("Lane connections").id_salt("connections").show(ui, |ui| {
+        }
+        if self.sheet.tab == 2 {
             ui.add(egui::Label::new("On the map, click an arriving lane (white), then the lanes it may lead to. Coloured lines show what is allowed now.").wrap());
             ui.horizontal(|ui| {
                 if ui.add_enabled(!node.links.is_empty(), egui::Button::new("Back to automatic")).clicked() {
@@ -563,13 +598,13 @@ impl App {
                     ui.label(RichText::new("Drawn by hand").color(GOLD).small());
                 }
             });
-        });
-        let open = e.openness > 0.5;
+                }
+        let open = self.sheet.tab == 2;
         if open != self.open.lanes {
             self.open.lanes = open;
             self.open.lane_from = None;
         }
-        CollapsingHeader::new("Details").id_salt("details").show(ui, |ui| {
+        if self.sheet.tab == 3 {
             let (mut k, mut u, mut c) = (node.keep_clear, node.allow_uturn, node.crossing);
             let a = ui.checkbox(&mut k, "Yellow box").on_hover_text("Drivers enter only when their exit is clear").changed();
             let b = ui.checkbox(&mut u, "U-turns allowed").changed();
@@ -635,13 +670,14 @@ impl App {
                     });
                 }
             }
-        });
+        }
     }
 
     fn signal_editor(&mut self, ui: &mut Ui, g: &mut Game, n: NodeId, live: &SignalPlan) {
         if self.open.signals.as_ref().is_none_or(|s| s.0 != n) {
             self.open.signals = Some((n, live.clone(), String::new()));
         }
+        self.tutor.did(Did::Signals);
         let now = g.traffic.flow.lights.get(&n).map(|l| l.stage as usize);
         let (_, mut p, mut why) = self.open.signals.take().unwrap();
         ui.horizontal_wrapped(|ui| {
@@ -656,6 +692,35 @@ impl App {
                 why = w;
             }
         });
+        let streets = g.wave_streets(n);
+        if !streets.is_empty() {
+            let mut go = None;
+            ui.menu_button("Green wave along…", |ui| {
+                ui.set_max_width(260.0);
+                for (s, k) in &streets {
+                    if ui.button(format!("{} ({k} signals)", g.world.road_name(*s))).clicked() {
+                        go = Some(*s);
+                        ui.close();
+                    }
+                }
+                ui.add(egui::Label::new(dim("Sets every signal on the street to one cycle, so that traffic let go at one meets green at the next. Best for a busy street with quiet side roads: side roads may wait longer. Undo takes it all back.").small()).wrap());
+            });
+            if let Some(s) = go {
+                match g.green_wave(n, s) {
+                    Ok(t) => {
+                        self.audio.effect(lwr_audio::Effect::Stamp);
+                        self.toast(t, false);
+                        if let Control::Signals(q) = &g.world.net.node(n).control {
+                            p = q.clone();
+                        }
+                        why.clear();
+                        self.open.signals = Some((n, p, why));
+                        return;
+                    }
+                    Err(e) => self.toast(e, true),
+                }
+            }
+        }
         let arms = g.graph.junction(n).map(|j| j.arms.clone()).unwrap_or_default();
         let ins: Vec<SegId> = arms.iter().filter(|a| g.graph.seg(a.seg).is_some_and(|q| q.links[(a.end == 0) as usize] != NO_IX)).map(|a| a.seg).collect();
         // A turn that never gets a green would lock the road.
@@ -680,6 +745,7 @@ impl App {
                 }
             });
         }
+        self.timeline(ui, g, n, &p);
         let mut gone = None;
         let many = p.stages.len();
         for (i, st) in p.stages.iter_mut().enumerate() {
@@ -698,6 +764,17 @@ impl App {
                         ui.label("People cross; all vehicles wait.");
                         return;
                     }
+                    let turned = stage_picture(ui, g, n, st);
+                    if let Some((s, t)) = turned {
+                        // A click on an arrow lets it go or stops it.
+                        let bits = if t == Turn::Right { Turn::Right.bit() | Turn::UTurn.bit() } else { t.bit() };
+                        match st.moves.iter_mut().find(|m| m.0 == s) {
+                            Some(m) => m.1 ^= if m.1 & t.bit() != 0 { m.1 & bits } else { bits },
+                            None => st.moves.push((s, bits)),
+                        }
+                        st.moves.retain(|m| m.1 != 0);
+                    }
+                    ui.collapsing(RichText::new("Road by road").small(), |ui| {
                     for s in &ins {
                         ui.push_id(s, |ui| {
                             ui.horizontal(|ui| {
@@ -714,6 +791,7 @@ impl App {
                             });
                         });
                     }
+                    });
                     if p.actuated {
                         ui.horizontal(|ui| {
                             ui.label(dim("Between").small());
@@ -740,13 +818,37 @@ impl App {
         ui.checkbox(&mut p.bus_priority, "Early green for buses");
         ui.horizontal(|ui| {
             ui.label("Offset");
-            ui.add(DragValue::new(&mut p.offset).range(0.0..=120.0).suffix(" s")).on_hover_text("Shifts the start of the cycle, to make a green wave along a road. Works with fixed times.");
+            ui.add(DragValue::new(&mut p.offset).range(0.0..=120.0).suffix(" s")).on_hover_text("When the first stage starts on a clock shared by every junction. Junctions with the same cycle stay in step. With Follows the traffic on, 0 means the junction works alone.");
             ui.label(dim(format!("Cycle {:.0} s", p.cycle(&g.tuning))));
         });
         if !why.is_empty() {
             ui.collapsing("How the timings were worked out", |ui| ui.add(egui::Label::new(dim(&why).small()).wrap()));
         }
         self.open.signals = Some((n, p, why));
+    }
+
+    /// The whole cycle as a bar, with a mark where the junction is now.
+    fn timeline(&self, ui: &mut Ui, g: &Game, n: NodeId, p: &SignalPlan) {
+        let gap = g.tuning.amber + g.tuning.all_red;
+        let total: f32 = p.stages.iter().map(|s| s.green + gap).sum::<f32>().max(1.0);
+        let (r, e) = ui.allocate_exact_size(vec2(326.0, 20.0), egui::Sense::hover());
+        let paint = ui.painter();
+        paint.rect_filled(r, 4.0, Color32::from_rgb(86, 34, 34));
+        let live = g.traffic.flow.lights.get(&n);
+        let mut x = r.left();
+        for (i, s) in p.stages.iter().enumerate() {
+            let w = s.green / total * r.width();
+            let b = egui::Rect::from_min_size(egui::pos2(x, r.top()), vec2(w, r.height()));
+            let on = live.is_some_and(|l| l.stage as usize == i);
+            paint.rect_filled(b, 3.0, if s.walk { Color32::from_rgb(70, 110, 170) } else if on { Color32::from_rgb(62, 160, 96) } else { Color32::from_rgb(44, 98, 64) });
+            paint.text(b.center(), Align2::CENTER_CENTER, format!("{}: {:.0} s", i + 1, s.green), egui::FontId::proportional(11.0), INK);
+            if on && let Some(l) = live {
+                let at = x + (l.t / total * r.width()).min(w);
+                paint.line_segment([egui::pos2(at, r.top() - 2.0), egui::pos2(at, r.bottom() + 2.0)], Stroke::new(2.0, Color32::WHITE));
+            }
+            x += (s.green + gap) / total * r.width();
+        }
+        e.on_hover_text("One cycle. Green is a stage, blue is people crossing, red is amber and all-red. The white line is now.");
     }
 
     /// Dots on the map for joining lanes by hand.
@@ -823,4 +925,50 @@ impl App {
 }
 fn node_walk(p: &SignalPlan) -> bool {
     p.stages.iter().any(|s| s.walk)
+}
+
+/// A plan of the junction with the movements of one stage lit. Returns the movement whose arrow was clicked.
+fn stage_picture(ui: &mut Ui, g: &Game, n: NodeId, st: &Stage) -> Option<(SegId, Turn)> {
+    let j = g.graph.junction(n)?;
+    let (rect, e) = ui.allocate_exact_size(vec2(318.0, 124.0), egui::Sense::click());
+    let o = g.world.net.node(n).pos;
+    let far = j.arms.iter().map(|a| a.trim).fold(8.0, f32::max) + 10.0;
+    let k = 60.0 / far;
+    let to = |p: lwr_core::Vec2| rect.center() + vec2((p.x - o.x) * k, (o.y - p.y) * k);
+    let p = ui.painter().with_clip_rect(rect);
+    for a in &j.arms {
+        let w = g.world.net.road(a.seg).half() * 2.0 * k;
+        p.line_segment([to(o), to(o + a.dir * far * 1.5)], Stroke::new(w, Color32::from_rgb(52, 60, 72)));
+    }
+    p.circle_filled(rect.center(), (far - 12.0) * k, Color32::from_rgb(52, 60, 72));
+    let mouse = e.hover_pos();
+    // One line for each movement, not for each lane.
+    let mut seen: Vec<(SegId, SegId)> = vec![];
+    let mut lines = vec![];
+    for c in j.conns.iter().map(|c| &g.graph.conns[*c as usize]) {
+        let (a, b) = (g.graph.lanes[c.from as usize].seg, g.graph.lanes[c.to as usize].seg);
+        if seen.contains(&(a, b)) || c.turn == Turn::UTurn {
+            continue;
+        }
+        seen.push((a, b));
+        let pts: Vec<egui::Pos2> = (0..=12).map(|i| to(c.path.pos(c.path.len() * i as f32 / 12.0))).collect();
+        let on = st.moves.iter().any(|m| m.0 == a && m.1 & c.turn.bit() != 0);
+        let near = mouse.map_or(f32::MAX, |m| pts.iter().map(|q| q.distance(m)).fold(f32::MAX, f32::min));
+        lines.push((near, on, a, c.turn, pts));
+    }
+    let hit = lines.iter().min_by(|a, b| a.0.total_cmp(&b.0)).filter(|l| l.0 < 9.0).map(|l| (l.2, l.3));
+    lines.sort_by_key(|l| l.1);
+    for (_, on, a, t, pts) in &lines {
+        let lit = hit == Some((*a, *t));
+        let c = if *on { GOOD } else if lit { GOLD } else { Color32::from_rgb(96, 106, 120) };
+        let s = Stroke::new(if *on || lit { 2.5 } else { 1.2 }, c);
+        p.add(egui::Shape::line(pts.clone(), s));
+        let (a, b) = (pts[pts.len() - 2], pts[pts.len() - 1]);
+        let d = (b - a).normalized() * 6.0;
+        p.line_segment([b, b - d + d.rot90() * 0.6], s);
+        p.line_segment([b, b - d - d.rot90() * 0.6], s);
+    }
+    let clicked = e.clicked();
+    e.on_hover_text("Green lines may go in this stage. Click a line to allow or stop it. North is up.");
+    hit.filter(|_| clicked)
 }

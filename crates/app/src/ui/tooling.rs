@@ -81,11 +81,11 @@ fn sketch(ctx: &Context, t: &'static Template, params: &Params) -> std::sync::Ar
     all.0.lock().unwrap().insert(key, v.clone());
     v
 }
-pub fn paint_sketch(p: &egui::Painter, rect: Rect, lines: &[(Vec<P2>, f32, f32)], angle: f32) {
+pub fn paint_sketch(p: &egui::Painter, rect: Rect, lines: &[(Vec<P2>, f32, f32)], angle: f32, near: Option<f32>) {
     let spin = |q: P2| lwr_core::geom::rotate(q, angle);
     // Leave the long approaches out of the picture.
     let far = lines.iter().flat_map(|l| &l.0).map(|q| q.length()).fold(20.0, f32::max);
-    let k = rect.width().min(rect.height()) * 0.5 / (far * 0.8);
+    let k = rect.width().min(rect.height()) * 0.5 / near.unwrap_or(far * 0.8);
     let p = p.with_clip_rect(rect.intersect(p.clip_rect()));
     let c = rect.center();
     for (pts, half, z) in lines {
@@ -95,6 +95,22 @@ pub fn paint_sketch(p: &egui::Painter, rect: Rect, lines: &[(Vec<P2>, f32, f32)]
         let g = (112.0 + up * 70.0) as u8;
         p.add(Shape::line(q.clone(), Stroke::new(w + 1.6, Color32::from_rgb(14, 18, 24))));
         p.add(Shape::line(q, Stroke::new(w, Color32::from_rgb(g, g + 6, g + 14))));
+    }
+}
+
+/// Buses for one about every three minutes.
+fn buses_for(round: f32) -> u16 {
+    (round / 180.0).ceil().clamp(1.0, 40.0) as u16
+}
+fn way_text(ui: &mut Ui, way: &Option<Result<(f32, f32), String>>) {
+    match way {
+        Some(Ok((far, time))) => {
+            ui.label(dim(format!("Once round is {}, about {} in the traffic of now.", text::distance(*far), text::duration(*time))).small());
+        }
+        Some(Err(e)) => {
+            ui.label(RichText::new(e).color(BAD));
+        }
+        None => {}
     }
 }
 
@@ -139,16 +155,19 @@ impl App {
         let Some(mut b) = self.bench.take() else { return };
         if b.tool != Tool::Look {
             // Beside an open inspector, not under it.
-            let taken = if self.sheet.sheet.is_some() && self.pick != Pick::None { 386.0 } else { 0.0 };
-            let free = ctx.content_rect().width() - taken;
-            let shift = if taken > 0.0 { -taken / 2.0 } else { -40.0 };
+            let taken = if self.sheet.sheet.is_some() && self.pick != Pick::None { 386.0 } else { 0.0f32 };
+            let free = ctx.content_rect().width() - taken.max(250.0);
+            // Between the small map and the overlay box.
+            let side = if self.guide.folded { 84.0 } else { 190.0 };
+            let shift = if taken > 0.0 { (side - taken) / 2.0 } else { (side - 250.0) / 2.0 };
             egui::Area::new(Id::unique("options")).anchor(Align2::CENTER_BOTTOM, vec2(shift, -8.0)).show(ctx, |ui| {
                 card().show(ui, |ui| {
-                    ui.set_max_width((free - 40.0).clamp(420.0, 700.0));
+                    ui.set_max_width((free - side - 60.0).clamp(420.0, 700.0));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(b.tool.name()).strong().color(GOLD));
-                        ui.label(dim(b.tool.text()).small());
+                        ui.label(dim(if b.tool == Tool::Road { b.line.text() } else { b.tool.text() }).small());
                     });
+                    self.key_hints(ui, &b);
                     match b.tool {
                         Tool::Road => self.road_options(ui, g, &mut b),
                         Tool::Change => {
@@ -161,14 +180,65 @@ impl App {
                     }
                 });
             });
-            self.price_tag(ctx, &b);
+            self.price_tag(ctx, g, &b);
         }
         // The tool may have been changed by a button while it was out of its place.
         self.bench = Some(b);
     }
 
+    /// The keys that matter for the tool in hand.
+    fn key_hints(&self, ui: &mut Ui, b: &Bench) {
+        let k = |a: Act| self.set.key(a).text();
+        let busy = !b.idle();
+        let mut v: Vec<(String, &str)> = vec![];
+        match b.tool {
+            Tool::Road => {
+                if busy {
+                    v.push(("Right-click".into(), if b.points.len() > 1 { "step back" } else { "stop here" }));
+                } else {
+                    v.push((k(Act::PickRoad), "copy the type of a road"));
+                }
+                v.push(("Shift".into(), "draw freely"));
+                v.push((format!("{} / {}", k(Act::Raise), k(Act::Lower)), "height"));
+            }
+            Tool::Junction | Tool::Designs => {
+                v.push((format!("{} / {}", k(Act::SpinLeft), k(Act::SpinRight)), "turn"));
+                v.push(("Shift".into(), "place freely"));
+            }
+            Tool::Change | Tool::Demolish => {
+                v.push(("Hold and sweep".into(), "several roads"));
+                v.push(("Shift".into(), "whole street"));
+                if b.tool == Tool::Change {
+                    v.push((k(Act::PickRoad), "copy the type of a road"));
+                }
+            }
+            Tool::Move => {
+                v.push(("Drag".into(), if b.bending.is_some() { "bend" } else { "move or bend" }));
+                v.push((format!("{} / {}", k(Act::Raise), k(Act::Lower)), "raise or lower a junction"));
+                v.push(("Shift".into(), "move freely"));
+            }
+            _ => {}
+        }
+        if !busy && b.tool != Tool::Look {
+            v.push(("Right-click".into(), "put the tool down"));
+        }
+        if v.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            for (i, (key, what)) in v.iter().enumerate() {
+                if i > 0 {
+                    ui.add_space(8.0);
+                }
+                ui.label(RichText::new(key).small().strong().color(GOLD));
+                ui.label(RichText::new(*what).small());
+            }
+        });
+    }
+
     /// The price beside the pointer, or why it cannot be done.
-    fn price_tag(&self, ctx: &Context, b: &Bench) {
+    fn price_tag(&self, ctx: &Context, g: &Game, b: &Bench) {
         let Some(at) = ctx.pointer_latest_pos().filter(|_| self.hover.is_some()) else { return };
         let s = &b.shown;
         let mut lines: Vec<(String, Color32)> = vec![];
@@ -176,21 +246,61 @@ impl App {
             lines.push((e.clone(), BAD));
         } else if !s.ghosts.is_empty() || s.quote.total() > Money::ZERO {
             let len: f32 = s.ghosts.iter().map(|x| x.path.len()).sum();
-            if s.quote.total() > Money::ZERO {
-                lines.push((text::money(s.quote.total()), INK));
+            let cost = s.quote.total();
+            if cost > Money::ZERO {
+                let large = cost.as_f64() > g.money.balance.as_f64() * 0.5;
+                lines.push((format!("{}{}", text::money(cost), if large { format!(", leaving {}", text::money(g.money.balance - cost)) } else { String::new() }), if large { GOLD } else { INK }));
             }
-            if b.tool == Tool::Road {
+            if matches!(b.tool, Tool::Road | Tool::Move | Tool::Change | Tool::Demolish) {
                 let how = s.ghosts.iter().map(|g| g.structure).max_by_key(|s| *s as u8);
-                lines.push((format!("{}{}", text::distance(len), match how { Some(Structure::Bridge) => ", bridge", Some(Structure::Tunnel) => ", tunnel", _ => "" }), DIM));
+                let n = b.sweep.len();
+                let mut t = if n > 1 { format!("{}, ", text::plural(n, "road", "roads")) } else { String::new() };
+                t += &text::distance(len);
+                t += match how {
+                    Some(Structure::Bridge) => ", bridge",
+                    Some(Structure::Tunnel) => ", tunnel",
+                    _ => "",
+                };
+                if let Some(a) = b.corner {
+                    t += &format!(", {a:.0}°");
+                }
+                lines.push((t, DIM));
+            }
+            if matches!(b.tool, Tool::Road | Tool::Move) {
+                let mut t = vec![];
+                if s.grade > 0.02 {
+                    t.push(format!("Slope {:.0} %", s.grade * 100.0));
+                }
+                if let Some(r) = s.radius.filter(|r| *r < 400.0) {
+                    // The speed drivers take a bend at, as the lanes work it out.
+                    let v = (2.6 * r).sqrt() * 3.6;
+                    let limit = g.world.net.lib.get(b.road).speed;
+                    t.push(format!("Bend {r:.0} m{}", if b.tool == Tool::Road && v < limit { format!(", taken at {v:.0} km/h") } else { String::new() }));
+                }
+                if !t.is_empty() {
+                    lines.push((t.join(". "), if s.grade > 0.08 { GOLD } else { DIM }));
+                }
+            }
+            for n in s.quote.notes.iter().take(2) {
+                lines.push((n.clone(), GOOD));
             }
             if s.quote.buildings > 0 {
                 lines.push((format!("{} will be cleared, compensation {}", text::plural(s.quote.buildings, "building", "buildings"), text::money(s.quote.compensation)), GOLD));
             }
         }
+        if b.height != 0.0 && matches!(b.tool, Tool::Road | Tool::Junction) {
+            lines.push((format!("Height {:+.0} m", b.height), DIM));
+        }
         if lines.is_empty() {
             return;
         }
-        egui::Area::new(Id::unique("price")).order(egui::Order::Tooltip).fixed_pos(at + vec2(20.0, 16.0)).interactable(false).show(ctx, |ui| {
+        // Keep clear of the edges of the screen.
+        let r = ctx.content_rect();
+        let left = at.x > r.right() - 310.0;
+        let up = at.y > r.bottom() - 130.0;
+        let pivot = Align2([if left { Align::Max } else { Align::Min }, if up { Align::Max } else { Align::Min }]);
+        let off = vec2(if left { -16.0 } else { 20.0 }, if up { -12.0 } else { 16.0 });
+        egui::Area::new(Id::unique("price")).order(egui::Order::Tooltip).pivot(pivot).fixed_pos(at + off).interactable(false).show(ctx, |ui| {
             card().inner_margin(Margin::symmetric(9, 6)).show(ui, |ui| {
                 ui.set_max_width(270.0);
                 for (t, c) in lines {
@@ -210,12 +320,19 @@ impl App {
             if choice(ui, b.class_tab == 6, "My roads").clicked() {
                 b.class_tab = 6;
             }
+            if !b.recent.is_empty() && choice(ui, b.class_tab == 7, "Recent").clicked() {
+                b.class_tab = 7;
+            }
             if ui.button("Design a road…").clicked() && !self.open.has(Win::RoadDesigner) {
                 self.open.flip(Win::RoadDesigner);
             }
         });
         let lib = &g.world.net.lib;
-        let list: Vec<usize> = lib.types.iter().enumerate().filter(|(_, r)| if b.class_tab == 6 { r.custom } else { !r.custom && !r.id.contains('+') && TABS[b.class_tab].1.contains(&r.class) }).map(|x| x.0).collect();
+        let list: Vec<usize> = match b.class_tab {
+            7 => b.recent.iter().map(|i| *i as usize).filter(|i| *i < lib.types.len()).collect(),
+            6 => lib.types.iter().enumerate().filter(|(_, r)| r.custom).map(|x| x.0).collect(),
+            t => lib.types.iter().enumerate().filter(|(_, r)| !r.custom && !r.id.contains('+') && TABS[t].1.contains(&r.class)).map(|x| x.0).collect(),
+        };
         ScrollArea::horizontal().id_salt("roads").show(ui, |ui| {
             ui.horizontal(|ui| {
                 if list.is_empty() {
@@ -224,15 +341,18 @@ impl App {
                 for i in list {
                     let r = &lib.types[i];
                     let on = b.road as usize == i;
-                    let (rect, resp) = ui.allocate_exact_size(vec2(128.0, 78.0), Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(vec2(128.0, 88.0), Sense::click());
                     let p = ui.painter();
                     p.rect(rect, 7.0, if on { Color32::from_rgb(70, 50, 18) } else if resp.hovered() { Color32::from_rgb(48, 60, 76) } else { Color32::from_rgb(28, 36, 47) }, Stroke::new(if on { 1.5 } else { 0.0 }, GOLD), egui::StrokeKind::Inside);
                     paint_section(p, r, Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(112.0, 30.0)));
                     let g = p.layout(r.name.clone(), egui::FontId::proportional(11.0), INK, 114.0);
-                    p.galley(rect.min + vec2(8.0, 42.0), g, INK);
-                    let tip = format!("{}\n{:.0} km/h, {:.1} m wide\n{} a metre", r.name, r.speed, r.width(), text::money(Money::from_f64(r.cost as f64)));
+                    p.galley(rect.min + vec2(8.0, 41.0), g, INK);
+                    p.text(rect.left_bottom() + vec2(8.0, -5.0), Align2::LEFT_BOTTOM, format!("{:.0} km/h   ZMW {:.1}k/m", r.speed, r.cost / 1000.0), egui::FontId::proportional(10.0), DIM);
+                    let lanes = r.lanes();
+                    let n = |f: bool| lanes.iter().filter(|l| l.forward == f).count();
+                    let tip = format!("{}\n{}\n{:.0} km/h, {:.1} m wide\n{} a metre", r.name, if r.one_way() { format!("One way, {}", text::plural(n(true), "lane", "lanes")) } else { format!("{} each way", if n(true) == n(false) { text::plural(n(true), "lane", "lanes") } else { format!("{} and {} lanes", n(true), n(false)) }) }, r.speed, r.width(), text::money(Money::from_f64(r.cost as f64)));
                     if resp.on_hover_text(tip).clicked() {
-                        b.road = i as u16;
+                        b.pick_road(i as u16);
                     }
                 }
             });
@@ -249,7 +369,7 @@ impl App {
             }
             ui.separator();
             match b.line {
-                Line::Straight | Line::Curve => {
+                Line::Straight | Line::Smooth | Line::Curve => {
                     ui.label("Height");
                     if ui.small_button("−").on_hover_text(self.set.key(Act::Lower).text()).clicked() {
                         b.height = (b.height - 3.0).max(-18.0);
@@ -283,7 +403,7 @@ impl App {
                 }
             }
             ui.separator();
-            ui.checkbox(&mut b.snap_angle, "Angles").on_hover_text("Straightens lines to steps of 15 degrees. Hold Shift to draw freely for a moment.");
+            ui.checkbox(&mut b.snap_angle, "Guides").on_hover_text("Holds lines to steps of 15 degrees, to the lines of nearby roads, and square to what they meet. Hold Shift to draw freely for a moment.");
             ui.checkbox(&mut b.snap_roads, "Join roads").on_hover_text("New ends join nearby roads and junctions of the same height.");
         });
         self.road_chooser(ui, g, b);
@@ -308,7 +428,7 @@ impl App {
                     if ui.is_rect_visible(rect) {
                         let arms = Params { arms: t.arms.map_or(4, |a| a[0]), ..Default::default() };
                         let s = sketch(ui.ctx(), t, &arms);
-                        paint_sketch(ui.painter(), Rect::from_min_size(rect.min + vec2(18.0, 6.0), vec2(72.0, 72.0)), &s, 0.0);
+                        paint_sketch(ui.painter(), Rect::from_min_size(rect.min + vec2(18.0, 6.0), vec2(72.0, 72.0)), &s, 0.0, t.close_up());
                     }
                     let g = ui.painter().layout(t.name.clone(), egui::FontId::proportional(11.0), INK, 98.0);
                     ui.painter().galley(rect.min + vec2(6.0, 81.0), g, INK);
@@ -389,7 +509,7 @@ impl App {
                     let (rect, resp) = ui.allocate_exact_size(vec2(108.0, 100.0), Sense::click());
                     ui.painter().rect(rect, 7.0, if on { Color32::from_rgb(70, 50, 18) } else { Color32::from_rgb(28, 36, 47) }, Stroke::new(if on { 1.5 } else { 0.0 }, GOLD), egui::StrokeKind::Inside);
                     let s: Sketch = d.outline(P2::ZERO, 0.0).into_iter().map(|l| (l, 5.0, 0.0)).collect();
-                    paint_sketch(ui.painter(), Rect::from_min_size(rect.min + vec2(18.0, 6.0), vec2(72.0, 68.0)), &s, 0.0);
+                    paint_sketch(ui.painter(), Rect::from_min_size(rect.min + vec2(18.0, 6.0), vec2(72.0, 68.0)), &s, 0.0, None);
                     let g = ui.painter().layout(d.name.clone(), egui::FontId::proportional(11.0), INK, 98.0);
                     ui.painter().galley(rect.min + vec2(6.0, 78.0), g, INK);
                     if resp.on_hover_text(text::plural(d.len(), "road", "roads")).clicked() {
@@ -435,23 +555,64 @@ impl App {
                 match g.traffic.transit.add_stop(&g.graph, &g.world.net, name, p) {
                     Ok(id) => {
                         self.audio.effect(lwr_audio::Effect::Place);
+                        self.open.bus_fresh.push(id);
                         id
                     }
                     Err(e) => return self.toast(e, true),
                 }
             }
         };
-        if self.open.bus_stops.last() == Some(&id) {
+        let t = &mut g.traffic.transit;
+        let Some(line) = self.open.bus_line.filter(|l| t.lines.contains(*l)) else {
+            if self.open.bus_stops.last() != Some(&id) {
+                self.open.bus_stops.push(id);
+            }
             return;
+        };
+        if t.lines[line].stops.contains(&id) {
+            return self.toast("The line stops here already.", true);
         }
-        self.open.bus_stops.push(id);
-        if let Some(l) = self.open.bus_line.and_then(|l| g.traffic.transit.lines.get_mut(l)) {
-            l.stops.push(id);
-            l.trouble = None;
+        // Where the detour is shortest.
+        let at = |s: StopId| t.stops[s].pos;
+        let v = &t.lines[line].stops;
+        let extra = |i: usize| at(v[i]).distance(at(id)) + at(id).distance(at(v[(i + 1) % v.len()])) - at(v[i]).distance(at(v[(i + 1) % v.len()]));
+        let i = (0..v.len()).min_by(|a, b| extra(*a).total_cmp(&extra(*b))).unwrap_or(0);
+        let say = v.get(i).map(|s| format!("{} added after {}.", t.stops[id].name, t.stops[*s].name));
+        let l = &mut t.lines[line];
+        l.stops.insert((i + 1).min(l.stops.len()), id);
+        l.trouble = None;
+        if let Some(s) = say {
+            self.note_here(s);
         }
+    }
+    /// Takes back the last stop of a line being planned. False when there is none.
+    pub(crate) fn unclick_bus(&mut self, g: &mut Game) -> bool {
+        let Some(id) = self.open.bus_stops.pop() else { return false };
+        if self.open.bus_fresh.contains(&id) && !self.open.bus_stops.contains(&id) && !g.traffic.transit.lines.values().any(|l| l.stops.contains(&id)) {
+            g.traffic.transit.remove_stop(id);
+            self.open.bus_fresh.retain(|x| *x != id);
+        }
+        self.audio.effect(lwr_audio::Effect::Undo);
+        true
+    }
+    /// The way round the stops in hand, or of the line that is open.
+    pub(crate) fn bus_way(&mut self, g: &Game) -> Option<&BusWay> {
+        let t = &g.traffic.transit;
+        let stops = match self.open.bus_line.and_then(|l| t.lines.get(l)) {
+            Some(l) => l.stops.clone(),
+            None => self.open.bus_stops.clone(),
+        };
+        if stops.len() < 2 {
+            self.open.bus_way = None;
+        } else if self.open.bus_way.as_ref().is_none_or(|w| w.at != g.changed || w.stops != stops) {
+            let way = g.traffic.round_trip(&g.graph, &stops, &g.tuning);
+            self.open.bus_way = Some(BusWay { stops, at: g.changed, way });
+        }
+        self.open.bus_way.as_ref()
     }
     fn bus_options(&mut self, ui: &mut Ui, g: &mut Game) {
         const PAINT: [[u8; 3]; 8] = [[230, 120, 30], [60, 140, 220], [70, 170, 90], [200, 70, 150], [220, 190, 50], [120, 90, 210], [60, 180, 180], [200, 70, 60]];
+        let way = self.bus_way(g).map(|w| w.way.as_ref().map(|x| (x.1, x.2)).map_err(String::clone));
         let t = &mut g.traffic.transit;
         self.open.bus_stops.retain(|s| t.stops.contains(*s));
         if self.open.bus_line.is_some_and(|l| !t.lines.contains(l)) {
@@ -475,17 +636,20 @@ impl App {
         match self.open.bus_line {
             None => {
                 let n = self.open.bus_stops.len();
+                let mut again = None;
                 if n > 0 {
                     let names: Vec<String> = self.open.bus_stops.iter().map(|s| t.stops[*s].name.clone()).collect();
                     ui.label(names.join("  →  "));
                 } else {
                     ui.label("Click the stops in the order the bus should visit them. Click beside a road to make a new stop. The bus goes round again from the last stop to the first.");
                 }
+                way_text(ui, &way);
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(n >= 2, egui::Button::new("Start the line")).clicked() {
+                    if ui.add_enabled(n >= 2 && way.as_ref().is_some_and(|w| w.is_ok()), egui::Button::new("Start the line")).clicked() {
                         let k = t.lines.len();
                         let stops = std::mem::take(&mut self.open.bus_stops);
-                        match t.add_line(format!("Line {}", k + 1), PAINT[k % 8], stops, 4, 10.0) {
+                        self.open.bus_fresh.clear();
+                        match t.add_line(format!("Line {}", k + 1), PAINT[k % 8], stops, way.as_ref().and_then(|w| w.as_ref().ok()).map_or(4, |w| buses_for(w.1)), 10.0) {
                             Ok(id) => {
                                 self.open.bus_line = Some(id);
                                 self.audio.effect(lwr_audio::Effect::Good);
@@ -494,10 +658,16 @@ impl App {
                             Err(e) => self.toast(e, true),
                         }
                     }
+                    if n > 0 && ui.button("Take back the last stop").on_hover_text("Or right-click").clicked() {
+                        again = Some(false);
+                    }
                     if n > 0 && ui.button("Start again").clicked() {
-                        self.open.bus_stops.clear();
+                        again = Some(true);
                     }
                 });
+                if let Some(all) = again {
+                    while self.unclick_bus(g) && all {}
+                }
             }
             Some(id) => {
                 let mut close = false;
@@ -516,16 +686,46 @@ impl App {
                 if let Some(w) = &l.trouble {
                     ui.label(RichText::new(w).color(BAD));
                 }
-                let mut drop_stop = None;
-                ui.horizontal_wrapped(|ui| {
-                    for (i, n) in names.iter().enumerate() {
-                        if ui.small_button(format!("{}. {n}  ×", i + 1)).on_hover_text("Take this stop off the line").clicked() {
-                            drop_stop = Some(i);
-                        }
+                way_text(ui, &way);
+                if let Some(Ok((_, time))) = &way {
+                    let want = buses_for(*time);
+                    if want.abs_diff(l.buses) > 1 {
+                        ui.horizontal(|ui| {
+                            ui.label(dim(format!("About {want} buses would give one every three minutes.")).small());
+                            if ui.small_button(format!("Use {want}")).clicked() {
+                                l.buses = want;
+                            }
+                        });
                     }
+                }
+                let (mut drop_stop, mut earlier) = (None, None);
+                ScrollArea::vertical().id_salt("stops").max_height(74.0).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, n) in names.iter().enumerate() {
+                            ui.menu_button(RichText::new(format!("{}. {n}", i + 1)).small(), |ui| {
+                                if i > 0 && ui.button("Visit it earlier").clicked() {
+                                    earlier = Some(i);
+                                    ui.close();
+                                }
+                                if i + 1 < names.len() && ui.button("Visit it later").clicked() {
+                                    earlier = Some(i + 1);
+                                    ui.close();
+                                }
+                                if ui.add_enabled(names.len() > 2, egui::Button::new("Take it off the line")).clicked() {
+                                    drop_stop = Some(i);
+                                    ui.close();
+                                }
+                            });
+                        }
+                    });
                 });
                 if let Some(i) = drop_stop.filter(|_| l.stops.len() > 2) {
                     l.stops.remove(i);
+                    l.trouble = None;
+                }
+                if let Some(i) = earlier.filter(|i| *i < l.stops.len()) {
+                    l.stops.swap(i, i - 1);
+                    l.trouble = None;
                 }
                 ui.horizontal(|ui| {
                     if ui.button("Come back the same way").on_hover_text("Adds the stops again in reverse order. Stops serve one side of the road, so put stops on both sides for a true return.").clicked() {
@@ -533,7 +733,7 @@ impl App {
                         l.stops.extend(back);
                     }
                     close = ui.button("Close this line").clicked();
-                    ui.label(dim("Click the map to add stops."));
+                    ui.label(dim("Click the map to add stops. Click a stop's name to move it or take it off.").small());
                 });
                 if close {
                     g.traffic.remove_line(id);
@@ -698,7 +898,7 @@ impl App {
     }
     /// Price of changing one road to another type, for the road panel.
     pub(super) fn price_of_change(&mut self, g: &mut Game, s: SegId, road: u16) -> Result<Money, String> {
-        let p = preview(g, &crate::tools::Op::Change { segs: vec![s], road });
+        let p = preview(g, &crate::tools::Op::Change { segs: vec![s], road, turn: vec![] });
         p.trouble.map_or(Ok(p.quote.total()), Err)
     }
 }

@@ -11,6 +11,7 @@ use crate::yards::Spot;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec4};
 use lwr_core::geom::Obb;
+use lwr_core::grid::Aabb;
 use lwr_core::slab::Key;
 use lwr_core::*;
 use lwr_world::terrain::HALF;
@@ -182,6 +183,8 @@ pub struct Renderer {
     apron: [Bag; 2],
     water: [Bag; 2],
     wild: Vec<Vec<TreeSpot>>,
+    /// What the land and the plots were last fitted to.
+    fitted: Fitted,
     shapes: Vec<[Bag; 2]>,
     models: Vec<[[Bag; 2]; 2]>,
     insts: Bag,
@@ -198,6 +201,61 @@ const INST: [VertexAttribute; 6] = [attr(VertexFormat::Float32x3, 0, 4), attr(Ve
 const PART: [VertexAttribute; 8] = [attr(VertexFormat::Float32x3, 0, 4), attr(VertexFormat::Float32, 12, 5), attr(VertexFormat::Float32x2, 16, 6), attr(VertexFormat::Float32x2, 24, 7), attr(VertexFormat::Unorm8x4, 32, 8), attr(VertexFormat::Unorm8x4, 36, 9), attr(VertexFormat::Uint32, 40, 10), attr(VertexFormat::Uint32, 44, 11)];
 fn buffers(per: u64, step: VertexStepMode, attributes: &[VertexAttribute]) -> Option<VertexBufferLayout<'_>> {
     Some(VertexBufferLayout { array_stride: per, step_mode: step, attributes })
+}
+
+/// Marks for noticing which places changed.
+#[derive(Default)]
+struct Fitted {
+    seed: Option<u64>,
+    roads: std::collections::HashMap<SegId, (u64, Aabb)>,
+    homes: std::collections::HashMap<BuildingId, (u64, Aabb)>,
+    cells: Vec<lwr_world::Cell>,
+    plots: crate::yards::Plots,
+}
+impl Fitted {
+    /// Boxes around everything that is new, gone or different since the last call.
+    fn changes(&mut self, w: &World, g: &LaneGraph) -> Vec<Aabb> {
+        fn compare<K: Copy + Eq + std::hash::Hash>(old: &mut std::collections::HashMap<K, (u64, Aabb)>, new: std::collections::HashMap<K, (u64, Aabb)>, out: &mut Vec<Aabb>) {
+            for (k, (h, b)) in &new {
+                match old.get(k) {
+                    Some((o, _)) if o == h => {}
+                    Some((_, was)) => out.extend([*was, *b]),
+                    None => out.push(*b),
+                }
+            }
+            out.extend(old.iter().filter(|(k, _)| !new.contains_key(k)).map(|x| x.1.1));
+            *old = new;
+        }
+        let hash = |f: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            f(&mut h);
+            h.finish()
+        };
+        let mut out = vec![];
+        let roads = w.net.segs().iter().filter_map(|(id, s)| {
+            let c = &g.seg(id)?.centre;
+            let k = hash(&|h| {
+                (s.road, s.structure as u8).hash(h);
+                c.points().iter().for_each(|p| p.to_array().map(f32::to_bits).hash(h));
+            });
+            Some((id, (k, Aabb::of(c.points().iter().map(|p| p.truncate())))))
+        });
+        compare(&mut self.roads, roads.collect(), &mut out);
+        let homes = w.buildings.iter().map(|(id, b)| (id, (hash(&|h| (b.seed, b.obb.c.to_array().map(f32::to_bits)).hash(h)), Aabb::of(b.obb.corners()))));
+        compare(&mut self.homes, homes.collect(), &mut out);
+        for (i, c) in w.areas.cells.iter().enumerate() {
+            if self.cells.get(i) != Some(c) {
+                out.push(Aabb::around(AreaMap::centre(i), 55.0));
+            }
+        }
+        self.cells.clone_from(&w.areas.cells);
+        if self.seed.replace(w.seed) != Some(w.seed) {
+            // Another map: nothing can be kept.
+            self.plots.clear();
+            out = vec![Aabb::around(Vec2::ZERO, HALF * 1.2)];
+        }
+        out
+    }
 }
 
 impl Renderer {
@@ -328,7 +386,7 @@ impl Renderer {
         let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
         let (apron, water) = (pair(), pair());
         let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
-        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), device, queue }
+        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), device, queue }
     }
     #[allow(clippy::too_many_arguments)]
     fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: &TextureView, wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
@@ -433,6 +491,7 @@ impl Renderer {
                 (h.finish(), b.finish())
             })
             .collect();
+        let dirty = self.fitted.changes(w, g);
         let urban = |p: Vec2| w.areas.cells[AreaMap::index(p.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))].urban();
         let maker = Maker { net: &w.net, g, terrain: &w.terrain, urban: &urban };
         let stale = |c: usize| self.chunks.get(c).is_none_or(|x| x.key != keys[c].0);
@@ -472,17 +531,22 @@ impl Renderer {
         // Land follows the roads.
         if roads_changed {
             let ground = Ground::new(w, g);
-            let tiles: Vec<(Vec<Vert>, u64)> = (0..ground::TILES * ground::TILES)
+            let near: Vec<bool> = (0..ground::TILES * ground::TILES).map(|k| first || dirty.iter().any(|b| b.grow(70.0).overlaps(&Ground::tile_box(k)))).collect();
+            let tiles: Vec<Option<(Vec<Vert>, u64)>> = (0..ground::TILES * ground::TILES)
                 .into_par_iter()
                 .map(|k| {
+                    if !near[k] {
+                        return None;
+                    }
                     let v = ground.tile(w, k % ground::TILES, k / ground::TILES);
                     let mut h = std::collections::hash_map::DefaultHasher::new();
                     bytemuck::cast_slice::<Vert, u8>(&v).hash(&mut h);
                     let key = h.finish();
-                    (v, key)
+                    Some((v, key))
                 })
                 .collect();
-            for (k, (t, key)) in tiles.into_iter().enumerate() {
+            for (k, t) in tiles.into_iter().enumerate() {
+                let Some((t, key)) = t else { continue };
                 if self.tiles.get(k).is_some_and(|x| x.3 == key) {
                     continue;
                 }
@@ -521,7 +585,7 @@ impl Renderer {
             self.chunks[c].houses = p;
         }
         if roads_changed || homes_changed.iter().any(|x| *x) {
-            let all = crate::yards::all(w, g, self.ground.as_ref().unwrap());
+            let all = crate::yards::all(w, g, self.ground.as_ref().unwrap(), &mut self.fitted.plots, &dirty);
             let mut near: std::collections::HashMap<(i32, i32), Vec<Obb>> = Default::default();
             let square = |p: Vec2| ((p.x / 32.0).floor() as i32, (p.y / 32.0).floor() as i32);
             let mut by: Vec<Yards> = (0..CHUNKS * CHUNKS).map(|_| Yards::default()).collect();
@@ -532,10 +596,10 @@ impl Renderer {
                     c.parts.far[s].extend_from_slice(&y.parts.far[s]);
                     c.parts.near[s].extend_from_slice(&y.parts.near[s]);
                 }
-                c.bays.extend(y.bays);
-                c.spots.extend(y.spots);
-                c.trees.extend(y.trees);
-                let bb = lwr_core::grid::Aabb::of(y.obb.corners()).grow(3.0);
+                c.bays.extend_from_slice(&y.bays);
+                c.spots.extend_from_slice(&y.spots);
+                c.trees.extend_from_slice(&y.trees);
+                let bb = Aabb::of(y.obb.corners()).grow(3.0);
                 let (a, b) = (square(bb.min), square(bb.max));
                 for i in a.0..=b.0 {
                     for j in a.1..=b.1 {

@@ -387,6 +387,17 @@ impl Ctx<'_> {
     }
 }
 
+impl Template {
+    /// Half the width of a close picture of the layout, metres; None when all of it matters.
+    pub fn close_up(&self) -> Option<f32> {
+        if self.family == Family::Interchange {
+            return None;
+        }
+        let ring = self.ops.iter().filter_map(|o| if let Op::Ring { r, .. } = o { Some(*r) } else { None }).fold(0.0, f32::max);
+        Some(if ring > 0.0 { ring * self.size[0] * 1.6 + 14.0 } else { 48.0 })
+    }
+}
+
 /// Places a template with its centre at `centre`. With `replace`, an adaptive template takes the place of that junction.
 pub fn place(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template, p: &Params, centre: Vec2, replace: Option<NodeId>) -> Result<Placed, String> {
     if let Some(n) = replace {

@@ -2,9 +2,10 @@
 use crate::settings::Act;
 use lwr_city::Game;
 use lwr_city::edit::Quote;
-use lwr_core::geom::{left_of, turn_angle};
+use lwr_core::geom::{cross, left_of, rotate, turn_angle};
 use lwr_core::*;
 use lwr_world::edit::{self, Anchor, Blueprint, Built, RoadPlan};
+use lwr_world::shape;
 use lwr_world::template::{self, Params, Template};
 use lwr_world::{Network, RoadIx, Terrain};
 use std::sync::Arc;
@@ -16,9 +17,12 @@ pub enum Op {
     Grid { corner: Vec2, u: Vec2, v: Vec2, blocks: (usize, usize), road: RoadIx },
     Beside { along: Vec<SegId>, road: RoadIx, offset: f32, reverse: bool },
     Place { template: &'static Template, params: Params, at: Vec2, replace: Option<NodeId> },
-    Change { segs: Vec<SegId>, road: RoadIx },
+    /// `turn` lists one-way roads that are to run the other way.
+    Change { segs: Vec<SegId>, road: RoadIx, turn: Vec<SegId> },
     Remove(Vec<SegId>),
-    Move(NodeId, Vec2),
+    /// A new place and, if given, a new height.
+    Move(NodeId, Vec2, Option<f32>),
+    Bend(SegId, Vec2),
     Design { design: Arc<Blueprint>, at: Vec2, angle: f32 },
 }
 impl Op {
@@ -30,7 +34,9 @@ impl Op {
             Self::Place { template, .. } => template.name.clone(),
             Self::Change { .. } => "Change of road type".into(),
             Self::Remove(_) => "Demolition".into(),
-            Self::Move(..) => "Moving a junction".into(),
+            Self::Move(_, _, None) => "Moving a junction".into(),
+            Self::Move(..) => "Height of a junction".into(),
+            Self::Bend(..) => "Bending a road".into(),
             Self::Design { design, .. } => design.name.clone(),
         }
     }
@@ -39,11 +45,17 @@ impl Op {
             Self::Road(p) => edit::build_road(net, terrain, p),
             Self::Grid { corner, u, v, blocks, road } => edit::build_grid(net, terrain, *corner, *u, *v, *blocks, *road),
             Self::Beside { along, road, offset, reverse } => edit::build_parallel(net, terrain, along, *road, *offset, *reverse),
-            Self::Place { template, params, at, replace } => template::place(net, terrain, tuning, template, params, *at, *replace).map(|p| Built { segs: p.segs, cost: p.cost, notes: vec![] }),
-            Self::Change { segs, road } => {
+            Self::Place { template, params, at, replace } => shape::place_joined(net, terrain, tuning, template, params, *at, *replace),
+            Self::Change { segs, road, turn } => {
                 let mut b = Built::default();
                 for s in segs {
-                    b.cost += edit::upgrade(net, *s, *road)?;
+                    let same = net.segs().get(*s).is_some_and(|x| x.road == *road);
+                    if !(same && turn.contains(s)) {
+                        b.cost += edit::upgrade(net, *s, *road)?;
+                    }
+                    if turn.contains(s) {
+                        edit::reverse(net, *s)?;
+                    }
                     b.segs.push(*s);
                 }
                 Ok(b)
@@ -54,10 +66,8 @@ impl Op {
                 }
                 Ok(Built::default())
             }
-            Self::Move(n, to) => {
-                edit::move_node(net, terrain, *n, *to)?;
-                Ok(Built { segs: net.node(*n).segs().to_vec(), ..Default::default() })
-            }
+            Self::Move(n, to, elev) => shape::move_node(net, terrain, *n, *to, *elev),
+            Self::Bend(s, to) => shape::bend(net, terrain, *s, *to),
             Self::Design { design, at, angle } => design.place(net, *at, *angle),
         }
     }
@@ -75,17 +85,27 @@ pub struct Preview {
     pub ghosts: Vec<Ghost>,
     pub quote: Quote,
     pub trouble: Option<String>,
+    /// Steepest part, as a share.
+    pub grade: f32,
+    /// Tightest bend, metres.
+    pub radius: Option<f32>,
+}
+fn steepest(v: &[Ghost]) -> f32 {
+    v.iter().flat_map(|g| g.path.points().windows(2)).map(|w| (w[1].z - w[0].z).abs() / w[0].truncate().distance(w[1].truncate()).max(2.0)).fold(0.0, f32::max)
 }
 pub fn ghosts(net: &Network, terrain: &Terrain, segs: &[SegId]) -> Vec<Ghost> {
     segs.iter().filter(|s| net.segs().contains(**s)).map(|s| Ghost { path: net.centre(terrain, *s), half: net.road(*s).half(), structure: net.seg(*s).structure }).collect()
 }
 pub fn preview(g: &mut Game, op: &Op) -> Preview {
     let tuning = g.tuning.clone();
-    let r = g.trial(|net, t| op.apply(net, t, &tuning), |net, t, b| ghosts(net, t, &b.segs));
+    let r = g.trial(|net, t| op.apply(net, t, &tuning), |net, t, b| {
+        let bend = b.segs.iter().filter_map(|s| net.segs().get(*s)).filter(|s| !s.curve.is_straight()).map(|s| s.curve.min_radius()).min_by(f32::total_cmp);
+        (ghosts(net, t, &b.segs), bend)
+    });
     match r {
-        Ok((quote, ghosts)) => {
+        Ok((quote, (ghosts, radius))) => {
             let trouble = (!g.money.can_pay(quote.total())).then(|| format!("This costs {}, more than the budget holds.", text::money(quote.total())));
-            Preview { ghosts, quote, trouble }
+            Preview { grade: steepest(&ghosts), ghosts, quote, trouble, radius }
         }
         Err(e) => Preview { trouble: Some(e), ..Default::default() },
     }
@@ -94,14 +114,25 @@ pub fn preview(g: &mut Game, op: &Op) -> Preview {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Line {
     Straight,
+    /// One click for each bend; every piece runs on from the last.
+    Smooth,
     Curve,
     Grid,
     Beside,
 }
 impl Line {
-    pub const ALL: [Self; 4] = [Self::Straight, Self::Curve, Self::Grid, Self::Beside];
+    pub const ALL: [Self; 5] = [Self::Straight, Self::Smooth, Self::Curve, Self::Grid, Self::Beside];
     pub fn name(self) -> &'static str {
-        ["Straight", "Curve", "Grid", "Parallel"][self as usize]
+        ["Straight", "Smooth", "Curve", "Grid", "Parallel"][self as usize]
+    }
+    pub fn text(self) -> &'static str {
+        [
+            "Click the start, then the end. Keep clicking to carry on.",
+            "Click the start, then each place the road should pass. Every piece runs on from the last without a corner.",
+            "Click the start, the point to bend towards, then the end.",
+            "Click one corner, then the end of the first side, then the opposite side.",
+            "Click a road to build another beside it.",
+        ][self as usize]
     }
 }
 
@@ -133,11 +164,11 @@ impl Tool {
     pub fn text(&self) -> &'static str {
         match self {
             Self::Look => "Click any vehicle, road, junction, building or stop to find out about it.",
-            Self::Road => "Click where the road starts, then where it ends. Right-click stops.",
+            Self::Road => "Draw new roads. They join what they touch and pass over or under what is well above or below.",
             Self::Junction => "Choose a layout, then click an existing junction to rebuild it, or open ground.",
-            Self::Change => "Click a road to give it the chosen type. Hold Shift to change the whole street.",
-            Self::Move => "Drag a junction to a new place. Its roads follow.",
-            Self::Demolish => "Click a road to remove it. Local streets belong to the council and stay.",
+            Self::Change => "Click a road to give it the chosen type. Hold the button and sweep to change several; one-way roads then follow your hand. Shift takes the whole street.",
+            Self::Move => "Drag a junction to move it, or the middle of a road to bend it.",
+            Self::Demolish => "Click a road to remove it, or hold the button and sweep over several. Shift takes the whole street. Council streets stay.",
             Self::Buses => "Click beside a road to place a stop, then join stops into a line.",
             Self::Designs => "Drag a box to copy roads as a design, or place a saved one.",
         }
@@ -167,6 +198,19 @@ pub struct Bench {
     pub angle: f32,
     pub box_from: Option<Vec2>,
     pub dragging: Option<NodeId>,
+    pub bending: Option<SegId>,
+    /// Where the drag began, and how far the junction has been lifted.
+    pub pressed: Vec2,
+    pub lift: f32,
+    /// Roads swept over with the button held, and whether each runs against the hand.
+    pub sweep: Vec<(SegId, bool)>,
+    /// How near the pointer must be to a guide line, metres. Grows with the view.
+    pub reach: f32,
+    /// Lines the pointer is held to, for drawing.
+    pub guides: Vec<(Vec2, Vec2)>,
+    /// Angle between the road being drawn and the one it leaves.
+    pub corner: Option<f32>,
+    pub recent: Vec<RoadIx>,
     /// The latest preview and what it was made for.
     pub shown: Preview,
     key: String,
@@ -194,6 +238,14 @@ impl Bench {
             angle: 0.0,
             box_from: None,
             dragging: None,
+            bending: None,
+            pressed: Vec2::ZERO,
+            lift: 0.0,
+            sweep: vec![],
+            reach: 5.0,
+            guides: vec![],
+            corner: None,
+            recent: vec![],
             shown: Default::default(),
             key: String::new(),
         }
@@ -206,9 +258,28 @@ impl Bench {
         self.points.clear();
         self.box_from = None;
         self.dragging = None;
+        self.bending = None;
+        self.lift = 0.0;
+        self.sweep.clear();
+        self.guides.clear();
+        self.corner = None;
         self.shown = Default::default();
         self.key.clear();
         self.from_height = self.height;
+    }
+    /// Nothing is half done.
+    pub fn idle(&self) -> bool {
+        self.points.is_empty() && self.box_from.is_none() && self.dragging.is_none() && self.bending.is_none() && self.sweep.is_empty()
+    }
+    pub fn pick_road(&mut self, i: RoadIx) {
+        self.road = i;
+        self.key.clear();
+    }
+    /// Remembers what was built last, newest first.
+    pub fn used(&mut self, i: RoadIx) {
+        self.recent.retain(|x| *x != i);
+        self.recent.insert(0, i);
+        self.recent.truncate(8);
     }
     pub fn choose(&mut self, t: &'static Template) {
         self.template = t;
@@ -220,7 +291,12 @@ impl Bench {
 
     /// Where a click at `p` would attach.
     pub fn anchor(&self, g: &Game, p: Vec2, free: bool) -> Anchor {
+        self.aim(g, p, free).0
+    }
+    /// Where a click at `p` would attach, and the guide lines that decided it.
+    pub fn aim(&self, g: &Game, p: Vec2, free: bool) -> (Anchor, Vec<(Vec2, Vec2)>) {
         let net = &g.world.net;
+        let from = self.points.last().map(|a| a.0);
         if self.snap_roads && !free {
             let a = Anchor::snap(net, &g.graph, p, 9.0);
             let level = match a {
@@ -230,36 +306,127 @@ impl Bench {
             };
             // A raised road passes over what lies below; it does not join it.
             if (level - self.height).abs() < 2.5 {
-                return a;
+                // Meet the road squarely when the pointer is near that point.
+                if self.snap_angle && let (Anchor::Seg(s, _), Some(o)) = (a, from) {
+                    let o = o.pos(net);
+                    let (t, q) = edit::nearest_on(&net.seg(s).curve, o);
+                    if q.distance(p) < self.reach.max(net.road(s).half()) && (0.03..0.97).contains(&t) && q.distance(o) > 10.0 {
+                        return (Anchor::Seg(s, t), vec![(o, q)]);
+                    }
+                }
+                return (a, vec![]);
             }
         }
-        let mut q = p;
-        if self.snap_angle && !free && !self.points.is_empty() {
-            q = self.straighten(net, p);
+        if !self.snap_angle || free {
+            return (Anchor::Free(p), vec![]);
         }
-        Anchor::Free(q)
+        let own = from.and_then(|a| self.straighten(net, a, p));
+        let skip = match from {
+            Some(Anchor::Node(n)) => Some(n),
+            _ => None,
+        };
+        let (q, lines) = self.align(g, p, own, skip);
+        (Anchor::Free(q), lines)
     }
-    /// Turns the line being drawn to the nearest 15 degrees from the road it leaves, and rounds its length.
-    fn straighten(&self, net: &Network, p: Vec2) -> Vec2 {
-        let a = self.points.last().unwrap().0;
+    /// The direction in steps of 15 degrees from the road the line leaves, when the pointer is close to one.
+    fn straighten(&self, net: &Network, a: Anchor, p: Vec2) -> Option<(Vec2, Vec2)> {
         let o = a.pos(net);
         let d = p - o;
         if d.length() < 12.0 {
-            return p;
+            return None;
         }
-        let base = match a {
-            Anchor::Node(n) => net.node(n).segs().first().map(|s| net.seg(*s).dir_from(n)),
-            Anchor::Seg(s, t) => Some(net.seg(s).curve.dir(t)),
-            Anchor::Free(_) => None,
-        }
-        .unwrap_or(Vec2::X);
+        let bases: Vec<Vec2> = match a {
+            Anchor::Node(n) => net.node(n).segs().iter().map(|s| net.seg(*s).dir_from(n)).collect(),
+            Anchor::Seg(s, t) => vec![net.seg(s).curve.dir(t)],
+            Anchor::Free(_) => vec![],
+        };
         let step = std::f32::consts::PI / 12.0;
-        let turn = turn_angle(base, d);
-        let near = (turn / step).round() * step;
-        if (turn - near).abs() > 0.045 {
-            return p;
+        let bases = if bases.is_empty() { vec![Vec2::X] } else { bases };
+        let best = bases.iter().map(|b| {
+            let turn = turn_angle(*b, d);
+            let near = (turn / step).round() * step;
+            // Right angles and straight on pull harder than the rest.
+            let square = (near / (step * 6.0)).round() * step * 6.0;
+            let pull = if (near - square).abs() < 0.01 { 0.085 } else { 0.04 };
+            ((turn - near).abs() / pull, rotate(b.normalize_or(Vec2::X), near))
+        });
+        best.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|b| b.0 < 1.0).map(|b| (o, b.1))
+    }
+    /// Holds a point to `own`, a line already chosen, and to lines that carry on or cross nearby roads.
+    fn align(&self, g: &Game, p: Vec2, own: Option<(Vec2, Vec2)>, skip: Option<NodeId>) -> (Vec2, Vec<(Vec2, Vec2)>) {
+        const FAR: f32 = 220.0;
+        let net = &g.world.net;
+        let mut lines: Vec<(f32, Vec2, Vec2)> = vec![];
+        for s in g.graph.grid.query(&lwr_core::grid::Aabb::around(p, FAR)) {
+            let Some(x) = net.segs().get(s) else { continue };
+            for n in [x.a, x.b] {
+                if Some(n) == skip || skip.is_some_and(|k| x.a == k || x.b == k) {
+                    continue;
+                }
+                let o = net.node(n).pos;
+                let away = o.distance(p);
+                if !(15.0..FAR).contains(&away) {
+                    continue;
+                }
+                let u = x.dir_from(n);
+                for (v, w) in [(u, 1.0), (left_of(u), 1.25)] {
+                    let off = cross(v, p - o).abs();
+                    if off < self.reach * if own.is_some() { 1.6 } else { 1.0 } {
+                        lines.push((off * w + away * 0.006, o, v));
+                    }
+                }
+            }
         }
-        o + geom::rotate(base.normalize(), near) * (d.length() / 5.0).round() * 5.0
+        lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let meet = |a: (Vec2, Vec2), b: (Vec2, Vec2)| {
+            let k = cross(a.1, b.1);
+            (k.abs() > 0.2).then(|| a.0 + a.1 * (cross(b.0 - a.0, b.1) / k))
+        };
+        let first = own.or_else(|| lines.first().map(|l| (l.1, l.2)));
+        let Some(first) = first else { return (p, vec![]) };
+        for l in &lines {
+            if let Some(q) = meet(first, (l.1, l.2)).filter(|q| q.distance(p) < self.reach * 1.6) {
+                return (q, vec![(first.0, q), (l.1, q)]);
+            }
+        }
+        let along = first.1.dot(p - first.0);
+        let along = if own.is_some() { (along / 5.0).round() * 5.0 } else { along };
+        let q = first.0 + first.1 * along;
+        (q, vec![(first.0, q)])
+    }
+    /// The way a smooth road leaves its start: on from the road there, or square to one it joins part-way.
+    fn leave(&self, net: &Network, a: Anchor, p: Vec2) -> Option<Vec2> {
+        let d = p - a.pos(net);
+        let ways: Vec<Vec2> = match a {
+            Anchor::Free(_) => vec![],
+            Anchor::Seg(s, t) => {
+                let u = left_of(net.seg(s).curve.dir(t));
+                vec![u, -u]
+            }
+            Anchor::Node(n) => {
+                let out: Vec<Vec2> = net.node(n).segs().iter().map(|s| net.seg(*s).dir_from(n)).collect();
+                let mut v: Vec<Vec2> = out.iter().map(|u| -*u).collect();
+                if out.len() > 1 {
+                    v.extend(out.iter().flat_map(|u| [left_of(*u), -left_of(*u)]));
+                }
+                v.retain(|u| out.iter().all(|o| turn_angle(*u, *o).abs() > 0.4));
+                v
+            }
+        };
+        ways.into_iter().min_by(|a, b| turn_angle(*a, d).abs().total_cmp(&turn_angle(*b, d).abs()))
+    }
+    /// Where the two tangents of an even curve from `a` to `p` meet.
+    fn bend_point(&self, net: &Network, a: Anchor, p: Vec2) -> Option<Vec2> {
+        let u = self.leave(net, a, p)?;
+        let o = a.pos(net);
+        let d = p - o;
+        let l = d.length();
+        if l < 5.0 || cross(u, d).abs() < l * 0.015 && u.dot(d) > 0.0 {
+            return None;
+        }
+        let c = u.dot(d);
+        let t = if c > l * 0.34 { l * l / (2.0 * c) } else { l * 1.5 };
+        Some(o + u * t)
     }
 
     /// The work a click would do now, if there is enough to go on.
@@ -270,6 +437,11 @@ impl Bench {
                 Line::Straight => {
                     let (a, e) = *self.points.first()?;
                     Some(Op::Road(RoadPlan { road: self.road, a, b: self.anchor(g, p, free), bend: None, elev: (e, self.height), structure: self.structure }))
+                }
+                Line::Smooth => {
+                    let (a, e) = *self.points.first()?;
+                    let b = self.anchor(g, p, free);
+                    Some(Op::Road(RoadPlan { road: self.road, a, b, bend: self.bend_point(net, a, b.pos(net)), elev: (e, self.height), structure: self.structure }))
                 }
                 Line::Curve => {
                     let (a, e) = *self.points.first()?;
@@ -300,14 +472,85 @@ impl Bench {
             },
             Tool::Junction => {
                 let replace = if self.template.adaptive { self.junction_at(g, p, 26.0) } else { None };
-                Some(Op::Place { template: self.template, params: Params { elev: self.height, ..self.params.clone() }, at: p, replace })
+                let mut params = Params { elev: self.height, ..self.params.clone() };
+                let mut at = p;
+                if replace.is_none() && self.snap_roads && !free {
+                    let ports = self.template_ports(net);
+                    if let Some((c, a)) = shape::dock(net, &ports, p, params.angle, 32.0) {
+                        (at, params.angle) = (c, a);
+                    }
+                }
+                Some(Op::Place { template: self.template, params, at, replace })
             }
-            Tool::Change => Some(Op::Change { segs: vec![self.road_at(g, p)?], road: self.road }),
+            Tool::Change if !self.sweep.is_empty() => {
+                let one = net.lib.get(self.road).one_way();
+                let turn = self.sweep.iter().filter(|x| x.1 && one).map(|x| x.0).collect();
+                Some(Op::Change { segs: self.sweep.iter().map(|x| x.0).collect(), road: self.road, turn })
+            }
+            Tool::Change => Some(Op::Change { segs: vec![self.road_at(g, p)?], road: self.road, turn: vec![] }),
+            Tool::Demolish if !self.sweep.is_empty() => Some(Op::Remove(self.sweep.iter().map(|x| x.0).collect())),
             Tool::Demolish => Some(Op::Remove(vec![self.road_at(g, p)?])),
-            Tool::Move => Some(Op::Move(self.dragging?, p)),
-            Tool::Designs => Some(Op::Design { design: self.design.clone()?, at: p, angle: self.angle }),
+            Tool::Move => {
+                let d = p - self.pressed;
+                let still = d.length() < 1.5;
+                if let Some(n) = self.dragging {
+                    let x = net.nodes().get(n)?;
+                    let lift = (self.lift != 0.0).then_some(x.elev + self.lift);
+                    if still && lift.is_none() {
+                        return None;
+                    }
+                    let to = if still { x.pos } else if free { x.pos + d } else { self.align(g, x.pos + d, None, Some(n)).0 };
+                    return Some(Op::Move(n, to, lift));
+                }
+                let s = self.bending?;
+                (!still).then_some(Op::Bend(s, net.segs().get(s)?.curve.at(0.5) + d))
+            }
+            Tool::Designs => {
+                let design = self.design.clone()?;
+                let (mut at, mut angle) = (p, self.angle);
+                if self.snap_roads && !free && let Some((c, a)) = shape::dock(net, &design.ports(), p, angle, 32.0) {
+                    (at, angle) = (c, a);
+                }
+                Some(Op::Design { design, at, angle })
+            }
             _ => None,
         }
+    }
+    /// The loose ends of the chosen layout about its centre, before it is turned.
+    fn template_ports(&self, net: &Network) -> shape::Ports {
+        let mut alone = Network::default();
+        alone.lib = net.lib.clone();
+        let p = Params { angle: 0.0, elev: self.height, ..self.params.clone() };
+        template::place(&mut alone, &Terrain::flat(), &Tuning::default(), self.template, &p, Vec2::ZERO, None).map(|x| shape::ports_of(&alone, &x.segs)).unwrap_or_default()
+    }
+    /// Adds the road under the pointer to the sweep.
+    pub fn sweep_over(&mut self, g: &Game, p: Vec2) {
+        let net = &g.world.net;
+        // Crossing a junction must not pick up its side roads.
+        if !self.sweep.is_empty() && self.junction_at(g, p, 60.0).is_some_and(|n| net.node(n).pos.distance(p) < net.node(n).segs().iter().map(|s| net.road(*s).half()).fold(0.0, f32::max) + 5.0) {
+            return;
+        }
+        let Some(s) = self.road_at(g, p).filter(|s| edit::may_edit(net, *s).is_ok()) else { return };
+        if self.sweep.last().is_some_and(|x| x.0 == s) {
+            return;
+        }
+        if let Some(i) = self.sweep.iter().position(|x| x.0 == s) {
+            // Going back over a road takes the later ones off again.
+            self.sweep.truncate(i + 1);
+            return;
+        }
+        let x = net.seg(s);
+        let mut against = false;
+        if let Some((l, was)) = self.sweep.last_mut() {
+            let y = net.seg(*l);
+            if x.b == y.a || x.b == y.b {
+                against = true;
+            }
+            if self_first(y, x) {
+                *was = true;
+            }
+        }
+        self.sweep.push((s, against));
     }
     pub fn road_at(&self, g: &Game, p: Vec2) -> Option<SegId> {
         g.graph.nearest_seg(p, 30.0, |s| g.world.net.segs().contains(s)).filter(|x| x.2 < g.world.net.road(x.0).half() + 6.0).map(|x| x.0)
@@ -343,11 +586,40 @@ impl Bench {
         let Some(mut op) = p.and_then(|p| self.op(g, p, free)) else {
             self.shown = Default::default();
             self.key.clear();
+            self.corner = None;
+            self.guides = p.filter(|_| self.tool == Tool::Road).map(|p| self.aim(g, p, free).1).unwrap_or_default();
             return None;
         };
-        if street && let Op::Change { segs, road } = &mut op {
-            let all = self.whole_street(g, segs[0]);
-            *segs = all.into_iter().filter(|s| g.world.net.seg(*s).road != *road).collect();
+        match &mut op {
+            Op::Change { segs, road, turn } => {
+                if street {
+                    *segs = self.whole_street(g, segs[0]);
+                }
+                if segs.len() > 1 {
+                    segs.retain(|s| g.world.net.seg(*s).road != *road || turn.contains(s));
+                }
+                if segs.is_empty() {
+                    self.shown = Preview { trouble: Some("These roads are already this type.".into()), ..Default::default() };
+                    self.key.clear();
+                    return None;
+                }
+            }
+            Op::Remove(segs) if street => *segs = self.whole_street(g, segs[0]),
+            _ => {}
+        }
+        if self.tool == Tool::Road && let Some(p) = p {
+            self.guides = self.aim(g, p, free).1;
+        }
+        self.corner = None;
+        if let Op::Road(r) = &op {
+            let net = &g.world.net;
+            let (o, e) = (r.a.pos(net), r.bend.unwrap_or(r.b.pos(net)));
+            let base = match r.a {
+                Anchor::Node(n) => net.nodes().get(n).and_then(|x| x.segs().iter().map(|s| turn_angle(net.seg(*s).dir_from(n), e - o).abs()).min_by(f32::total_cmp)),
+                Anchor::Seg(s, t) => net.segs().get(s).map(|x| turn_angle(x.curve.dir(t), e - o).abs()).map(|a| a.min(std::f32::consts::PI - a)),
+                Anchor::Free(_) => None,
+            };
+            self.corner = base.map(f32::to_degrees);
         }
         let key = format!("{}{:?}", g.changed, short(&op));
         if key != self.key {
@@ -361,6 +633,10 @@ impl Bench {
         }
         Some(op)
     }
+}
+/// Whether the first road of a sweep, which had no direction yet, runs against the way to the next.
+fn self_first(first: &lwr_world::Segment, next: &lwr_world::Segment) -> bool {
+    first.a == next.a || first.a == next.b
 }
 /// Rounds places to half a metre so that a trembling hand does not redo the sums.
 fn short(op: &Op) -> String {
@@ -376,7 +652,8 @@ fn short(op: &Op) -> String {
         }
         Op::Grid { corner, u, v, blocks, road } => format!("{:?}{:?}{:?}{blocks:?}{road}", r(*corner), r(*u), r(*v)),
         Op::Place { template, params, at, replace } => format!("{}{params:?}{:?}{replace:?}", template.id, replace.map_or(r(*at / 2.0), |_| Vec2::ZERO)),
-        Op::Move(n, p) => format!("{n:?}{:?}", r(*p)),
+        Op::Move(n, p, z) => format!("{n:?}{:?}{z:?}", r(*p)),
+        Op::Bend(s, p) => format!("{s:?}{:?}", r(*p)),
         Op::Design { design, at, angle } => format!("{}{:?}{angle}", design.name, r(*at)),
         o => format!("{o:?}"),
     }

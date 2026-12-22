@@ -316,6 +316,25 @@ impl Traffic {
             }
         }
     }
+    /// The way buses would go round these stops: roads used, metres and seconds, or which stop cannot be reached.
+    pub fn round_trip(&self, g: &LaneGraph, stops: &[StopId], t: &Tuning) -> Result<(Vec<lwr_world::LinkIx>, f32, f32), String> {
+        let p = Profile { class: VehClass::Bus, value_of_time: t.value_of_time, knowledge: 1.0, seed: 1, fuel_per_km: t.fuel_per_km };
+        let (mut all, mut far, mut time) = (vec![], 0.0, 0.0);
+        for i in 0..stops.len() {
+            let (Some(a), Some(b)) = (self.transit.stops.get(stops[i]), self.transit.stops.get(stops[(i + 1) % stops.len()])) else { continue };
+            let r = self.flow.costs.find(g, &[a.at], &[b.at], &p, None).ok_or_else(|| format!("Buses cannot get from {} to {}.", a.name, b.name))?;
+            for (k, l) in r.links.iter().enumerate() {
+                let len = g.links[*l as usize].len;
+                // Part of the first and of the last road only.
+                let share = if r.links.len() == 1 { (b.at.s - a.at.s).abs() / len } else if k == 0 { 1.0 - a.at.s / len } else if k + 1 == r.links.len() { b.at.s / len } else { 1.0 };
+                far += len * share;
+                time += self.flow.costs.time[*l as usize] * share;
+            }
+            time += 14.0;
+            all.extend(r.links.iter().copied());
+        }
+        Ok((all, far, time))
+    }
     /// Clears a line's fault so it is tried again; call after network or line changes.
     pub fn retry_lines(&mut self) {
         for l in self.transit.lines.values_mut() {

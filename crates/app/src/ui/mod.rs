@@ -1,4 +1,5 @@
 //! Panels and windows drawn over the city.
+mod guide;
 mod icons;
 mod inspect;
 mod life;
@@ -12,6 +13,7 @@ use crate::overlay::{self, Overlay};
 use crate::settings::{Act, Settings};
 use crate::tools::Tool;
 use egui::{Align, Align2, Color32, Context, CornerRadius, Frame, Id, Layout, Margin, RichText, Stroke, Ui, vec2};
+pub use guide::Guide;
 pub use inspect::SheetCache;
 use lwr_city::Game;
 use lwr_core::*;
@@ -65,6 +67,11 @@ pub struct Open {
     pub lane_from: Option<(SegId, u8)>,
     pub bus_stops: Vec<StopId>,
     pub bus_line: Option<LineId>,
+    /// Stops made for the line being planned, taken away again if it is given up.
+    pub bus_fresh: Vec<StopId>,
+    /// The way round the present stops, worked out again when they or the roads change.
+    pub bus_way: Option<BusWay>,
+    pub notice_page: usize,
     pub draft: RoadDraft,
     pub notice: Option<u32>,
     pub friend: Option<lwr_people::PersonId>,
@@ -72,6 +79,11 @@ pub struct Open {
     pub help_page: usize,
     /// A saved city to open once this frame is over.
     pub load: Option<std::path::PathBuf>,
+}
+pub struct BusWay {
+    pub stops: Vec<StopId>,
+    pub at: u64,
+    pub way: Result<(Vec<lwr_world::LinkIx>, f32, f32), String>,
 }
 pub enum Confirm {
     DeleteSave(crate::files::Saved),
@@ -243,10 +255,14 @@ impl App {
                     self.tool_bar(ctx, g);
                     self.tool_options(ctx, g);
                     self.overlay_box(ctx, g);
+                    self.small_map(ctx, g);
+                    self.hover_name(ctx, g);
                     self.brief_box(ctx, g);
                     self.inspector(ctx, g);
                     self.windows(ctx, g);
                     self.tutorial(ctx, g);
+                    self.right_menu(ctx, g);
+                    self.find_box(ctx, g);
                     self.pause_menu(ctx, g);
                 }
             }
@@ -294,8 +310,10 @@ impl App {
                         r.response.interact(egui::Sense::click()).on_hover_text(tip).clicked()
                     };
                     let short = self.set.text_size > 1.3 || ctx.content_rect().width() < 1150.0;
+                    let last: Money = lwr_city::Item::ALL.iter().map(|i| g.money.past(*i, 1)).sum();
+                    let made = format!("What you can spend. Last month {} {}. Click for the budget.", text::money(Money(last.0.abs())), if last < Money::ZERO { "more went out than came in" } else { "more came in than went out" });
                     let money = if short { format!("ZMW {:.1} M", g.money.balance.as_f64() / 1e6) } else { text::money(g.money.balance) };
-                    if fact(ui, "Budget", money, if g.money.balance < Money::zmw(3_000_000) { BAD } else { INK }, "What you can spend. Click for the budget.") {
+                    if fact(ui, "Budget", money, if g.money.balance < Money::zmw(3_000_000) { BAD } else { INK }, &made) {
                         self.open.flip(Win::Budget);
                     }
                     let rep = g.reputation.score;
@@ -352,16 +370,23 @@ impl App {
 
     fn tool_bar(&mut self, ctx: &Context, g: &mut Game) {
         let now = self.bench.as_ref().map(|b| b.tool.clone()).unwrap_or(Tool::Look);
-        egui::Area::new(Id::unique("tools")).anchor(Align2::LEFT_CENTER, vec2(8.0, 0.0)).show(ctx, |ui| {
+        let high = ctx.content_rect().height();
+        // Room for the small map below; two columns where even that is too much.
+        let (tall, columns) = if high < 560.0 { (42.0, 2) } else if high < 860.0 { (43.0, 1) } else { (50.0, 1) };
+        egui::Area::new(Id::unique("tools")).anchor(Align2::LEFT_TOP, vec2(8.0, 70.0)).show(ctx, |ui| {
             card().inner_margin(Margin::same(6)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 ui.vertical(|ui| {
-                    for (t, a) in Tool::ALL {
-                        if icons::button(ui, &t, now == t).on_hover_text(format!("{} ({})\n{}", t.name(), self.set.key(a).text(), t.text())).clicked() {
-                            self.take_tool(t);
-                        }
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for row in Tool::ALL.chunks(columns) {
+                        ui.horizontal(|ui| {
+                            for (t, a) in row {
+                                if icons::button(ui, t, now == *t, tall).on_hover_text(format!("{} ({})\n{}", t.name(), self.set.key(*a).text(), t.text())).clicked() {
+                                    self.take_tool(t.clone());
+                                }
+                            }
+                        });
                     }
-                    ui.separator();
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         for (redo, what, a) in [(false, g.can_undo().map(String::from), Act::Undo), (true, g.can_redo().map(String::from), Act::Redo)] {
@@ -385,6 +410,10 @@ impl App {
                 egui::ComboBox::from_id_salt("overlay").width(218.0).height(420.0).selected_text(if o == Overlay::Off { "Show on the map…" } else { o.name() }).show_ui(ui, |ui| {
                     for x in Overlay::ALL {
                         ui.selectable_value(&mut o, x, x.name());
+                        if let Some(a) = [(Overlay::Flow, Act::OverlayFlow), (Overlay::Speed, Act::OverlaySpeed), (Overlay::Delay, Act::OverlayDelay), (Overlay::Lanes, Act::OverlayLanes), (Overlay::Areas, Act::OverlayCity)].iter().find(|k| k.0 == x) {
+                            let r = ui.min_rect();
+                            ui.painter().text(egui::pos2(r.right() - 6.0, r.bottom() - 11.0), Align2::RIGHT_CENTER, self.set.key(a.1).text(), egui::FontId::proportional(11.0), DIM);
+                        }
                     }
                 });
                 if o != self.overlay {
@@ -468,8 +497,9 @@ impl App {
             return;
         }
         let mut go = None;
-        egui::Area::new(Id::unique("toasts")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, if self.hidden { 10.0 } else { 78.0 })).show(ctx, |ui| {
-            ui.vertical_centered(|ui| {
+        egui::Area::new(Id::unique("toasts")).order(egui::Order::Foreground).anchor(Align2::LEFT_TOP, if self.hidden || self.screen != Screen::Play { vec2(12.0, 12.0) } else { vec2(if ctx.content_rect().height() < 560.0 { 164.0 } else { 94.0 }, 72.0) }).show(ctx, |ui| {
+            ui.set_max_width(330.0);
+            ui.vertical(|ui| {
                 for t in &self.toasts {
                     let Toast { text, bad, at, place } = t;
                     let left = (if *bad { 6.0 } else { 4.0 } - at.elapsed().as_secs_f32()).clamp(0.0, 1.0);

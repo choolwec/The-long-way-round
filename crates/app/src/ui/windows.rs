@@ -78,8 +78,25 @@ impl App {
                 self.open.flip(Win::Rules);
             }
         });
-        ScrollArea::vertical().max_height(480.0).min_scrolled_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
+        const PAGES: [(&str, &[Topic]); 7] = [("All", &[]), ("Briefs", &[Topic::Story, Topic::Medal]), ("Roads", &[Topic::Network, Topic::Incident]), ("Events", &[Topic::Event]), ("City", &[Topic::Growth, Topic::Money]), ("Rules", &[Topic::Rule]), ("Letters", &[Topic::Letter])];
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (i, (t, topics)) in PAGES.iter().enumerate() {
+                let n = g.inbox.iter().filter(|n| !n.read && (topics.is_empty() || topics.contains(&n.topic))).count();
+                if choice(ui, self.open.notice_page == i, if n > 0 { format!("{t} {n}") } else { t.to_string() }).clicked() {
+                    self.open.notice_page = i;
+                }
+            }
+        });
+        let topics = PAGES[self.open.notice_page.min(6)].1;
+        if !g.inbox.iter().any(|n| topics.is_empty() || topics.contains(&n.topic)) {
+            ui.label(dim("Nothing here yet."));
+        }
+        ScrollArea::vertical().id_salt(self.open.notice_page).max_height(440.0).min_scrolled_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
             for i in 0..g.inbox.len() {
+                if !topics.is_empty() && !topics.contains(&g.inbox[i].topic) {
+                    continue;
+                }
                 let n = g.inbox[i].clone();
                 let on = self.open.notice == Some(n.id);
                 let c = match n.topic {

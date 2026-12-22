@@ -4,6 +4,7 @@ pub mod edit;
 pub mod graph;
 pub mod net;
 pub mod roads;
+pub mod shape;
 pub mod signals;
 pub mod template;
 pub mod terrain;

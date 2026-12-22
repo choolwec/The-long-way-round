@@ -1,5 +1,7 @@
 //! Plays the game from a script, without a window, and takes pictures. Each argument is one command:
 //! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
+//! `down:x,y` `up:x,y` (button held between them) `sweep:x,y,x,y,…` (ground places with the button held) `shift:1` or `shift:0`
+//! `stdin` (more commands, one a line) `fuzz:seed,steps` (random input) `ground:x,y` (where a pixel is) `net` (counts)
 //! `wheel:n` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` `info`
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use lwr_app::app::{App, Pick, Screen};
@@ -16,6 +18,7 @@ struct Rig {
     time: f64,
     events: Vec<Event>,
     texts: Vec<(String, Rect)>,
+    mods: Modifiers,
 }
 impl Rig {
     fn frame(&mut self, shot: Option<&str>) {
@@ -52,7 +55,7 @@ impl Rig {
         self.events.push(Event::PointerMoved(p));
         self.frame(None);
         for pressed in [true, false] {
-            self.events.push(Event::PointerButton { pos: p, button: b, pressed, modifiers: Modifiers::NONE });
+            self.events.push(Event::PointerButton { pos: p, button: b, pressed, modifiers: self.mods });
             self.frame(None);
         }
         self.frame(None);
@@ -85,9 +88,21 @@ fn main() {
     app.set.tutorial_done = std::env::var("TUTOR").is_err();
     let mut paint = Painter::new(dev, queue, fmt);
     paint.city.quality.scale = 1.0;
-    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![] };
+    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE };
     for a in args {
-        let (cmd, x) = a.split_once(':').unwrap_or((&a, ""));
+        if a == "stdin" {
+            for l in std::io::stdin().lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()) {
+                l.split(" ; ").for_each(|c| run(&mut r, c.trim()));
+                println!("ok");
+            }
+        } else {
+            run(&mut r, &a);
+        }
+    }
+    r.app.shared.stop();
+}
+fn run(r: &mut Rig, a: &str) {
+        let (cmd, x) = a.split_once(':').unwrap_or((a, ""));
         let n: Vec<f32> = x.split(',').filter_map(|v| v.parse().ok()).collect();
         match cmd {
             "title" => r.app.open_title(),
@@ -207,8 +222,101 @@ fn main() {
             }
             "texts" => r.texts.iter().for_each(|t| println!("{:?} {:?}", t.1.center(), t.0)),
             "info" => println!("screen {:?}, pick {:?}, tool {:?}, toasts {:?}, step {:.1} ms", r.app.screen, r.app.pick, r.app.bench.as_ref().map(|b| b.tool.clone()), r.app.toasts.iter().map(|t| t.text.clone()).collect::<Vec<_>>(), r.app.shared.step_ms()),
-            _ => panic!("unknown command {cmd}"),
+            "shift" => {
+                r.mods = if n[0] > 0.0 { Modifiers::SHIFT } else { Modifiers::NONE };
+                r.events.push(Event::ModifiersChanged(r.mods));
+                r.frame(None);
+            }
+            "down" | "up" => {
+                let p = r.screen(glam::vec2(n[0], n[1]));
+                r.events.push(Event::PointerMoved(p));
+                r.frame(None);
+                r.events.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: cmd == "down", modifiers: r.mods });
+                r.frame(None);
+                r.frame(None);
+            }
+            "sweep" => {
+                let pts: Vec<glam::Vec2> = n.chunks_exact(2).map(|c| glam::vec2(c[0], c[1])).collect();
+                let button = |r: &mut Rig, at: glam::Vec2, pressed: bool| {
+                    let p = r.screen(at);
+                    r.events.push(Event::PointerMoved(p));
+                    r.frame(None);
+                    r.events.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: r.mods });
+                    r.frame(None);
+                };
+                button(r, pts[0], true);
+                for w in pts.windows(2) {
+                    for k in 1..=12 {
+                        let p = r.screen(w[0].lerp(w[1], k as f32 / 12.0));
+                        r.events.push(Event::PointerMoved(p));
+                        r.frame(None);
+                    }
+                }
+                button(r, *pts.last().unwrap(), false);
+                r.frame(None);
+            }
+            "ground" => {
+                let at = vec2(n[0] / r.size.0 as f32, n[1] / r.size.1 as f32);
+                println!("{:?}", r.paint.city.pick(&r.app.cam.now, glam::vec2(at.x, at.y), r.size.0 as f32 / r.size.1 as f32));
+            }
+            "net" => {
+                if let Some(g) = r.app.shared.lock().as_ref() {
+                    println!("{} roads, {} junctions, {} vehicles, {}, faults {:?}, check {:?}", g.world.net.segs().iter().count(), g.world.net.nodes().iter().count(), g.traffic.flow.count(), lwr_core::text::money(g.money.balance), g.faults(), g.world.net.check());
+                }
+            }
+            "fuzz" => {
+                let mut x = lwr_core::Rng::new(n[0] as u64);
+                let mut pick = |k: usize| x.below(k);
+                let keys = [Key::R, Key::J, Key::U, Key::M, Key::X, Key::B, Key::P, Key::Escape, Key::Space, Key::Num1, Key::Num2, Key::Num3, Key::PageUp, Key::PageDown, Key::Comma, Key::Period, Key::F1, Key::F2, Key::F3, Key::F4, Key::F5, Key::F6, Key::N, Key::K, Key::L, Key::F, Key::I, Key::H, Key::Enter, Key::Tab, Key::Backspace, Key::Delete, Key::Home, Key::V, Key::W, Key::Q, Key::T, Key::Z, Key::Y];
+                let mut last = Pos2::ZERO;
+                for step in 0..n[1] as usize {
+                    let p = if pick(3) == 0 && !r.texts.is_empty() { r.texts[pick(r.texts.len())].1.center() } else { pos2(pick(r.size.0 as usize) as f32, pick(r.size.1 as usize) as f32) };
+                    let what = pick(12);
+                    if std::env::var("LOUD").is_ok() {
+                        println!("{step}: {what} {p:?} {:?}", r.texts.iter().find(|t| t.1.contains(p)).map(|t| &t.0));
+                    }
+                    match what {
+                        0..=4 => r.click(p, PointerButton::Primary),
+                        5 => r.click(p, PointerButton::Secondary),
+                        6 | 7 => {
+                            let k = keys[pick(keys.len())];
+                            let modifiers = [Modifiers::NONE, Modifiers::NONE, Modifiers::CTRL | Modifiers::COMMAND, Modifiers::SHIFT][pick(4)];
+                            for pressed in [true, false] {
+                                r.events.push(Event::Key { key: k, physical_key: None, pressed, repeat: false, modifiers });
+                                r.frame(None);
+                            }
+                        }
+                        8 => {
+                            r.events.push(Event::PointerMoved(last));
+                            r.events.push(Event::PointerButton { pos: last, button: PointerButton::Primary, pressed: true, modifiers: r.mods });
+                            r.frame(None);
+                            r.events.push(Event::PointerMoved(p));
+                            r.frame(None);
+                            r.events.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: false, modifiers: r.mods });
+                            r.frame(None);
+                        }
+                        9 => {
+                            r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, pick(400) as f32 - 200.0), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });
+                            r.frame(None);
+                        }
+                        10 => {
+                            r.events.push(Event::Text(["a", "Ω", "999999999", "-1", " ", "../", "\u{0}"][pick(7)].into()));
+                            r.frame(None);
+                        }
+                        _ => {
+                            r.mods = [Modifiers::NONE, Modifiers::SHIFT][pick(2)];
+                            r.frame(None);
+                        }
+                    }
+                    last = p;
+                    r.app.asks.clear();
+                    if step % 200 == 0 {
+                        run(r, "net");
+                    }
+                }
+                r.mods = Modifiers::NONE;
+                run(r, "net");
+            }
+            _ => println!("unknown command {cmd}"),
         }
-    }
-    r.app.shared.stop();
 }

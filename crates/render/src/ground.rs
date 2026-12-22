@@ -33,38 +33,46 @@ impl Ground {
         // Height of the nearest road, by distance to its edge.
         let mut near: Vec<(f32, f32)> = vec![(f32::MAX, 0.0); N * N];
         let mut low: Vec<f32> = vec![f32::MAX; N * N];
-        for (id, s) in w.net.segs().iter() {
-            if s.structure == Structure::Tunnel {
-                continue;
-            }
-            let Some(q) = g.seg(id) else { continue };
-            let half = w.net.road(id).half();
-            let bridge = s.structure == Structure::Bridge;
-            let bb = Aabb::of(q.centre.points().iter().map(|p| p.truncate())).grow(half + 30.0);
+        let roads: Vec<_> = w
+            .net
+            .segs()
+            .iter()
+            .filter(|(_, s)| s.structure != Structure::Tunnel)
+            .filter_map(|(id, s)| {
+                let q = g.seg(id)?;
+                let half = w.net.road(id).half();
+                Some((q, half, s.structure == Structure::Bridge, Aabb::of(q.centre.points().iter().map(|p| p.truncate())).grow(half + 30.0)))
+            })
+            .collect();
+        const BAND: usize = 16;
+        near.par_chunks_mut(N * BAND).zip(low.par_chunks_mut(N * BAND)).enumerate().for_each(|(band, (near, low))| {
+            let first = band * BAND;
             let ix = |v: f32| (((v + HALF) / STEP).floor().max(0.0) as usize).min(N - 1);
-            for y in ix(bb.min.y)..=ix(bb.max.y) {
-                for x in ix(bb.min.x)..=ix(bb.max.x) {
-                    let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
-                    let (along, d) = q.centre.nearest(p);
-                    let d = d - half;
-                    let z = q.centre.at(along).z;
-                    let k = y * N + x;
-                    if bridge {
-                        // A bridge only needs headroom beneath it.
-                        if d < 17.0 {
-                            low[k] = low[k].min(z - 1.7);
+            for (q, half, bridge, bb) in &roads {
+                for y in ix(bb.min.y).max(first)..(ix(bb.max.y) + 1).min(first + near.len() / N) {
+                    for x in ix(bb.min.x)..=ix(bb.max.x) {
+                        let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
+                        let (along, d) = q.centre.nearest(p);
+                        let d = d - half;
+                        let z = q.centre.at(along).z;
+                        let k = (y - first) * N + x;
+                        if *bridge {
+                            // A bridge only needs headroom beneath it.
+                            if d < 17.0 {
+                                low[k] = low[k].min(z - 1.7);
+                            }
+                            continue;
                         }
-                        continue;
-                    }
-                    if d < 17.0 {
-                        low[k] = low[k].min(z - 0.22);
-                    }
-                    if d < near[k].0 {
-                        near[k] = (d, z);
+                        if d < 17.0 {
+                            low[k] = low[k].min(z - 0.22);
+                        }
+                        if d < near[k].0 {
+                            near[k] = (d, z);
+                        }
                     }
                 }
             }
-        }
+        });
         for k in 0..N * N {
             let (d, z) = near[k];
             if d < 26.0 {
@@ -89,6 +97,12 @@ impl Ground {
         a + (b - a) * f.y
     }
 
+    /// Ground covered by a tile.
+    pub fn tile_box(k: usize) -> Aabb {
+        let side = CELLS as f32 * STEP;
+        let lo = vec2((k % TILES) as f32, (k / TILES) as f32) * side - Vec2::splat(HALF);
+        Aabb { min: lo, max: lo + Vec2::splat(side) }
+    }
     pub fn tile(&self, w: &World, tx: usize, ty: usize) -> Vec<Vert> {
         let mut v = Vec::with_capacity(SIDE * SIDE);
         for j in 0..SIDE {

@@ -138,6 +138,7 @@ pub struct App {
     pub works: Vec<(Ghost, Instant)>,
     choices: Option<(VehId, Instant, Vec<lwr_city::inspect::Option_>)>,
     pub sheet: ui::SheetCache,
+    pub guide: ui::Guide,
     /// Take the present city away once this frame is over.
     pub leave: bool,
     /// Set once the window should close.
@@ -190,6 +191,7 @@ impl App {
             works: vec![],
             choices: None,
             sheet: Default::default(),
+            guide: Default::default(),
             leave: false,
             quit: false,
             set,
@@ -586,10 +588,24 @@ impl App {
             self.save_game(g, &n, false);
         }
         self.music_keys(ctx);
+        self.views(ctx, g);
         let Some(mut b) = self.bench.take() else { return };
         for (a, dz) in [(Act::Raise, 3.0), (Act::Lower, -3.0)] {
             if self.pressed(ctx, a) {
-                b.height = (b.height + dz).clamp(-18.0, 27.0);
+                if b.tool == Tool::Move && b.bending.is_none() {
+                    if b.dragging.is_some() {
+                        b.lift += dz;
+                    } else if let Some(n) = self.hover.map(|h| h.truncate()).and_then(|p| b.junction_at(g, p, 16.0).or_else(|| near_node(g, p))) {
+                        let x = g.world.net.node(n);
+                        let op = Op::Move(n, x.pos, Some((x.elev + dz).clamp(-18.0, 27.0)));
+                        self.do_op(g, &op);
+                    } else {
+                        self.toast("Point at a junction or the end of a road to raise or lower it.", true);
+                    }
+                } else {
+                    b.height = (b.height + dz).clamp(-18.0, 27.0);
+                    self.audio.effect(Effect::Click);
+                }
             }
         }
         for (a, s) in [(Act::SpinLeft, 1.0f32), (Act::SpinRight, -1.0)] {
@@ -599,13 +615,31 @@ impl App {
                 b.angle += step;
             }
         }
+        if self.pressed(ctx, Act::PickRoad) {
+            match self.hover.and_then(|h| b.road_at(g, h.truncate())) {
+                Some(s) => {
+                    let i = g.world.net.seg(s).road;
+                    b.pick_road(i);
+                    if !matches!(b.tool, Tool::Road | Tool::Change) {
+                        b.take(Tool::Road);
+                        self.set_pick(Pick::None);
+                    }
+                    self.note_here(format!("Picked up: {}", g.world.net.lib.get(i).name));
+                }
+                None => self.toast("Point at a road to pick up its type.", true),
+            }
+        }
+        b.reach = (self.cam.now.distance * 0.014).clamp(2.5, 16.0);
         self.use_tool(ctx, g, &mut b, over, shift);
         self.bench = Some(b);
     }
     /// Escape closes one thing at a time. True when only the tool is left to put down.
     fn back_out(&mut self) -> bool {
+        if self.guide.menu.take().is_some() || std::mem::take(&mut self.guide.finding) {
+            return false;
+        }
         if let Some(b) = &mut self.bench
-            && (!b.points.is_empty() || b.box_from.is_some() || b.dragging.is_some())
+            && !b.idle()
         {
             b.drop_work();
             return false;
@@ -657,13 +691,15 @@ impl App {
     }
     pub fn set_pick(&mut self, p: Pick) {
         if self.pick != p {
+            // The same kind of thing keeps the same page open.
+            let tab = if std::mem::discriminant(&self.pick) == std::mem::discriminant(&p) { self.sheet.tab } else { 0 };
             self.pick = p;
             self.follow = false;
             self.show_day = false;
             self.show_same = false;
             self.show_users = false;
             self.choices = None;
-            self.sheet = Default::default();
+            self.sheet = ui::SheetCache::page(tab);
         }
     }
 
@@ -686,13 +722,35 @@ impl App {
                 }
                 self.set_pick(p);
             }
+            if second && !over {
+                let p = self.what_is_at(ctx, g, at);
+                if p != Pick::None {
+                    self.guide.menu = Some((at, p));
+                    self.audio.effect(Effect::Click);
+                }
+            }
             return;
         }
-        let op = b.refresh(g, p.filter(|_| !over), shift && b.tool != Tool::Change, shift && b.tool == Tool::Change);
+        let street = matches!(b.tool, Tool::Change | Tool::Demolish);
+        if street {
+            // A click takes one road; holding the button sweeps up more.
+            if down && !over && let Some(p) = p {
+                b.sweep.clear();
+                b.sweep_over(g, p);
+            } else if !b.sweep.is_empty() && !up && let Some(p) = p.filter(|_| !over) {
+                b.sweep_over(g, p);
+            }
+        }
+        let op = b.refresh(g, p.filter(|_| !over || !b.sweep.is_empty()), shift && !street, shift && street);
         if second && !over {
-            if b.points.is_empty() && b.box_from.is_none() && b.dragging.is_none() && b.design.is_none() {
+            if b.tool == Tool::Buses && self.open.bus_line.is_none() && self.unclick_bus(g) {
+            } else if b.idle() && b.design.is_none() {
                 self.take_tool(Tool::Look);
                 b.take(Tool::Look);
+            } else if b.points.len() > 1 {
+                // One step back, not all the way.
+                b.points.pop();
+                self.audio.effect(Effect::Undo);
             } else {
                 b.design = None;
                 b.drop_work();
@@ -704,7 +762,7 @@ impl App {
             Tool::Road if click => {
                 let a = b.anchor(g, p, shift);
                 let need = match b.line {
-                    Line::Straight => 1,
+                    Line::Straight | Line::Smooth => 1,
                     Line::Curve | Line::Grid => 2,
                     Line::Beside => 0,
                 };
@@ -723,9 +781,10 @@ impl App {
                 } else if let Some(op) = op {
                     let end = a.pos(&g.world.net);
                     if self.do_op(g, &op) {
+                        b.used(b.road);
                         self.tutor.did(ui::Did::Built);
                         b.drop_work();
-                        if matches!(b.line, Line::Straight | Line::Curve) {
+                        if matches!(b.line, Line::Straight | Line::Smooth | Line::Curve) {
                             // Carry on from where the road ended.
                             if let Some(n) = near_node(g, end) {
                                 b.points.push((Anchor_::Node(n), g.world.net.node(n).elev));
@@ -734,25 +793,53 @@ impl App {
                     }
                 }
             }
-            Tool::Junction | Tool::Change | Tool::Demolish if click => {
+            Tool::Change | Tool::Demolish if up => {
+                if b.sweep.is_empty() {
+                    if click {
+                        let why = match b.road_at(g, p) {
+                            Some(s) => lwr_world::edit::may_edit(&g.world.net, s).err().unwrap_or_default(),
+                            None => "There is no road here.".into(),
+                        };
+                        self.toast(why, true);
+                    }
+                    return;
+                }
+                let had = op.is_some();
+                let done = op.is_some_and(|op| self.do_op(g, &op));
+                if done {
+                    self.tutor.did(ui::Did::Built);
+                    if b.tool == Tool::Change {
+                        b.used(b.road);
+                    }
+                } else if !had && let Some(t) = b.shown.trouble.clone() {
+                    self.toast(t, true);
+                }
+                b.drop_work();
+            }
+            Tool::Junction if click => {
                 if let Some(op) = op
                     && self.do_op(g, &op)
                 {
-                    self.tutor.did(if b.tool == Tool::Junction { ui::Did::Placed } else { ui::Did::Built });
+                    self.tutor.did(ui::Did::Placed);
                     b.shown = Default::default();
-                } else if b.tool != Tool::Junction && b.shown.ghosts.is_empty() && b.shown.trouble.is_none() {
-                    self.toast("There is no road here.", true);
                 }
             }
             Tool::Move => {
                 if down && !over {
-                    b.dragging = b.junction_at(g, p, 30.0).or_else(|| near_node(g, p));
+                    b.pressed = p;
+                    b.lift = 0.0;
+                    b.dragging = b.junction_at(g, p, 18.0).or_else(|| near_node(g, p));
                     if b.dragging.is_none() {
-                        self.toast("Press on a junction or the end of a road, then drag.", true);
+                        b.bending = b.road_at(g, p);
+                        if b.bending.is_none() {
+                            self.toast("Press on a junction or a road, then drag.", true);
+                        }
                     }
                 }
-                if up && let Some(op) = op.filter(|_| b.dragging.is_some()) {
-                    self.do_op(g, &op);
+                if up && (b.dragging.is_some() || b.bending.is_some()) {
+                    if let Some(op) = op {
+                        self.do_op(g, &op);
+                    }
                     b.drop_work();
                 }
             }
@@ -784,7 +871,7 @@ impl App {
         }
     }
 
-    fn what_is_at(&mut self, ctx: &Context, g: &Game, at: egui::Pos2) -> Pick {
+    pub(crate) fn what_is_at(&self, ctx: &Context, g: &Game, at: egui::Pos2) -> Pick {
         let rect = ctx.content_rect();
         let aspect = rect.width() / rect.height();
         let cam = self.cam.now;
@@ -996,6 +1083,20 @@ impl App {
                     sc.ring(p + Vec3::Z * 0.05, 4.5 + wide * 2.5, 0.6 + wide * 0.4, [255, 255, 255, 240]);
                 }
             }
+            if self.bench.as_ref().is_some_and(|b| b.tool == Tool::Buses) {
+                let line = self.open.bus_line;
+                if let Some(w) = self.bus_way(g) {
+                    let c = line.and_then(|l| g.traffic.transit.lines.get(l)).map_or([255, 196, 60, 230], |l| [l.colour[0], l.colour[1], l.colour[2], 235]);
+                    for x in w.way.iter().flat_map(|w| &w.0).filter(|x| (**x as usize) < g.graph.links.len()) {
+                        let lane = &g.graph.lanes[g.graph.links[*x as usize].lanes.start as usize];
+                        sc.band(&lane.path, 0.0, 1.3 + wide, 0.34, c);
+                        sc.chevrons(&lane.path, 30.0, 1.1 + wide, run, [255, 255, 255, 220]);
+                    }
+                    for s in w.stops.iter().filter_map(|s| g.traffic.transit.stops.get(*s)) {
+                        sc.disc(s.pos.extend(g.world.terrain.road_height(s.pos) + 0.55), 5.0 + wide * 2.5, c);
+                    }
+                }
+            }
             for s in g.traffic.transit.stops.values() {
                 sc.ring(s.pos.extend(g.world.terrain.road_height(s.pos) + 0.5), 5.0 + wide * 2.5, 0.5 + wide * 0.4, [255, 255, 255, 220]);
             }
@@ -1051,6 +1152,17 @@ impl App {
             if let Some(h) = self.hover.filter(|_| b.tool != Tool::Look) {
                 let a = if b.tool == Tool::Road { b.anchor(g, h.truncate(), false).pos(&g.world.net) } else { h.truncate() };
                 sc.ring(a.extend(g.world.terrain.road_height(a) + 0.5), 2.2 + wide * 1.5, 0.3 + wide * 0.3, [255, 255, 255, 220]);
+                for (from, to) in &b.guides {
+                    let z = |p: Vec2| p.extend(g.world.terrain.road_height(p) + 0.6);
+                    let (d, long) = ((*to - *from).normalize_or_zero(), from.distance(*to));
+                    // Dashes, a little past the point it leads to.
+                    let dash = (eye.z * 0.02).clamp(3.0, 14.0);
+                    let mut s = 0.0;
+                    while s < (long + dash * 2.0).min(400.0) {
+                        sc.segment(z(*from + d * s), z(*from + d * (s + dash * 0.55)), 0.35 + wide * 0.7, [255, 255, 255, 170]);
+                        s += dash;
+                    }
+                }
                 if let Some(f) = b.box_from {
                     let z = |p: Vec2| p.extend(g.world.terrain.road_height(p) + 0.6);
                     let p = h.truncate();

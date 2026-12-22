@@ -99,7 +99,7 @@ impl Node {
     pub fn segs(&self) -> &[SegId] {
         &self.segs
     }
-    fn swap_seg(&mut self, old: SegId, new: SegId) {
+    pub(crate) fn swap_seg(&mut self, old: SegId, new: SegId) {
         let f = |s: &mut SegId| {
             if *s == old {
                 *s = new

@@ -505,6 +505,32 @@ impl Game {
         let Control::Signals(p) = &self.world.net.nodes().get(n)?.control else { return None };
         Some(lwr_world::signals::suggest(&self.graph, n, p, |c| self.wanted_flow(c), &self.tuning))
     }
+    /// Streets through a junction that could have a green wave: a road to follow and how many signals it has.
+    pub fn wave_streets(&self, n: NodeId) -> Vec<(SegId, usize)> {
+        let net = &self.world.net;
+        let mut v: Vec<(SegId, usize)> = vec![];
+        for s in net.nodes().get(n).map(|n| n.segs().to_vec()).unwrap_or_default() {
+            let name = net.seg(s).name;
+            let k = lwr_world::signals::on_street(net, n, s);
+            if k > 1 && !v.iter().any(|x| net.seg(x.0).name == name) {
+                v.push((s, k));
+            }
+        }
+        v
+    }
+    /// Sets every signal along a street to one cycle, in step with the drive between them.
+    pub fn green_wave(&mut self, n: NodeId, s: SegId) -> Result<String, String> {
+        let (plans, cycle) = lwr_world::signals::green_wave(&self.world.net, &self.graph, n, s, |c| self.wanted_flow(c), &self.tuning)?;
+        let k = plans.len();
+        let what = format!("Green wave on {}", self.world.road_name(s));
+        self.build(&what, |net, _| {
+            for (n, p) in plans {
+                net.edit_node(n).control = Control::Signals(p);
+            }
+            Ok(Default::default())
+        })?;
+        Ok(format!("{k} signals now share a cycle of {cycle:.0} s, timed for the drive between them."))
+    }
     /// Vehicles an hour that want to use a connector: those that got through plus a share of those still queueing.
     fn wanted_flow(&self, c: ConnIx) -> f32 {
         let f = &self.traffic.flow;

@@ -20,3 +20,11 @@ See the bottom of this file for the next step.
 - [ ] speed, feel and music checked on the target laptop
 Balance runs: `cargo run --release -p lwr-city --example term -- <years> <nothing|engineer> <preset 0-2> <seed>`.
 Next step: the first session on the target laptop. Graphics speed has only been estimated, because all pictures so far were drawn in software.
+
+## Version 2.1: interface and mechanics, then ten testers
+Asked for: the best interface and mechanics possible; then ten testers (good and bad users, people trying to break it), at least 30 minutes each, touching everything; then fix what they find.
+- [ ] tools: guide lines and alignment; smooth (one-click) curves; bend a road by its middle; raise and lower existing junctions; sweep to demolish or change type; pick a road type from the map; right-click steps back one point; designs and interchanges join roads at their ends; bus line take-back and route preview
+- [ ] interface: map in the corner; find (Ctrl+F); saved views; name of what is under the pointer; tabs in the inspector; signal diagram and timeline; notices with filters; notes that do not cover the view; recent road types; small screens
+- [ ] traffic: green wave along a street; check lane use, blocked junctions and stuck vehicles
+- [ ] ten testers, fixes, second check
+- [ ] installer, launcher, old saves, package 2.1.0

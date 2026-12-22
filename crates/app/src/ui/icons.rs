@@ -3,13 +3,13 @@ use super::{DIM, GOLD, INK};
 use crate::tools::Tool;
 use egui::{Color32, Pos2, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
-pub fn button(ui: &mut Ui, t: &Tool, on: bool) -> Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(66.0, 50.0), Sense::click());
+pub fn button(ui: &mut Ui, t: &Tool, on: bool, tall: f32) -> Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(66.0, tall), Sense::click());
     let bg = if on { Color32::from_rgb(96, 66, 18) } else if resp.hovered() { Color32::from_rgb(52, 66, 85) } else { Color32::from_rgb(30, 38, 50) };
     let p = ui.painter();
     p.rect(r, 7.0, bg, Stroke::new(if on { 1.5 } else { 0.0 }, GOLD), egui::StrokeKind::Inside);
     let ink = if on { GOLD } else { INK };
-    let c = r.center_top() + vec2(0.0, 18.0);
+    let c = r.center_top() + vec2(0.0, tall * 0.36);
     let at = |x: f32, y: f32| c + vec2(x, y);
     let s = Stroke::new(2.0, ink);
     let line = |a: Pos2, b: Pos2| {
