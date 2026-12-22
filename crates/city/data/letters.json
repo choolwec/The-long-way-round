@@ -1,0 +1,68 @@
+{
+ "hello": [
+  "I hear you are the one in charge of the roads now. I drive from {home} to {to} every morning, so I expect we shall get to know each other. I will tell you how it goes.",
+  "My neighbour says letters to your office are actually read. Let us see. I live in {home} and work at {to}. In between is your department.",
+  "Welcome to the job. I have driven from {home} to {to} for years and I know every pothole by name. If something changes for better or worse, you will hear it from me.",
+  "I promised my family I would stop shouting at the traffic and write to somebody instead. That is you. {home} to {to}, every working day.",
+  "You do not know me, but you decide what time I get up. The road from {home} to {to} is yours to fix, and I am hopeful."
+ ],
+ "better": [
+  "Something has happened to my drive. It took {was} and now it takes {now}. I put it down to {work}. I have started having breakfast sitting down.",
+  "{now} to {to} this week. It used to be {was}. My manager asked if I had moved house. Thank you for {work}.",
+  "I left at the usual time and arrived before the doors were open. From {was} to {now}. If that is because of {work}, please do more of it.",
+  "Credit where it is due: {was} has become {now}. My daughter now gets taken to school by a parent in a good mood.",
+  "I timed it three days running, because nobody at work believed me. {now} instead of {was}. {home} thanks you."
+ ],
+ "heard": [
+  "I complained to you, and then it got better. {was} down to {now}. I did not think that was how the world worked. Thank you.",
+  "You read my letter! The drive is {now} now, not {was}. I have told everyone in {home}.",
+  "I was ready to write again, rather crossly. Then the queue simply was not there. {now} this morning. I take back most of what I said."
+ ],
+ "worse": [
+  "I do not like to complain, but {now} to get to {to} is a great deal more than the {was} I was used to. The worst of it is {place}. Could somebody look at it?",
+  "I spend more time at {place} than with my children. The drive took {was} before. Now it is {now}. Please help.",
+  "Is something wrong at {place}? We crawl there every day. {now} for a journey that took {was}.",
+  "I have learnt the whole hymn book in the queue at {place}. {was} was fine. {now} is not.",
+  "My boss has stopped believing me about the traffic, so I am sending you the proof: {now} this week, {was} before. It all piles up at {place}."
+ ],
+ "noise": [
+  "We used to sleep with the windows open in {home}. Now the traffic comes in as well. Is there anything you can do?",
+  "The new traffic past our house rattles the cups. A lower limit, some trees, a tunnel, anything would help {home}.",
+  "My grandmother has named the lorries that pass at night. She would rather not have needed to."
+ ],
+ "quiet": [
+  "I heard birds in {home} this morning. It took me a while to work out what was missing. It was the traffic.",
+  "The street is calm again and the children are back outside. {home} feels like itself. Thank you.",
+  "The baby slept through the night. I credit you, whatever my wife says."
+ ],
+ "life": [
+  "No complaints today, only news: my eldest passed the driving test. I suppose that means one more car for you to worry about.",
+  "We had a wedding in {home} on Saturday. Forty cars, two buses and a tractor, and everybody got there. I thought you would like to know.",
+  "I have been promoted. The view from the new office is of a car park, which I now find oddly interesting.",
+  "My cousin came to visit from the Copperbelt and said our roads were not bad at all. I told him he should see {place}.",
+  "I grow tomatoes on the roof now. If you ever pass {home}, there is a bag for you.",
+  "The football team lost again. The only thing moving fast on Saturday was the crowd leaving.",
+  "I have started counting blue minibuses on the way to {to}. The record is nineteen. I think I need a hobby.",
+  "My mother moved in with us in {home}. She says that when she was young this was all bush and the journey took a day.",
+  "We have a new dog. He barks at buses, but only the late ones.",
+  "Mayor {mayor} shook my hand at the market and asked what I wanted. I said shorter queues. I said to ask you.",
+  "I painted the car. It is orange. You will be able to see me from your office.",
+  "Ten minutes stuck beside the same stranger at {place}, and we are now having dinner on Friday. So thank you, I think.",
+  "I retire one day, you know. I have worked out how much of my life I will have spent on the road to {to}. I will not tell you the number.",
+  "The school asked parents to talk about their work. My son talked about yours. He says you move junctions with a mouse.",
+  "Power cut in {home} last night. Everybody sat outside and talked, and there was hardly a car. It was rather nice.",
+  "My sister wants to move to {home}. I told her it is terrible. I do not want more traffic."
+ ],
+ "bus": [
+  "I sold the idea to myself slowly, but I take the bus to {to} now. I read a whole book last month.",
+  "The car stays at home these days. The bus stops near my door in {home}, and somebody else does the shouting at traffic."
+ ],
+ "job": [
+  "The old place closed, so I start at {to} next week. A new way to work, and new corners to tell you about.",
+  "Change of plan: I work at {to} now. Be gentle with the roads there until I have learnt them."
+ ],
+ "moved": [
+  "Our house in {home} is being pulled down and we are moving to my brother's, far from here. I shall miss our letters, though not the queues. Goodbye.",
+  "They are building on our plot in {home}, so we are off. Look after the road for whoever drives it next."
+ ]
+}

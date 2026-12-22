@@ -84,7 +84,7 @@ impl Game {
                 continue;
             }
             let km = v.v * dt / 1000.0 * n as f32 / tries as f32 * self.difficulty.incidents;
-            let mut risk = crash * (v.v / 14.0).powi(2) * (0.5 + 1.4 * v.traits.risk);
+            let mut risk = crash * if self.has("safety") { 0.65 } else { 1.0 } * (v.v / 14.0).powi(2) * (0.5 + 1.4 * v.traits.risk);
             risk *= match self.sky.now {
                 Weather::Rain => 1.9,
                 Weather::Fog => 2.2,
@@ -149,8 +149,9 @@ impl Game {
             v.task = Task::Broken;
             v.cause = DelayCause::Incident;
         }
-        let work = self.rng.range(14.0, 32.0) * if kind == Kind::Spill { 1.8 } else { 1.0 };
-        let delay = self.rng.range(4.0, 10.0);
+        let quick = self.has("recovery");
+        let work = self.rng.range(14.0, 32.0) * if kind == Kind::Spill { 1.8 } else { 1.0 } * if quick { 0.6 } else { 1.0 };
+        let delay = self.rng.range(4.0, 10.0) * if quick { 0.3 } else { 1.0 };
         let i = Incident { kind, pos, seg, place: place.clone(), vehicles, since: self.now(), why: why.into(), sent: false, helpers: 0, work, delay };
         let id = self.incidents.insert(i);
         if kind != Kind::Breakdown && track < nl {

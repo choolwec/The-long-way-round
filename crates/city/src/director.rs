@@ -120,13 +120,15 @@ impl Game {
         let now = self.now();
         let month = now.floor() as u32;
         let mut r = self.director.rng.take().unwrap_or(Rng::new(self.seed));
-        if month >= self.director.mayor.until {
+        if month >= self.director.mayor.until && self.is_term() {
             self.elect(&mut r);
         }
-        self.tell_story();
+        if self.is_term() {
+            self.tell_story();
+        }
         let busy = self.hands_full();
         // Rules.
-        if now >= self.director.next_rule && !busy {
+        if now >= self.director.next_rule && !busy && self.is_term() {
             let agenda = self.director.mayor.agenda;
             let free: Vec<&'static RuleDef> = rules().iter().filter(|d| !self.rules.iter().any(|x| x.id == d.id)).filter(|d| !matches!(d.effect, Effect::TollCap { .. }) || self.world.net.segs().values().any(|s| s.toll.is_some())).collect();
             let fits: Vec<&'static RuleDef> = free.iter().copied().filter(|d| Some(d.agenda) == agenda || d.agenda == Agenda::Any).collect();
@@ -152,8 +154,13 @@ impl Game {
             }
             self.director.next_event = now + (r.range(2.0, 5.0) * (1.7 - mood)) as f64 / self.difficulty.events as f64;
         }
+        if self.extra.way == Way::Short("knots".into()) {
+            // One after another, up to three at a time.
+            while self.extra.result.is_none() && self.story.active.len() < 3 && self.find_problem(&mut r) {}
+            self.director.next_problem = now + 1.0;
+        }
         // Problem junctions.
-        if now >= self.director.next_problem && !busy && !self.story.active.iter().any(|a| a.fix) {
+        if now >= self.director.next_problem && !busy && self.is_term() && !self.story.active.iter().any(|a| a.fix) {
             if self.find_problem(&mut r) {
                 self.director.next_problem = now + r.range(5.0, 11.0) as f64 / self.difficulty.events as f64;
             } else {

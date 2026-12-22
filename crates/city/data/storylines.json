@@ -374,5 +374,204 @@
     "event": "tunnel_fire"
    }
   ]
+ },
+ {
+  "id": "film",
+  "title": "Lights, camera, traffic",
+  "month": 20,
+  "beats": [
+   {
+    "title": "A letter from a film company",
+    "text": "They want a city with character. Somebody told them about yours.",
+    "wait": 2,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Filming begins",
+    "text": "The main street is a film set, and the detour is a car park.",
+    "wait": 2,
+    "good": 2,
+    "bad": 2,
+    "points": 0,
+    "event": "film_crew"
+   },
+   {
+    "title": "The premiere",
+    "text": "The film opens at the Civic Centre. The stars would like to arrive on time.",
+    "wait": 2,
+    "good": 3,
+    "bad": 4,
+    "points": 0,
+    "event": "trade_fair",
+    "test": {
+     "kind": "access",
+     "area": "Civic Centre",
+     "ratio": 2.2
+    }
+   },
+   {
+    "title": "Five stars",
+    "text": "Critics loved the film. One singled out how smoothly the city moved.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 3
+   },
+   {
+    "title": "Fashionably late",
+    "text": "The guests walked the last kilometre. The film was good, they say.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -2
+   }
+  ]
+ },
+ {
+  "id": "airshow",
+  "title": "Wings over the lake",
+  "month": 70,
+  "beats": [
+   {
+    "title": "Pilots want the lake",
+    "text": "An air show is planned over the Lakeside. There is one good road to it.",
+    "wait": 3,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Practice day",
+    "text": "The aeroplanes rehearse, and early crowds test the road.",
+    "wait": 2,
+    "good": 2,
+    "bad": 2,
+    "points": 0,
+    "event": "graduation"
+   },
+   {
+    "title": "The show",
+    "text": "Tens of thousands look up. You look at the road.",
+    "wait": 2,
+    "good": 3,
+    "bad": 4,
+    "points": 0,
+    "event": "air_show",
+    "test": {
+     "kind": "access",
+     "area": "Lakeside",
+     "ratio": 2.3
+    }
+   },
+   {
+    "title": "Loop the loop",
+    "text": "It went so well that they want to come back.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 3
+   },
+   {
+    "title": "Grounded",
+    "text": "Half the crowd watched from the queue.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -2
+   }
+  ]
+ },
+ {
+  "id": "heat",
+  "title": "The long dry season",
+  "month": 114,
+  "beats": [
+   {
+    "title": "No rain in sight",
+    "text": "The rains are late. Farmers are worried and tempers are short.",
+    "wait": 2,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "Heatwave",
+    "text": "Nobody walks who can ride.",
+    "wait": 2,
+    "good": 2,
+    "bad": 2,
+    "points": 0,
+    "event": "heatwave"
+   },
+   {
+    "title": "Fuel runs low",
+    "text": "Tankers are late as well.",
+    "wait": 2,
+    "good": 3,
+    "bad": 3,
+    "points": 0,
+    "event": "fuel_queue",
+    "test": {
+     "kind": "city",
+     "ratio": 2.0
+    }
+   },
+   {
+    "title": "Rain at last",
+    "text": "The first storm is a holiday of its own. Mind the low road.",
+    "wait": 2,
+    "good": 9,
+    "bad": 9,
+    "points": 2,
+    "event": "storm"
+   }
+  ]
+ },
+ {
+  "id": "furnace",
+  "title": "The hundred-wheel furnace",
+  "month": 176,
+  "beats": [
+   {
+    "title": "A delivery for Nsanka",
+    "text": "The smelter has bought a furnace too large for any train.",
+    "wait": 3,
+    "good": 1,
+    "bad": 1,
+    "points": 0
+   },
+   {
+    "title": "The crossing",
+    "text": "It moves at walking pace. Everything else moves more slowly.",
+    "wait": 2,
+    "good": 2,
+    "bad": 3,
+    "points": 1,
+    "event": "heavy_load",
+    "test": {
+     "kind": "access",
+     "area": "Kabwata Works",
+     "ratio": 2.2
+    }
+   },
+   {
+    "title": "Delivered",
+    "text": "The smelter lights the furnace and thanks the roads.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": 3
+   },
+   {
+    "title": "Stuck on the hill",
+    "text": "It took three days. Drivers have started to wave at it.",
+    "wait": 1,
+    "good": 9,
+    "bad": 9,
+    "points": -2
+   }
+  ]
  }
 ]

@@ -62,11 +62,42 @@ pub struct Story {
 
 impl Game {
     pub(crate) fn start_story(&mut self) {
-        self.tell(Topic::Story, "Welcome to the region", "You look after every road, junction and bus here, but not the city itself. It will change around you, whatever you do. Your first brief will arrive shortly. Until then, look around: click any vehicle to see who is driving and why.", None, false);
+        match (self.extra.way.clone(), self.extra.way.short()) {
+            (Way::Free, _) => self.tell(Topic::Story, "Build as you please", "The money does not run out and nobody will ask you for anything. The city still grows, people still have places to be, and residents may still write.", None, false),
+            (_, Some(s)) => self.tell(Topic::Story, s.title, format!("{} You have {}. Bronze needs {}, silver {} and gold {}.", s.text, text::plural(s.months as usize, "month", "months"), s.measure.show(s.goals[0]), s.measure.show(s.goals[1]), s.measure.show(s.goals[2])), None, true),
+            _ => self.tell(Topic::Story, "Welcome to the region", "You look after every road, junction and bus here, but not the city itself. It will change around you, whatever you do. Your first brief will arrive shortly. Until then, look around: click any vehicle to see who is driving and why.", None, false),
+        }
     }
     pub(crate) fn month_story(&mut self) {
         self.check_briefs();
-        self.release();
+        if self.is_term() {
+            self.release();
+            self.ask_for_something();
+        }
+    }
+    /// In quiet months somebody in the city asks for something. Nobody minds much if it is not done.
+    fn ask_for_something(&mut self) {
+        let now = self.now();
+        if self.extra.next_request == 0.0 {
+            self.extra.next_request = LEAD as f64 + 8.0;
+        }
+        if now < self.extra.next_request || self.hands_full() || self.story.active.iter().filter(|a| !a.fix).count() >= 2 {
+            return;
+        }
+        let mut r = Rng::new(hash2(self.seed ^ 0xa5c, now as u64));
+        let list: Vec<&'static Challenge> = requests().iter().filter(|c| c.month as f64 <= now - LEAD as f64 && !self.extra.asked.contains(&c.id)).collect();
+        self.extra.next_request = now + r.range(6.0, 12.0) as f64;
+        // Only what is not true already is worth asking for.
+        let open: Vec<&'static Challenge> = list.into_iter().filter(|c| c.goals.iter().enumerate().any(|(i, g)| !self.progress(g, i, &self.baseline(&c.goals, None), None).done)).collect();
+        if open.is_empty() {
+            return;
+        }
+        let c = *r.pick(&open);
+        self.extra.asked.push(c.id.clone());
+        if self.extra.asked.len() > 10 {
+            self.extra.asked.remove(0);
+        }
+        self.open_brief(c);
     }
     /// Stories come in a fixed order, each only when its month has come and the last has been dealt with.
     pub(crate) fn release(&mut self) {
@@ -78,6 +109,13 @@ impl Game {
             return;
         }
         self.story.last_release = now;
+        self.open_brief(c);
+        self.story.next += 1;
+        self.story.ahead.clear();
+        self.check_briefs();
+    }
+    fn open_brief(&mut self, c: &'static Challenge) {
+        let now = self.now();
         let (centre, _) = self.circle(&c.at);
         let node = c.goals.iter().any(|g| matches!(g, Goal::Junction { .. })).then(|| self.pick_junction(centre)).flatten();
         let mut goals = c.goals.clone();
@@ -85,8 +123,6 @@ impl Game {
             goals.retain(|g| !matches!(g, Goal::Junction { .. }));
         }
         let base = self.baseline(&goals, node);
-        self.story.next += 1;
-        self.story.ahead.clear();
         let deadline = (now + (c.time as f32 * self.difficulty.notice) as f64).floor() + 1.0;
         let at = node.map_or(centre, |n| self.world.net.node(n).pos);
         self.money.add(Item::Rewards, Money::from_f64(c.advance));

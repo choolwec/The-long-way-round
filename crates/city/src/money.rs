@@ -19,7 +19,7 @@ pub enum Item {
 impl Item {
     pub const ALL: [Self; 11] = [Self::FloorGrant, Self::ReputationGrant, Self::Tolls, Self::Fares, Self::Rewards, Self::Construction, Self::Compensation, Self::Buses, Self::TollStaff, Self::Measures, Self::Penalties];
     pub fn name(self) -> &'static str {
-        ["Floor grant", "Reputation funding", "Tolls", "Bus fares", "Challenge funding", "Construction", "Compensation for buildings", "Running buses", "Toll staff", "Temporary measures", "Penalties"][self as usize]
+        ["Floor grant", "Reputation funding", "Tolls", "Bus fares", "Challenge funding", "Construction", "Compensation for buildings", "Running buses", "Toll staff", "Programmes and measures", "Penalties"][self as usize]
     }
 }
 

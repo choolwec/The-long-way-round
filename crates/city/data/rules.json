@@ -236,5 +236,76 @@
    "crashes": 4
   },
   "text": "By the deadline, no junction may have four or more crashes in the last year."
+ },
+ {
+  "id": "hospital_quiet",
+  "title": "Quiet zone at the hospital",
+  "agenda": "safety",
+  "at": "Central Hospital",
+  "radius": 300,
+  "notice": 4,
+  "effect": {
+   "kind": "limit",
+   "kmh": 30
+  },
+  "text": "A 30 km/h limit on streets within 300 metres of the Central Hospital."
+ },
+ {
+  "id": "uni_crossings",
+  "title": "Safe ways to the lectures",
+  "agenda": "safety",
+  "at": "Lakeside University",
+  "radius": 250,
+  "notice": 8,
+  "effect": {
+   "kind": "crossings",
+   "count": 3
+  },
+  "text": "Three crossings on foot near Lakeside University by the deadline."
+ },
+ {
+  "id": "lake_lorries",
+  "title": "No lorries by the lake",
+  "agenda": "green",
+  "at": "Lakeside",
+  "radius": 420,
+  "notice": 5,
+  "effect": {
+   "kind": "ban",
+   "classes": [
+    "Lorry"
+   ],
+   "hours": [
+    0,
+    24
+   ]
+  },
+  "text": "Lorries are kept away from the Lakeside at all hours."
+ },
+ {
+  "id": "west_charge",
+  "title": "Westbank charge",
+  "agenda": "green",
+  "at": "Westbank Market",
+  "radius": 350,
+  "notice": 8,
+  "effect": {
+   "kind": "charge",
+   "price": 12
+  },
+  "text": "Drivers pay ZMW 12.00 to enter the streets around Westbank Market."
+ },
+ {
+  "id": "market_oneway",
+  "title": "One-way market streets",
+  "agenda": "business",
+  "at": "Westbank Market",
+  "radius": 350,
+  "notice": 10,
+  "effect": {
+   "kind": "one_way",
+   "streets": 3
+  },
+  "text": "Three streets near Westbank Market must become one-way, to make room for loading."
  }
 ]

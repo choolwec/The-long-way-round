@@ -1,0 +1,330 @@
+[
+ {
+  "id": "fc_home",
+  "title": "Home games",
+  "from": "Mopane United football club",
+  "text": "Our supporters come from Westbank, and they miss the first goal every week. Could the drive be shorter?",
+  "hint": "The river crossing is often the slow part. Look at the junctions either side of it.",
+  "mandatory": false,
+  "month": 6,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Westbank Market",
+    "to": "Mopane Stadium",
+    "cut": 0.12,
+    "lorry": false
+   }
+  ],
+  "advance": 2000000.0,
+  "reward": 3000000.0,
+  "points": 3,
+  "at": "Mopane Stadium"
+ },
+ {
+  "id": "mothers",
+  "title": "Two safe crossings",
+  "from": "Mothers of Riverside",
+  "text": "Our children cross four lanes to get to school. We want two proper crossings.",
+  "hint": "A crossing in a signal plan counts, and so does a footbridge.",
+  "mandatory": false,
+  "month": 4,
+  "time": 10,
+  "goals": [
+   {
+    "kind": "foot_crossings",
+    "area": "Riverside School",
+    "count": 2
+   }
+  ],
+  "advance": 1500000.0,
+  "reward": 2000000.0,
+  "points": 3,
+  "at": "Riverside School"
+ },
+ {
+  "id": "lodge",
+  "title": "Guests who arrive smiling",
+  "from": "Fish Eagle Lodge",
+  "text": "Our guests arrive angry. The hill is lovely; the drive to it is not.",
+  "hint": "Straighten the approach or give it the right of way.",
+  "mandatory": false,
+  "month": 10,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "gateway:east",
+    "to": "Fish Eagle Lodge",
+    "cut": 0.12,
+    "lorry": false
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 3,
+  "at": "Fish Eagle Lodge"
+ },
+ {
+  "id": "traders",
+  "title": "Room for the stalls",
+  "from": "Old Market traders",
+  "text": "Lorries squeeze past our stalls all day. Send them round another way.",
+  "hint": "A lorry ban on one street, or a quicker way round, moves them.",
+  "mandatory": false,
+  "month": 8,
+  "time": 10,
+  "goals": [
+   {
+    "kind": "lorries_out",
+    "area": "Old Market",
+    "max": 3
+   }
+  ],
+  "advance": 2000000.0,
+  "reward": 3000000.0,
+  "points": 3,
+  "at": "Old Market"
+ },
+ {
+  "id": "students",
+  "title": "A bus to lectures",
+  "from": "Students' union",
+  "text": "Give us one bus line that stops at the university, the bus station and the Civic Centre.",
+  "hint": "One line may stop many times. Short lines need fewer buses.",
+  "mandatory": false,
+  "month": 14,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "line_serves",
+    "sites": [
+     "Lakeside University",
+     "Central Bus Station",
+     "Civic Centre"
+    ]
+   }
+  ],
+  "advance": 3000000.0,
+  "reward": 3000000.0,
+  "points": 3,
+  "at": "Lakeside University"
+ },
+ {
+  "id": "nurses",
+  "title": "The late shift",
+  "from": "Nurses of the Central Hospital",
+  "text": "We finish at ten and we are home at midnight. Something is wrong between here and Southgate.",
+  "hint": "Follow the queue forwards to find where it begins.",
+  "mandatory": false,
+  "month": 12,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Central Hospital",
+    "to": "Southgate School",
+    "cut": 0.12,
+    "lorry": false
+   }
+  ],
+  "advance": 3000000.0,
+  "reward": 3000000.0,
+  "points": 3,
+  "at": "Central Hospital"
+ },
+ {
+  "id": "millers",
+  "title": "Flour does not wait",
+  "from": "Mill Hill millers",
+  "text": "Our lorries queue for the northern road with fresh flour on board.",
+  "hint": "Lorries prefer few stops and gentle hills.",
+  "mandatory": false,
+  "month": 18,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Mill Hill Mills",
+    "to": "gateway:north",
+    "cut": 0.12,
+    "lorry": true
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 3,
+  "at": "Mill Hill Mills"
+ },
+ {
+  "id": "chibolya",
+  "title": "A quieter Chibolya",
+  "from": "Chibolya residents' association",
+  "text": "We have more traffic than streets. Help us make this a place to live.",
+  "hint": "Lower limits, crossings, and somewhere better for through traffic to go.",
+  "mandatory": false,
+  "month": 20,
+  "time": 16,
+  "goals": [
+   {
+    "kind": "content",
+    "area": "Chibolya",
+    "min": 0.66
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 4,
+  "at": "Chibolya School"
+ },
+ {
+  "id": "insurers",
+  "title": "A safer junction or two",
+  "from": "A group of insurers",
+  "text": "We would rather pay you than pay claims. Four months without a crash near the Old Market, please.",
+  "hint": "Slower approaches and fewer conflicts. Roundabouts are good at this.",
+  "mandatory": false,
+  "month": 16,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "no_crash",
+    "area": "Old Market",
+    "months": 4
+   }
+  ],
+  "advance": 2500000.0,
+  "reward": 4000000.0,
+  "points": 3,
+  "at": "Old Market"
+ },
+ {
+  "id": "engineer",
+  "title": "A second look",
+  "from": "City engineer",
+  "text": "I have a spare budget and a junction that annoys me. Take a third off the waiting there.",
+  "hint": "Read the junction panel first. The top reason is usually the one worth fixing.",
+  "mandatory": false,
+  "month": 10,
+  "time": 9,
+  "goals": [
+   {
+    "kind": "junction",
+    "cut": 0.3
+   }
+  ],
+  "advance": 3000000.0,
+  "reward": 3000000.0,
+  "points": 3,
+  "at": "Central Bus Station"
+ },
+ {
+  "id": "growers",
+  "title": "Fresh from the farm",
+  "from": "Fruit growers",
+  "text": "Tomatoes ripen on the way to the Westbank Market. Shorten the way.",
+  "hint": "Deliveries come in from the edge of the region. Follow one lorry all the way.",
+  "mandatory": false,
+  "month": 24,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "gateway:west",
+    "to": "Westbank Market",
+    "cut": 0.12,
+    "lorry": true
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 3,
+  "at": "Westbank Market"
+ },
+ {
+  "id": "riders",
+  "title": "Fill the seats",
+  "from": "Bus drivers' association",
+  "text": "We drive half-empty buses past full cars. Bring us 150 riders in a month.",
+  "hint": "Lines that link homes with work fill up. Bus lanes make them quick.",
+  "mandatory": false,
+  "month": 30,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "riders",
+    "month": 150
+   }
+  ],
+  "advance": 5000000.0,
+  "reward": 5000000.0,
+  "points": 4,
+  "at": "Central Bus Station"
+ },
+ {
+  "id": "fire",
+  "title": "Two minutes sooner",
+  "from": "Central Fire Station",
+  "text": "Every minute matters to us. Get us to Kabwata faster.",
+  "hint": "Fire engines use the same junctions as everyone else.",
+  "mandatory": false,
+  "month": 26,
+  "time": 12,
+  "goals": [
+   {
+    "kind": "travel",
+    "from": "Central Fire Station",
+    "to": "Nsanka Smelter",
+    "cut": 0.12,
+    "lorry": false
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 4,
+  "at": "Central Fire Station"
+ },
+ {
+  "id": "footbridge",
+  "title": "Over, not across",
+  "from": "Westbank walkers",
+  "text": "Four places to cross on foot near the market. Bridges would be best of all.",
+  "hint": "A path on a bridge counts as a crossing.",
+  "mandatory": false,
+  "month": 34,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "foot_crossings",
+    "area": "Westbank Market",
+    "count": 4
+   }
+  ],
+  "advance": 4000000.0,
+  "reward": 4000000.0,
+  "points": 3,
+  "at": "Westbank Market"
+ },
+ {
+  "id": "investors",
+  "title": "Show us it moves",
+  "from": "Investors in Westbank",
+  "text": "We will build here if people can get here. Journeys around Westbank should take no more than 1.7 times as long as on empty roads.",
+  "hint": "Look at the time-lost overlay around Westbank.",
+  "mandatory": false,
+  "month": 40,
+  "time": 14,
+  "goals": [
+   {
+    "kind": "access",
+    "area": "Westbank",
+    "ratio": 1.7
+   }
+  ],
+  "advance": 6000000.0,
+  "reward": 5000000.0,
+  "points": 4,
+  "at": "Westbank Market"
+ }
+]

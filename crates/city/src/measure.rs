@@ -146,6 +146,9 @@ impl Game {
         let paths = self.world.net.segs().iter().filter(|(s, x)| self.world.net.road(*s).class == RoadClass::Path && x.curve.at(0.5).distance(c) < r).count();
         (on_nodes + paths) as u32
     }
+    pub fn measure_crossings(&self) -> u32 {
+        self.water_crossings()
+    }
     fn water_crossings(&self) -> u32 {
         self.world.net.segs().values().filter(|s| s.owner == lwr_world::Owner::Player && s.structure != Structure::Ground && s.curve.length() > 12.0).count() as u32
     }
@@ -167,6 +170,10 @@ impl Game {
             let s = &mut sums[l.to.slot()];
             s.0 += (self.traffic.flow.costs.time[i] - l.len / l.speed - 1.0).max(0.0) * f;
             s.1 += f;
+        }
+        self.extra.node_flow.resize(sums.len(), 0.0);
+        for (f, s) in self.extra.node_flow.iter_mut().zip(&sums) {
+            *f += (s.1 - *f) * SHARE;
         }
         self.node_delay.resize(sums.len(), -1.0);
         for (d, s) in self.node_delay.iter_mut().zip(sums) {
@@ -225,12 +232,14 @@ impl Game {
     /// Records where things stand when a brief arrives.
     pub fn baseline(&self, goals: &[Goal], node: Option<NodeId>) -> Baseline {
         let mut b = Baseline { month: self.now(), node, node_name: node.map_or(String::new(), |n| self.world.node_name(n)), node_pos: node.map_or(Vec2::ZERO, |n| self.world.net.node(n).pos), values: vec![] };
+        // The running means belong to the next brief of the story, not to requests.
+        let ahead = challenges().get(self.story.next).is_some_and(|c| c.goals.iter().zip(goals).any(|(a, b)| a == b));
         b.values = goals
             .iter()
             .enumerate()
             .map(|(i, g)| match (g, node) {
                 (Goal::Junction { .. }, Some(n)) => self.usual_delay(n),
-                (Goal::Travel { .. }, _) => self.story.ahead.get(i).copied().filter(|v| *v > 0.0).unwrap_or_else(|| self.raw(g, &b)),
+                (Goal::Travel { .. }, _) if ahead => self.story.ahead.get(i).copied().filter(|v| *v > 0.0).unwrap_or_else(|| self.raw(g, &b)),
                 _ => self.raw(g, &b),
             })
             .collect();

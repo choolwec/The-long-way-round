@@ -42,10 +42,12 @@ pub enum Topic {
     Incident,
     Money,
     Network,
+    Letter,
+    Medal,
 }
 impl Topic {
     pub fn name(self) -> &'static str {
-        ["Brief", "Rule", "Event", "City", "Incident", "Money", "Network"][self as usize]
+        ["Brief", "Rule", "Event", "City", "Incident", "Money", "Network", "Letter", "Medal"][self as usize]
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -109,6 +111,7 @@ pub struct Game {
     /// Raised whenever roads, buildings or lane rules change, so pictures can be refreshed.
     pub changed: u64,
     pub scenery: u64,
+    pub extra: crate::extra::Extra,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -184,6 +187,7 @@ impl Game {
             toll_users: Default::default(),
             changed: 1,
             scenery: 1,
+            extra: Default::default(),
             world,
             graph,
             dir,
@@ -277,6 +281,7 @@ impl Game {
         30.0
     }
     fn note_trip(&mut self, r: Report) {
+        self.friend_trip(&r);
         let t = &mut self.tally;
         t.trips += 1;
         t.failed += r.failed as u32;
@@ -305,7 +310,9 @@ impl Game {
             self.refresh_rules();
         }
         self.follow();
+        self.watch_friends();
         if hour % 6 == 0 {
+            self.check_works();
             self.check_briefs();
         }
     }
@@ -321,6 +328,10 @@ impl Game {
         self.month_rules();
         self.month_story();
         self.month_director();
+        self.month_programmes();
+        self.month_friends();
+        self.month_way();
+        self.check_medals();
         self.traffic.month_end();
         if month % 12 == 0 {
             self.annual_review();
@@ -355,7 +366,7 @@ impl Game {
         let gates = self.world.net.segs().values().filter_map(|s| s.toll).map(|g| if g.booths { 1.0 } else { 1.4 }).sum::<f64>();
         self.money.add(Item::TollStaff, -Money::from_f64(gates * t.toll_staff_month));
         let fares: f64 = self.traffic.transit.lines.values_mut().map(|l| std::mem::take(&mut l.income)).sum();
-        self.money.add(Item::Fares, Money::from_f64(fares * 30.0));
+        self.money.add(Item::Fares, Money::from_f64(fares * 30.0 * self.traffic.policy.fares as f64));
         if self.money.balance < Money::ZERO {
             self.tell(Topic::Money, "Overdrawn", "Running costs are higher than income. Nothing can be built until the balance is positive.", None, true);
             self.reputation.add(self.traffic.clock, -1.0, "Overdrawn budget");
@@ -401,7 +412,7 @@ impl Game {
         );
         self.reviews.push(Review { year, grade: grade.into(), score, change: score - before, income, spending, delay_ratio: ratio, satisfaction: happy, crashes, challenges: done, fixes, text: text.clone() });
         self.tell(Topic::Money, format!("Annual review {year}: grade {grade}"), text, None, true);
-        if self.clock().month() >= (TERM_YEARS * 12) as i64 && !self.finished {
+        if self.clock().month() >= (TERM_YEARS * 12) as i64 && !self.finished && self.is_term() {
             self.finished = true;
             let good = self.story.done.iter().filter(|d| d.good && !d.fix).count();
             self.tell(Topic::Story, "Your term is complete", format!("Twenty years, {} and a final grade of {grade}. You may keep playing for as long as you like.", text::plural(good, "completed brief", "completed briefs")), None, true);
@@ -435,10 +446,13 @@ impl Game {
             node_delay: self.node_delay.clone(),
             toll_users: self.toll_users.clone(),
         };
-        lwr_core::save::encode(&s).map_err(|e| e.to_string())
+        let extra = serde_json::to_vec(&self.extra).map_err(|e| e.to_string())?;
+        lwr_core::save::encode_with(&s, &extra).map_err(|e| e.to_string())
     }
     pub fn load(bytes: &[u8]) -> Result<Self, String> {
-        let s: SaveFile = lwr_core::save::decode(bytes).map_err(|e| e.to_string())?;
+        let (s, rest): (SaveFile, Vec<u8>) = lwr_core::save::decode_with(bytes).map_err(|e| e.to_string())?;
+        // Cities from before these additions have nothing here.
+        let extra = if rest.is_empty() { Default::default() } else { serde_json::from_slice(&rest).map_err(|_| lwr_core::save::SaveError::Damaged.to_string())? };
         let world = World::load(s.world);
         let mut graph = LaneGraph::build(&world.net, &world.terrain, &s.tuning);
         let mut traffic = s.traffic;
@@ -447,7 +461,7 @@ impl Game {
         let dir = Directory::new(&world, traffic.clock);
         // The hour that was running has already had its work done.
         let hour = (traffic.clock.fract() * 24.0) as i32;
-        Ok(Self {
+        let mut g = Self {
             world,
             graph,
             dir,
@@ -481,6 +495,9 @@ impl Game {
             toll_users: s.toll_users,
             changed: 1,
             scenery: 1,
-        })
+            extra,
+        };
+        g.set_policy();
+        Ok(g)
     }
 }

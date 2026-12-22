@@ -132,6 +132,7 @@ impl Game {
     fn measure_noise(&mut self) {
         let cells = self.world.areas.cells.len();
         let foot: Vec<Vec2> = self.world.net.nodes().values().filter(|n| n.crossing).map(|n| n.pos).chain(self.world.net.segs().iter().filter(|(s, _)| self.world.net.road(*s).class == RoadClass::Path).map(|(_, x)| x.curve.at(0.5))).collect();
+        let soft = if self.has("trees") { 0.8 } else { 1.0 };
         for i in 0..cells {
             let c = self.world.areas.cells[i];
             if !matches!(c.kind, AreaType::Residential | AreaType::Commercial | AreaType::Escarpment) {
@@ -161,7 +162,7 @@ impl Game {
             }
             // People can cross and get about: some relief.
             let relief = foot.iter().filter(|f| f.distance(p) < 180.0).count().min(3) as f32 * 0.05;
-            let noise = (noise * self.tuning.harm_road_weight - relief).clamp(0.0, 1.0);
+            let noise = (noise * soft * self.tuning.harm_road_weight - relief).clamp(0.0, 1.0);
             self.growth.noise[i] = noise;
             let z = &self.traffic.access[lwr_traffic::zone_of(p)];
             let move_ = if z.trips > 3.0 { ((z.ratio - 1.2) / 2.5).clamp(0.0, 1.0) } else { 0.15 };

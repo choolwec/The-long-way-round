@@ -210,6 +210,9 @@ impl Undo {
     pub fn is_empty(&self) -> bool {
         self.0.nodes.is_empty() && self.0.segs.is_empty()
     }
+    pub fn touched_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.0.nodes.keys().copied()
+    }
     pub fn touched_segs(&self) -> impl Iterator<Item = SegId> + '_ {
         self.0.segs.keys().copied()
     }

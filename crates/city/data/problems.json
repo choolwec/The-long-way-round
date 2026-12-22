@@ -312,5 +312,123 @@
   "months": 7,
   "budget": 3000000.0,
   "points": 2
+ },
+ {
+  "id": "fire_corner",
+  "title": "Seconds count",
+  "text": "Fire engines lose time at {place} on every call.",
+  "hint": "Emergency vehicles need lanes that empty quickly. Shorter signal rounds help more than long ones.",
+  "pick": {
+   "near": "FireStation"
+  },
+  "cut": 0.3,
+  "months": 7,
+  "budget": 3000000.0,
+  "points": 3
+ },
+ {
+  "id": "students",
+  "title": "Late for lectures",
+  "text": "Half the lecture hall is standing at {place} when the bell goes.",
+  "hint": "Look at which arm the students come from. A lane of their own may be enough.",
+  "pick": {
+   "near": "University"
+  },
+  "cut": 0.3,
+  "months": 7,
+  "budget": 3000000.0,
+  "points": 3
+ },
+ {
+  "id": "coach_corner",
+  "title": "The bus station bottleneck",
+  "text": "Coaches and minibuses queue out of the station and into {place}.",
+  "hint": "Large vehicles need room to turn. Move the light traffic elsewhere.",
+  "pick": {
+   "near": "BusStation"
+  },
+  "cut": 0.25,
+  "months": 7,
+  "budget": 3000000.0,
+  "points": 3
+ },
+ {
+  "id": "long_lights",
+  "title": "One street waits for all",
+  "text": "{place} has signals, yet one arm hardly gets a turn.",
+  "hint": "Compare the arms in the junction panel. Greens should follow the queues.",
+  "pick": {
+   "control": "signals",
+   "arms": [
+    4,
+    6
+   ]
+  },
+  "cut": 0.25,
+  "months": 6,
+  "budget": 1500000.0,
+  "points": 2
+ },
+ {
+  "id": "tee",
+  "title": "The awkward T",
+  "text": "Traffic turning out of the side road at {place} blocks everyone behind it.",
+  "hint": "A turning lane, a mini-roundabout or signals. Look at which movement is heaviest.",
+  "pick": {
+   "arms": [
+    3,
+    3
+   ],
+   "cause": [
+    "GiveWay"
+   ]
+  },
+  "cut": 0.3,
+  "months": 6,
+  "budget": 2000000.0,
+  "points": 2
+ },
+ {
+  "id": "factory_gate",
+  "title": "Shift change",
+  "text": "At the change of shift {place} seizes up.",
+  "hint": "The rush is short. Signals that follow the traffic suit it well.",
+  "pick": {
+   "near": "Factory"
+  },
+  "cut": 0.3,
+  "months": 7,
+  "budget": 3000000.0,
+  "points": 3
+ },
+ {
+  "id": "town_hall",
+  "title": "Under the mayor's window",
+  "text": "The mayor can see {place} from the office, and has counted the cars.",
+  "hint": "Small changes first: timings, lanes, then the layout.",
+  "pick": {
+   "near": "Civic"
+  },
+  "cut": 0.25,
+  "months": 6,
+  "budget": 3000000.0,
+  "points": 3
+ },
+ {
+  "id": "wide_open",
+  "title": "Too wide to cross",
+  "text": "{place} has grown so large that it takes ages to clear between stages.",
+  "hint": "Fewer stages or a more compact layout. Every stage wastes several seconds.",
+  "pick": {
+   "control": "signals",
+   "class": [
+    "Arterial",
+    "Motorway"
+   ]
+  },
+  "cut": 0.3,
+  "months": 8,
+  "budget": 4000000.0,
+  "points": 3
  }
 ]

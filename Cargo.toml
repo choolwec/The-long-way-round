@@ -17,7 +17,7 @@ lwr-render = { path = "crates/render" }
 lwr-audio = { path = "crates/audio" }
 glam = { version = "0.34", features = ["serde", "bytemuck"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 postcard = { version = "1", features = ["use-std"] }
 lz4_flex = "0.14"
 rayon = "1"

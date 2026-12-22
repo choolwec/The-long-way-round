@@ -225,6 +225,7 @@ macro_rules! data {
     };
 }
 data!(challenges, Challenge, "challenges.json");
+data!(requests, Challenge, "requests.json");
 data!(problems, Problem, "problems.json");
 data!(events, EventDef, "events.json");
 data!(rules, RuleDef, "rules.json");

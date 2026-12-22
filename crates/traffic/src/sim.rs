@@ -73,6 +73,26 @@ impl Access {
     }
 }
 
+/// What the city's programmes change about how people travel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Policy {
+    /// Two workers in three start an hour earlier or later.
+    pub stagger: bool,
+    /// One commute in eight does not happen.
+    pub work_at_home: bool,
+    pub walk_to_school: bool,
+    /// Multiplies bus fares.
+    pub fares: f32,
+    pub night_freight: bool,
+    /// Drivers know more about the queues ahead.
+    pub news: bool,
+}
+impl Default for Policy {
+    fn default() -> Self {
+        Self { stagger: false, work_at_home: false, walk_to_school: false, fares: 1.0, night_freight: false, news: false }
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Traffic {
     pub flow: Flow,
@@ -103,6 +123,9 @@ pub struct Traffic {
     pub gave_up: u32,
     #[serde(skip)]
     notes: Vec<Note>,
+    /// Set again by the city after loading.
+    #[serde(skip)]
+    pub policy: Policy,
 }
 
 fn key(day: f64) -> u64 {
@@ -176,7 +199,11 @@ impl Traffic {
         let through = x.t.through_share;
         let u = r.f32();
         if u < freight {
-            if let Some((class, legs)) = x.dir.freight(x.w, &mut r, &x.w.gateways) {
+            if let Some((class, mut legs)) = x.dir.freight(x.w, &mut r, &x.w.gateways) {
+                if self.policy.night_freight && r.chance(0.55) {
+                    let by = r.range(0.3, 3.2) - legs[0].hour;
+                    legs.iter_mut().for_each(|l| l.hour += by);
+                }
                 let traits = lwr_people::traits(&mut r, 1, 42.0, 0.7);
                 let driver = Driver::Hired(r.u64());
                 self.add_agent(Agent { driver, class, may_drive: true, rider: false, traits, legs, next: 0, mode: Mode::Car, vehicle: None, parked: None }, day);
@@ -201,8 +228,21 @@ impl Traffic {
     }
     /// Gives one resident their ordinary day.
     pub fn add_person(&mut self, x: &Ctx, id: PersonId, day: i64) -> Option<AgentId> {
+        self.add_person_to(x, id, day, None)
+    }
+    /// The same for someone whose place of work is already known.
+    pub fn add_person_to(&mut self, x: &Ctx, id: PersonId, day: i64, work: Option<Place>) -> Option<AgentId> {
         let p = person(x.w, id);
-        let legs = x.dir.plan(x.w, &p, day);
+        let mut legs = x.dir.plan(x.w, &p, day);
+        if let Some(w) = work
+            && let Some(i) = legs.iter().position(|l| matches!(l.purpose, Purpose::Work | Purpose::School))
+        {
+            legs[i].to = w;
+            if let Some(l) = legs.get_mut(i + 1) {
+                l.from = w;
+            }
+        }
+        self.apply_policy(&mut legs, id, day);
         if legs.is_empty() {
             return None;
         }
@@ -210,6 +250,24 @@ impl Traffic {
         let own = p.licence && p.role != Role::Student && (p.household.cars as u16 > id.slot % 4 || p.household.motorbike && id.slot % 4 == 0);
         let class = if p.household.cars > 0 { VehClass::Car } else { VehClass::Motorbike };
         Some(self.add_agent(Agent { driver: Driver::Resident(id), class, may_drive: own, rider: false, traits: p.traits, legs, next: 0, mode: Mode::Walk, vehicle: None, parked: None }, day))
+    }
+    fn apply_policy(&self, legs: &mut Vec<Leg>, id: PersonId, day: i64) {
+        let who = hash2(id.home.slot() as u64, id.slot as u64);
+        if self.policy.walk_to_school && legs.len() > 1 && legs[0].purpose == Purpose::DropOff && who % 10 < 7 {
+            legs[1].from = legs[0].from;
+            legs.remove(0);
+        }
+        if legs.first().is_none_or(|l| l.purpose != Purpose::Work) {
+            return;
+        }
+        if self.policy.work_at_home && hash2(who, day as u64) % 8 == 0 {
+            legs.clear();
+            return;
+        }
+        if self.policy.stagger {
+            let by = [-1.1, 0.0, 1.1][(who >> 8) as usize % 3];
+            legs.iter_mut().for_each(|l| l.hour = (l.hour + by).clamp(0.0, 23.9));
+        }
     }
     /// Drivers are drawn from the whole city, but a bus line fills up from the streets it serves.
     /// Looks at one more resident and keeps them only if they would take the bus.
@@ -310,7 +368,7 @@ impl Traffic {
             v.push((Mode::Car, ride, ride * per_s + d * 1.35 / 1000.0 * 3.0 + 1.5));
         }
         if let Some(r) = self.transit.plan(from, to, a.traits.value_of_time) {
-            v.push((Mode::Bus, r.time, r.time * per_s + r.fare));
+            v.push((Mode::Bus, r.time, r.time * per_s + r.fare * self.policy.fares));
         }
         let mini = ride * 1.2 + 75.0;
         v.push((Mode::Minibus, mini, mini * per_s * 1.3 + 9.0 + d / 1000.0 * 2.0));
@@ -419,10 +477,13 @@ impl Traffic {
 
     /// Puts a vehicle in line to join the road. False when no route exists or the road network is full.
     #[allow(clippy::too_many_arguments)]
-    pub fn launch(&mut self, x: &Ctx, class: VehClass, seed: u64, traits: Traits, mut trip: Trip, task: Task, agent: Option<AgentId>) -> bool {
+    pub fn launch(&mut self, x: &Ctx, class: VehClass, seed: u64, mut traits: Traits, mut trip: Trip, task: Task, agent: Option<AgentId>) -> bool {
         if self.flow.count() + self.joining.len() >= x.t.max_vehicles as usize && !matches!(task, Task::Respond { .. }) {
             self.flow.stats.crowded_out += 1;
             return false;
+        }
+        if self.policy.news {
+            traits.knowledge = 0.5 + traits.knowledge * 0.5;
         }
         let starts = Self::spots(x.w, x.g, trip.from, true);
         let goals = Self::spots(x.w, x.g, trip.to, false);

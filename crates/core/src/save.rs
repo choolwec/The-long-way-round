@@ -3,7 +3,9 @@ use serde::{Serialize, de::DeserializeOwned};
 
 pub const MAGIC: &[u8; 4] = b"LWR1";
 /// Raise when any saved structure changes shape.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+/// The oldest format that can still be opened.
+pub const OLDEST: u32 = 1;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SaveError {
@@ -33,7 +35,12 @@ fn checksum(b: &[u8]) -> u64 {
 }
 
 pub fn encode<T: Serialize>(v: &T) -> Result<Vec<u8>, SaveError> {
-    let raw = postcard::to_stdvec(v).map_err(|e| SaveError::Io(e.to_string()))?;
+    encode_with(v, &[])
+}
+/// The same, with more bytes behind the main record.
+pub fn encode_with<T: Serialize>(v: &T, more: &[u8]) -> Result<Vec<u8>, SaveError> {
+    let mut raw = postcard::to_stdvec(v).map_err(|e| SaveError::Io(e.to_string()))?;
+    raw.extend_from_slice(more);
     let packed = lz4_flex::compress_prepend_size(&raw);
     let mut out = Vec::with_capacity(packed.len() + 16);
     out.extend_from_slice(MAGIC);
@@ -44,18 +51,21 @@ pub fn encode<T: Serialize>(v: &T) -> Result<Vec<u8>, SaveError> {
 }
 
 pub fn decode<T: DeserializeOwned>(b: &[u8]) -> Result<T, SaveError> {
+    decode_with(b).map(|x| x.0)
+}
+pub fn decode_with<T: DeserializeOwned>(b: &[u8]) -> Result<(T, Vec<u8>), SaveError> {
     if b.len() < 16 || &b[..4] != MAGIC {
         return Err(SaveError::NotASave);
     }
     let v = u32::from_le_bytes(b[4..8].try_into().unwrap());
-    if v != VERSION {
+    if !(OLDEST..=VERSION).contains(&v) {
         return Err(SaveError::WrongVersion(v));
     }
     if u64::from_le_bytes(b[8..16].try_into().unwrap()) != checksum(&b[16..]) {
         return Err(SaveError::Damaged);
     }
     let raw = lz4_flex::decompress_size_prepended(&b[16..]).map_err(|_| SaveError::Damaged)?;
-    postcard::from_bytes(&raw).map_err(|_| SaveError::Damaged)
+    postcard::take_from_bytes(&raw).map(|(v, rest)| (v, rest.to_vec())).map_err(|_| SaveError::Damaged)
 }
 
 /// Writes to a temporary file first, so a crash never leaves a half-written save.

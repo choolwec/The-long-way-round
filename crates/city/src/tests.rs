@@ -23,9 +23,9 @@ fn run(g: &mut Game, days: f64) {
 #[test]
 fn content_is_complete_and_names_real_places() {
     let g = game(3);
-    assert_eq!((challenges().len(), problems().len(), events().len(), rules().len(), storylines().len()), (24, 20, 25, 15, 8));
+    assert_eq!((challenges().len(), problems().len(), events().len(), rules().len(), storylines().len()), (24, 28, 37, 20, 12));
     let known = |s: &str| g.find_place(s).is_some();
-    for c in challenges() {
+    for c in challenges().iter().chain(requests()) {
         assert!(known(&c.at), "{}: {}", c.id, c.at);
         for x in &c.goals {
             let names: Vec<&String> = match x {
@@ -280,4 +280,64 @@ fn the_engineer_beats_doing_nothing() {
         })
         .collect();
     assert!(end[1].0 < end[0].0 - 0.05, "{end:?}");
+}
+
+#[test]
+fn cities_from_the_first_version_still_open() {
+    let mut g = Game::load(include_bytes!("../../app/assets/title.lwr")).unwrap();
+    assert!(g.is_term() && g.extra.friends.is_empty());
+    run(&mut g, 1.2);
+    assert_eq!(g.extra.friends.len(), 1, "somebody writes in the first month");
+}
+#[test]
+fn friends_travel_and_results_are_told() {
+    let mut g = game(3);
+    run(&mut g, 2.8);
+    assert!(g.extra.friends.len() >= 2);
+    let days: usize = g.extra.friends.iter().map(|f| f.days.len()).sum();
+    assert!(days >= 2, "{days} journeys");
+    let n = g.worst_junctions(1)[0].0;
+    g.build("Stop signs", |net, _| {
+        net.edit_node(n).control = Control::AllWayStop;
+        Ok(Built::default())
+    })
+    .unwrap();
+    assert_eq!(g.extra.works.len(), 1);
+    g.undo();
+    assert!(g.extra.works.is_empty(), "undone work is forgotten");
+    g.redo();
+    g.build("Give way", |net, _| {
+        net.edit_node(n).control = Control::Auto;
+        Ok(Built::default())
+    })
+    .unwrap();
+    run(&mut g, 2.0);
+    assert!(g.extra.works[0].after.is_some() && g.extra.works_done == 1);
+    let b = Game::load(&g.save().unwrap()).unwrap();
+    assert_eq!((b.extra.friends.len(), b.extra.works.len()), (g.extra.friends.len(), g.extra.works.len()));
+}
+#[test]
+fn programmes_cost_money_and_change_travel() {
+    let mut g = game(3);
+    let had = g.money.balance;
+    for p in ["home", "stagger", "school", "fares", "freight", "news", "recovery", "safety", "trees", "control"] {
+        g.start_programme(p).unwrap();
+    }
+    assert!(g.start_programme("home").is_err());
+    assert_eq!(had - g.money.balance, Money::zmw(23_500_000));
+    assert!(g.traffic.policy.fares == 0.5 && g.traffic.policy.news);
+    run(&mut g, 1.2);
+    assert_eq!(g.money.months[0][Item::Measures as usize], -g.programme_costs());
+    g.stop_programme("fares");
+    assert_eq!(Game::load(&g.save().unwrap()).unwrap().traffic.policy, g.traffic.policy);
+}
+#[test]
+fn short_games_end_with_a_score() {
+    for s in &crate::ways::SHORTS {
+        let mut g = Game::new_way(3, Difficulty::presets()[1].clone(), Default::default(), Way::Short(s.id.into()));
+        g.traffic.clock = LEAD as f64 + s.months as f64 + 0.8;
+        run(&mut g, 0.6);
+        assert!(g.extra.result.is_some(), "{}", s.id);
+        assert!(s.medal(s.goals[2]) == 3 && s.medal(s.goals[0]) == 1);
+    }
 }

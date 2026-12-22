@@ -90,6 +90,7 @@ impl Game {
 
     /// Does an action for real: pays, clears buildings, rebuilds the lane graph and moves traffic over.
     pub fn build(&mut self, what: &str, f: impl FnOnce(&mut Network, &Terrain) -> Result<Built, String>) -> Result<Quote, String> {
+        let before = self.losses();
         self.world.net.begin();
         let built = match f(&mut self.world.net, &self.world.terrain) {
             Ok(b) => b,
@@ -121,6 +122,11 @@ impl Game {
             }
         }
         let net = self.world.net.commit();
+        let touched: Vec<SegId> = if built.segs.is_empty() { net.touched_segs().collect() } else { built.segs.clone() };
+        let mut places: Vec<Vec2> = touched.iter().filter_map(|s| self.world.net.segs().get(*s)).map(|s| s.curve.at(0.5)).collect();
+        if places.is_empty() {
+            places = net.touched_nodes().filter_map(|n| self.world.net.nodes().get(n)).map(|n| n.pos).collect();
+        }
         let cleared: Vec<(BuildingId, Building)> = hit.iter().filter_map(|b| self.world.remove_building(*b).map(|x| (*b, x))).collect();
         self.world.after_edit(&[]);
         self.money.add(Item::Construction, -q.cost);
@@ -129,6 +135,7 @@ impl Game {
             self.dirty_dir = true;
             self.growth.anger(&self.world, cleared.iter().map(|c| c.1.obb.c));
         }
+        self.note_work(what, &places, q.total(), before, self.now());
         self.undo.push(Past { what: what.into(), when: self.now(), net, paid: q.cost, compensation: q.compensation, cleared });
         if self.undo.len() > 60 {
             self.undo.remove(0);
@@ -170,6 +177,7 @@ impl Game {
     pub fn undo(&mut self) -> Option<String> {
         let p = self.undo.pop()?;
         let what = p.what.clone();
+        self.forget_work(p.when, p.paid + p.compensation);
         let r = self.turn_back(p, true);
         self.redo.push(r);
         Some(what)
