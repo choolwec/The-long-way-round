@@ -176,6 +176,8 @@ impl Tool {
 
 /// The settings and half-finished work of every tool.
 pub struct Bench {
+    /// Where something was just placed: nothing more is planned until the pointer has moved on.
+    pub just: Option<Vec2>,
     pub tool: Tool,
     pub line: Line,
     pub road: RoadIx,
@@ -241,6 +243,7 @@ impl Bench {
             dragging: None,
             bending: None,
             pressed: Vec2::ZERO,
+            just: None,
             lift: 0.0,
             by_key: false,
             sweep: vec![],
@@ -609,6 +612,14 @@ impl Bench {
 
     /// Works the preview out again when something it depends on has moved. Returns the work it is for.
     pub fn refresh(&mut self, g: &mut Game, p: Option<Vec2>, free: bool, street: bool) -> Option<Op> {
+        if let Some((q, p)) = self.just.zip(p) {
+            if q.distance(p) < 12.0 {
+                self.shown = Default::default();
+                self.key.clear();
+                return None;
+            }
+            self.just = None;
+        }
         let Some(mut op) = p.and_then(|p| self.op(g, p, free)) else {
             self.shown = Default::default();
             self.key.clear();

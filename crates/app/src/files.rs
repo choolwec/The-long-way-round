@@ -45,6 +45,12 @@ pub fn safe(name: &str) -> String {
 /// The city's own name, without the ending of an automatic or rescued copy. The first versions wrote these without brackets.
 pub fn city_of(stem: &str) -> String {
     let mut s = stem;
+    // Older copies that were set aside carry a number.
+    if let Some((a, n)) = s.rsplit_once(" (kept ")
+        && n.strip_suffix(')').is_some_and(|n| n.parse::<u32>().is_ok())
+    {
+        s = a;
+    }
     while let Some(r) = [AUTOMATIC, RESCUED, KEPT, " automatic", " rescued"].iter().find_map(|e| s.strip_suffix(e)) {
         s = r;
     }
@@ -134,12 +140,45 @@ impl Files {
             format!("{}, {}, {}", g.extra.way.name(), text::date(g.clock()), g.difficulty.name)
         }
     }
+    /// Which city it is and how far it has come: the second line beside a save.
+    pub fn stamp(g: &Game) -> String {
+        format!("{} {:.4}", g.seed, g.now())
+    }
+    /// Another city's file, or a later one of the same city, is set aside and not written over.
+    fn set_aside(&self, p: &Path, stamp: &str) {
+        let read = |t: &str| t.split_once(' ').and_then(|(a, b)| Some((a.to_string(), b.trim().parse::<f64>().ok()?)));
+        let Some(new) = read(stamp).filter(|_| p.exists()) else { return };
+        let old = std::fs::read_to_string(p.with_extension("txt")).ok().and_then(|t| read(t.lines().nth(1)?));
+        if old.is_some_and(|o| o.0 == new.0 && o.1 <= new.1 + 0.001) {
+            return;
+        }
+        let city = city_of(&p.file_stem().unwrap_or_default().to_string_lossy());
+        let dir = self.root.join("Saves");
+        let to = std::iter::once(dir.join(format!("{city}{KEPT}.lwr"))).chain((2..).map(|i| dir.join(format!("{city} (kept {i}).lwr")))).find(|q| !q.exists()).unwrap();
+        if std::fs::rename(p, &to).is_ok() {
+            let _ = std::fs::rename(p.with_extension("txt"), to.with_extension("txt"));
+        }
+    }
+    /// `about` is one line for the player, then the stamp. Without a stamp whatever has the name is replaced.
     pub fn write_save(&self, name: &str, about: &str, bytes: &[u8]) -> Result<PathBuf, String> {
         let city = city_of(name);
         let p = self.root.join("Saves").join(format!("{}{}.lwr", safe(&city), &name[city.len()..]));
+        if p.is_dir() {
+            return Err("The file could not be saved. A folder is in the way.".into());
+        }
+        if let Some(s) = about.lines().nth(1) {
+            self.set_aside(&p, s);
+        }
         write_safely(&p, bytes)?;
         let _ = std::fs::write(p.with_extension("txt"), about);
         Ok(p)
+    }
+    /// Tries the folder of saved cities, to say why a save failed.
+    pub fn why_not(&self) -> String {
+        let p = self.root.join("Saves").join("try.tmp");
+        let r = std::fs::write(&p, [0u8; 4096]);
+        let _ = std::fs::remove_file(&p);
+        r.err().map_or("The disk may be full, or another program may be using the file.".into(), |e| plain(&e))
     }
     pub fn delete_save(&self, s: &Saved) -> Result<(), String> {
         std::fs::remove_file(&s.path).map_err(|e| format!("{} could not be deleted. {}", s.name, plain(&e)))?;
@@ -218,6 +257,18 @@ mod tests {
         assert_eq!(safe("nul"), "nul city");
         f.saves().iter().filter(|s| s.name.starts_with('x')).for_each(|s| f.delete_save(s).unwrap());
         f.delete_save(&s[0]).unwrap();
+        // Going back to an old save must not cost the player the newer one.
+        let auto = format!("Home{AUTOMATIC}");
+        f.write_save(&auto, "later\n7 40.0", b"later").unwrap();
+        f.write_save(&auto, "still later\n7 41.0", b"still later").unwrap();
+        assert_eq!(f.saves().len(), 1);
+        f.write_save(&auto, "earlier\n7 12.0", b"earlier").unwrap();
+        f.write_save(&auto, "another city\n8 90.0", b"other").unwrap();
+        let mut all: Vec<_> = f.saves().iter().map(|s| (s.name.clone(), std::fs::read(&s.path).unwrap())).collect();
+        all.sort();
+        assert_eq!(all, [("Home (automatic)".into(), b"other".to_vec()), ("Home (kept 2)".into(), b"earlier".to_vec()), ("Home (kept)".into(), b"still later".to_vec())]);
+        assert!(all.iter().all(|a| city_of(&a.0) == "Home"));
+        f.saves().iter().for_each(|s| f.delete_save(s).unwrap());
         assert!(f.saves().is_empty());
         std::fs::remove_dir_all(&f.root).unwrap();
     }

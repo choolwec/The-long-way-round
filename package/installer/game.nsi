@@ -7,7 +7,7 @@ SetCompressor /SOLID lzma
 !include LogicLib.nsh
 
 !define NAME "The Long Way Round"
-!define VERSION "2.0.0"
+!define VERSION "2.1.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TheLongWayRound"
 
 Name "${NAME}"
@@ -103,6 +103,7 @@ Section "Soundtrack" Music
 SectionEnd
 
 Section "Shortcut on the desktop" Desk
+  SetOutPath "$INSTDIR"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
 SectionEnd
 

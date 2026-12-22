@@ -4,7 +4,7 @@
   "title": "A junction that never clears",
   "from": "Mutinta Phiri, city engineer",
   "text": "Welcome to the job. We have marked a junction near the Civic Centre where drivers wait far longer than they should. Cut the average time lost there by a fifth. You may change its timings or control, widen its roads or put in a different junction altogether.",
-  "hint": "Click the junction to see why it is failing. Suggest timings, under Signal stages, costs nothing and often helps; wider roads help more. Signals suit two busy roads that cross; a roundabout suits roads of similar importance.",
+  "hint": "Click the junction to see why it is failing. Suggest timings, on its Control page, costs nothing and often helps; wider roads help more. Signals suit two busy roads that cross; a roundabout suits roads of similar importance.",
   "mandatory": true,
   "month": 0,
   "time": 10,

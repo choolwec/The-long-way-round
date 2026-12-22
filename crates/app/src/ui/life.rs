@@ -256,11 +256,75 @@ impl App {
         });
     }
     /// The aim of a short game, always in view.
+    /// The end of a short game or of the twenty years.
+    pub(super) fn ending(&mut self, ctx: &Context, g: &Game) {
+        if !self.open.ending {
+            return;
+        }
+        let (mut on, mut again, mut leave) = (false, false, false);
+        let r = egui::Modal::new(egui::Id::unique("ending")).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.vertical_centered(|ui| {
+                let short = g.extra.way.short().zip(g.extra.result.as_ref());
+                if let Some((s, r)) = short {
+                    ui.label(RichText::new(s.title).size(24.0).strong().color(GOLD));
+                    ui.label("Time is up.");
+                    ui.add_space(6.0);
+                    medal(ui, METAL[r.medal as usize], r.medal > 0, 84.0);
+                    ui.label(RichText::new(s.measure.show(r.score)).size(30.0).strong());
+                    ui.label(dim(s.measure.text()));
+                    ui.label(RichText::new(match r.medal { 0 => "No medal this time".to_string(), m => format!("You win {}", MEDAL_NAMES[m as usize]) }).size(17.0).strong());
+                    ui.label(match s.goals.get(r.medal as usize) {
+                        Some(n) => format!("{} needs {}.", ["Bronze", "Silver", "Gold"][r.medal as usize], s.measure.show(*n)),
+                        None => "There is nothing higher.".into(),
+                    });
+                } else if let Some(r) = g.reviews.last() {
+                    ui.label(RichText::new("Your twenty years are over").size(24.0).strong().color(GOLD));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(format!("Final grade {}", r.grade)).size(30.0).strong());
+                    ui.label(format!("Reputation {:.0}. {}.", r.score, text::plural(g.story.done.iter().filter(|d| d.good && !d.fix).count(), "brief completed", "briefs completed")));
+                    ui.label(&r.text);
+                    ui.add_space(4.0);
+                    ui.label(dim(format!("{:.1} km of road built. {} of {} medals won in all your cities.", g.built_km, self.profile.medals.len(), lwr_city::medals::MEDALS.len())));
+                }
+                ui.add_space(12.0);
+                let wide = |t: &str| egui::Button::new(RichText::new(t).size(15.0)).min_size(vec2(280.0, 32.0));
+                if short.is_some() {
+                    again = ui.add(wide("Play again").fill(egui::Color32::from_rgb(120, 82, 20))).clicked();
+                }
+                on = ui.add(wide("Carry on in this city")).clicked();
+                leave = ui.add(wide("Leave this city")).clicked();
+            });
+        });
+        if on || r.should_close() {
+            self.open.ending = false;
+        }
+        if leave {
+            self.open.ending = false;
+            self.open.confirm = Some(super::Confirm::LeaveGame);
+        }
+        if again {
+            // The finished city stays among the saved ones.
+            let n = format!("{}{}", self.city_name, crate::files::KEPT);
+            self.save_game(g, &n, false);
+            self.city_name = self.files.unused(&self.city_name.clone());
+            self.open.ending = false;
+            self.overlay = Default::default();
+            self.set_pick(crate::app::Pick::None);
+            self.start_game(super::menu::any_seed(), g.difficulty.clone(), g.extra.way.clone(), "Laying out the region");
+            self.clear_city();
+        }
+    }
     pub(super) fn score_card(&self, ui: &mut Ui, g: &Game) -> bool {
         let (Some(s), Some(v)) = (g.extra.way.short(), g.score()) else { return false };
         ui.label(RichText::new(s.title).strong().color(GOLD));
         ui.label(RichText::new(s.measure.text()).small());
+        // Once it is over, only the result counts.
+        let v = g.extra.result.as_ref().map_or(v, |r| r.score);
         let now = s.medal(v);
+        if g.extra.result.is_none() {
+            ui.label(dim("If it ended now:").small());
+        }
         ui.horizontal(|ui| {
             ui.label(RichText::new(s.measure.show(v)).size(20.0).strong());
             medal(ui, METAL[now as usize], now > 0, 28.0);

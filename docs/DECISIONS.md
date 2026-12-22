@@ -39,3 +39,9 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 36. The first brief picks a junction where drivers wait at least 20 s, and asks for a cut of a fifth, so that a beginner's first sensible change can win it.
 37. The council holds back new funding above two and a half years' grant, and a year without any work costs reputation. Before this, doing nothing earned praise and over ZMW 1 billion.
 38. A council rule that is never met is abandoned after three checks. It used to complain twice a year for the whole term.
+39. Text grows only as far as the interface still fits (1,150 by 640 points). On a small or highly scaled screen the largest sizes are therefore reduced, and Settings says so.
+40. A save never replaces a later save or another city of the same name. A second line beside each save holds the seed and the game time; without it, the old file is set aside.
+41. The game takes a lock on its folder, so it runs once at a time. It waits while its window is minimised.
+42. Short games are always played at Standard, because their medals were set there, and they end on the month they promise.
+43. Bus lines are outside undo. With the bus tool in hand, undo takes back the last planned stop and never road work; closing a line asks first.
+44. Accepted for now: late in the twenty years money matters less and problems repeat; a followed vehicle that gives up is said to have arrived; through traffic may leave on the side it came from.

@@ -202,7 +202,9 @@ pub struct Shell {
 
 impl Live {
     fn new(el: &ActiveEventLoop, app: &App) -> Result<Self, String> {
-        let mut at = Window::default_attributes().with_title(NAME).with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0)).with_min_inner_size(winit::dpi::LogicalSize::new(900.0, 560.0)).with_visible(false);
+        // Leaves room for the title bar and the task bar, whatever the scaling.
+        let room = el.primary_monitor().map_or((1280.0, 720.0), |m| (m.size().width as f64 / m.scale_factor() * 0.94, m.size().height as f64 / m.scale_factor() * 0.86));
+        let mut at = Window::default_attributes().with_title(NAME).with_inner_size(winit::dpi::LogicalSize::new(room.0.clamp(900.0, 1280.0), room.1.clamp(560.0, 720.0))).with_min_inner_size(winit::dpi::LogicalSize::new(900.0, 560.0)).with_visible(false);
         let (px, n) = icon();
         at = at.with_window_icon(Icon::from_rgba(px, n, n).ok());
         if app.set.full_screen {
@@ -301,8 +303,7 @@ impl ApplicationHandler for Shell {
         match &ev {
             WindowEvent::RedrawRequested => {
                 l.draw(&mut self.app);
-                if self.app.quit {
-                    self.app.close();
+                if self.app.quit && self.app.close() {
                     el.exit();
                     return;
                 }
@@ -310,8 +311,9 @@ impl ApplicationHandler for Shell {
                 return;
             }
             WindowEvent::CloseRequested => {
-                self.app.close();
-                el.exit();
+                if self.app.close() {
+                    el.exit();
+                }
                 return;
             }
             WindowEvent::Resized(_) => l.configure(),
@@ -319,7 +321,9 @@ impl ApplicationHandler for Shell {
                 // Full screen must work even while a text box has the keyboard.
                 let full = self.app.set.key(Act::Full);
                 if let PhysicalKey::Code(c) = event.physical_key
-                    && format!("{c:?}") == full.key.name()
+                    && format!("{c:?}").trim_start_matches("Key").trim_start_matches("Digit") == full.key.name()
+                    && self.app.open.rebind.is_none()
+                    && (full.key.name().len() > 1 || !l.ctx.text_edit_focused())
                 {
                     self.app.set.full_screen = !self.app.set.full_screen;
                     self.app.save_settings();
@@ -331,6 +335,7 @@ impl ApplicationHandler for Shell {
     }
     fn about_to_wait(&mut self, _: &ActiveEventLoop) {
         if let Some(l) = &self.live {
+            self.app.set_away(l.window.is_minimized() == Some(true));
             l.window.request_redraw();
         }
     }
@@ -391,9 +396,17 @@ pub fn run(start: Start) -> bool {
         let _ = std::fs::write(&log, format!("{NAME} {}\n{i}\n{}", env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture()));
         usual(i);
     }));
+    // Two games at once would write over each other's cities.
+    let lock = std::fs::File::create(files.root.join("running.lock"));
+    if let Ok(f) = &lock
+        && matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+    {
+        rfd::MessageDialog::new().set_level(rfd::MessageLevel::Info).set_title(NAME).set_description("The game is already open. Look for it on the task bar.").show();
+        return true;
+    }
     let mut app = App::new(files, Audio::start());
     if start.safe {
-        app.set.safe();
+        app.safe_mode();
     }
     match start.load {
         Some(p) => app.begin_load(p),

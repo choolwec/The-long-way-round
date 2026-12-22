@@ -414,7 +414,7 @@ impl Game {
             ("Boarded in all", text::number(x.boarded as i64)),
             ("Layout", if x.bay { "Bay clear of the lane" } else { "Buses stop in the lane" }.into()),
         ]);
-        let rows = t.lines.values().filter(|l| l.stops.contains(&id)).map(|l| (l.name.clone(), format!("{} buses, one about every {}", l.running.len(), text::duration(l.headway)))).collect();
+        let rows = t.lines.values().filter(|l| l.stops.contains(&id)).map(|l| (l.name.clone(), format!("{}, one about every {}", text::plural(l.running.len(), "bus", "buses"), text::duration(l.headway)))).collect();
         s.sections.push(Section { name: "Lines".into(), rows });
         let people = x.waiting.iter().take(6).filter_map(|w| {
             let a = self.traffic.agents.get(w.who)?;

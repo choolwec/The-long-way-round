@@ -1,11 +1,13 @@
 THE LONG WAY ROUND
-Version 2.0, for Windows 11. This is the portable copy: nothing is installed.
+Version 2.1, for Windows 11. This is the portable copy: nothing is installed.
 
 1. Right-click the zip file and choose "Extract All". Do not run the game from inside the zip.
 2. Open the new folder and double-click "The Long Way Round.exe".
 3. Windows may say that it protected your PC, because the game is not signed by a
    registered publisher. If you are happy to run it, choose "More info", then "Run anyway".
-4. Choose Play, then New city, and leave the tutorial on.
+4. Choose Play, then New city, and follow the tutorial.
+
+If the picture is wrong or the game does not open, double-click "Safe mode.cmd".
 
 Manual.pdf explains the rest, including what to do if the game is slow.
 

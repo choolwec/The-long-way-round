@@ -23,7 +23,7 @@ struct Rig {
 impl Rig {
     fn frame(&mut self, shot: Option<&str>) {
         self.time += 1.0 / 30.0;
-        let s = self.app.set.text_size;
+        let s = self.ctx.zoom_factor();
         let raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(self.size.0 as f32, self.size.1 as f32) / s)), time: Some(self.time), predicted_dt: 1.0 / 30.0, events: std::mem::take(&mut self.events), focused: true, ..Default::default() };
         let t = std::time::Instant::now();
         let mut full = self.app.frame(&self.ctx, raw, &mut self.paint.city);

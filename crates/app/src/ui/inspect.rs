@@ -215,6 +215,10 @@ impl App {
                 self.show_same = !self.show_same;
             }
         });
+        // A bus goes round and round.
+        if g.traffic.flow.veh.get(v).is_some_and(|x| matches!(x.task, lwr_traffic::Task::Bus { .. })) {
+            return;
+        }
         ui.horizontal(|ui| {
             if ui.small_button("Go to start").clicked() && let Some(x) = g.traffic.flow.veh.get(v) {
                 self.follow = false;

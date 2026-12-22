@@ -18,6 +18,9 @@ impl Default for NewGame {
         Self { name: "My city".into(), seed: (lwr_core::hash2(t, 5) % 1_000_000).to_string(), hard: Difficulty::presets()[1].clone(), way: Way::Term }
     }
 }
+pub(super) fn any_seed() -> u64 {
+    seed_of(&NewGame::default().seed)
+}
 /// Words are welcome as a seed too.
 fn seed_of(s: &str) -> u64 {
     s.trim().parse().unwrap_or_else(|_| s.bytes().fold(17, |h, b| lwr_core::hash2(h, b as u64)))
@@ -89,7 +92,7 @@ impl App {
         self.clear_city();
     }
     /// Takes the present city away, so that nothing of it is shown while the next one comes.
-    fn clear_city(&mut self) {
+    pub(super) fn clear_city(&mut self) {
         self.leave = true;
         self.screen = Screen::Settling;
     }
@@ -144,7 +147,11 @@ impl App {
                     });
                     ui.end_row();
                 });
-                ui.label(dim("The same seed always gives the same region: its river, hills, town and people.").small());
+                ui.label(dim("The land and the roads are always the same. The seed decides who lives there and what happens.").small());
+                if n.way.short().is_some() {
+                    ui.label(dim("Short games are always played at Standard, so that a medal means the same every time.").small());
+                }
+                ui.add_enabled_ui(n.way.short().is_none(), |ui| {
                 header(ui, "Difficulty");
                 ui.horizontal(|ui| {
                     for p in Difficulty::presets() {
@@ -175,6 +182,7 @@ impl App {
                 if n.hard != was {
                     n.hard.name = "Custom".into();
                 }
+                });
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     go = ui.add(egui::Button::new(RichText::new("Start").size(17.0).color(egui::Color32::BLACK)).fill(GOLD).min_size(vec2(140.0, 36.0))).clicked();

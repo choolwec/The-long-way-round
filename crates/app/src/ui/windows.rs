@@ -8,6 +8,11 @@ use lwr_city::{Item, Topic};
 fn window(ctx: &Context, w: Win, title: &str, wide: f32, open: &mut bool, body: impl FnOnce(&mut Ui)) {
     let r = ctx.content_rect();
     let step = w as usize as f32 * 14.0;
+    // A window that opens comes in front of the panels.
+    let layer = egui::LayerId::new(egui::Order::Middle, Id::unique(("window", w as usize)));
+    if !ctx.memory(|m| m.areas().visible_last_frame(&layer)) {
+        ctx.move_to_top(layer);
+    }
     egui::Window::new(title).id(Id::unique(("window", w as usize))).open(open).default_width(wide).min_width(wide.min(320.0)).default_pos(egui::pos2((r.width() - wide) * 0.45 + step, 96.0 + step)).collapsible(false).constrain(true).show(ctx, body);
 }
 fn when(t: f64) -> String {
@@ -210,7 +215,7 @@ impl App {
                     sum.into_iter().for_each(|m| cell(ui, m));
                     ui.end_row();
                 });
-                ui.label(dim("Funding arrives every month. A floor is paid whatever happens; the rest follows your reputation, in full from 50 points.").small());
+                ui.label(dim("Funding arrives every month. A floor is paid whatever your reputation; the rest follows it. Both shrink while a lot of money lies unspent.").small());
             }
             1 => {
                 ui.label(RichText::new(format!("{:.0} of 100, {}", g.reputation.score, g.reputation.word().to_lowercase())).size(20.0).strong());
@@ -434,7 +439,8 @@ impl App {
     // ------------------------------------------------------------------ settings
     fn settings(&mut self, ui: &mut Ui, g: Option<&mut Game>) {
         let before = self.set.clone();
-        ScrollArea::vertical().max_height(540.0).min_scrolled_height(540.0).auto_shrink([false, true]).show(ui, |ui| {
+        let tall = (ui.ctx().content_rect().height() - 190.0).clamp(240.0, 540.0);
+        ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).auto_shrink([false, true]).show(ui, |ui| {
             header(ui, "Picture");
             ui.horizontal(|ui| {
                 for p in Preset::ALL {
@@ -473,6 +479,9 @@ impl App {
                     }
                 }
             });
+            if ui.ctx().zoom_factor() < s.text_size - 0.01 {
+                ui.label(dim("This window is too small for text of that size, so it is as large as will fit.").small());
+            }
             ui.horizontal(|ui| {
                 ui.label("Overlay colours");
                 egui::ComboBox::from_id_salt("palette").width(270.0).selected_text(s.palette.name()).show_ui(ui, |ui| {
@@ -505,7 +514,7 @@ impl App {
             ui.checkbox(&mut s.edge_scroll, "Move when the pointer touches the edge of the screen");
 
             header(ui, "Keys");
-            ui.label(dim("Click a key, then press the new one. If it was in use, the two swap.").small());
+            ui.label(dim("Click a key, then press the new one, or Escape to leave it. If it was in use, the two swap.").small());
             Grid::new("keys").num_columns(4).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
                 for (i, a) in Act::ALL.iter().enumerate() {
                     ui.label(a.text());
@@ -530,7 +539,10 @@ impl App {
                 })
             });
             if let Some(b) = hit {
-                self.set.bind(a, b);
+                // Escape leaves the key as it was, unless Escape is what it was.
+                if b.key != egui::Key::Escape || a == Act::Inspect {
+                    self.set.bind(a, b);
+                }
                 self.open.rebind = None;
             }
         }
@@ -558,7 +570,7 @@ impl App {
                 ("Time", "One day of traffic stands for one month. Costs and income are for the month."),
             ]),
             ("People and results", &[
-                ("People you know", "A few residents write to you at the start. Click any vehicle and choose Keep in touch to add its driver. They make their journey every day and tell you how it changes."),
+                ("People you know", "A few residents write to you at the start. Click a car whose driver lives here and choose Keep in touch to add them. They make their journey every day and tell you how it changes."),
                 ("Results", "Every piece of work is measured before and after. Open Office, then Results, to see how many hours it gives back, or takes."),
                 ("City programmes", "Money can also change how people travel: work from home, night deliveries, recovery patrols and more. Each has a monthly cost."),
                 ("Requests", "Clubs, traders and neighbours ask for help between briefs. Turning them down costs little."),
@@ -578,8 +590,8 @@ impl App {
             ]),
             ("Lanes", &[
                 ("Arrows", "Set which way each lane may go. A heavy turn deserves its own lane."),
-                ("Connections", "Drag from a lane's end to the lane it should lead to. Fewer choices mean fewer late lane changes."),
-                ("Choice point", "How far before a junction drivers begin to choose their lane. Early for motorways, late for short blocks."),
+                ("Connections", "Choose a junction, open its Lanes page, click a lane's end and then the lane it should lead to. Fewer choices mean fewer late lane changes."),
+                ("Choose lanes from", "How far before a junction drivers begin to choose their lane. Early for motorways, late for short blocks."),
                 ("Reserved lanes", "A bus lane pays when a road has many buses. Look at the lane use overlay before and after."),
             ]),
             ("Money", &[

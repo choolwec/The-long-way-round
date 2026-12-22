@@ -74,7 +74,7 @@ impl Launcher {
     }
 
     pub fn ui(&mut self, ctx: &Context) {
-        crate::ui::theme(ctx, &Settings { text_size: 1.0, ..self.set.clone() });
+        crate::ui::theme(ctx, &Settings { text_size: 1.0, ..self.set.clone() }, vec2(SIZE[0], SIZE[1]) - vec2(1.0, 1.0));
         let all = ctx.content_rect();
         let bg = ctx.layer_painter(egui::LayerId::background());
         // Three pictures of the game, each fading into the next.
@@ -89,6 +89,8 @@ impl Launcher {
         let side = Rect::from_min_max(all.min, pos2(all.left() + 210.0, all.bottom()));
         bg.rect_filled(side, 0.0, Color32::from_rgba_unmultiplied(12, 17, 25, 232));
         egui::Area::new(egui::Id::unique("launcher")).fixed_pos(all.min).order(egui::Order::Middle).show(ctx, |ui| {
+            // The area is as large as the window, so that lists in it hear the wheel.
+            ui.allocate_rect(all, Sense::hover());
             // An empty strip along the top moves the window.
             let bar = ui.interact(Rect::from_min_size(all.min, vec2(all.width() - 90.0, 34.0)), ui.scope_id().with("bar"), Sense::drag());
             if bar.drag_started() {
@@ -154,7 +156,7 @@ impl Launcher {
         }
         let mut low = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.left() + 24.0, r.bottom() - 96.0), r.max - vec2(12.0, 14.0))));
         let h = self.profile.seconds / 3600.0;
-        low.label(dim(if h < 1.0 { format!("{:.0} minutes played", h * 60.0) } else { format!("{h:.0} hours played") }).small());
+        low.label(dim(if h < 1.0 { format!("{} played", lwr_core::text::plural((h * 60.0) as usize, "minute", "minutes")) } else { format!("{h:.0} hours played") }).small());
         low.label(dim(format!("{} of {} medals", self.profile.medals.len(), lwr_city::medals::MEDALS.len())).small());
         low.label(dim(format!("Version {}", brand::VERSION)).small());
     }
@@ -276,7 +278,7 @@ impl Launcher {
     }
     fn ask_delete(&mut self, ctx: &Context) {
         let Some(s) = self.delete.clone() else { return };
-        egui::Modal::new(egui::Id::unique("delete")).show(ctx, |ui| {
+        let r = egui::Modal::new(egui::Id::unique("delete")).show(ctx, |ui| {
             ui.set_width(330.0);
             ui.label(format!("Delete the saved city \"{}\"? This cannot be undone.", s.name));
             ui.horizontal(|ui| {
@@ -290,6 +292,9 @@ impl Launcher {
                 }
             });
         });
+        if r.should_close() {
+            self.delete = None;
+        }
     }
 
     fn settings(&mut self, ui: &mut Ui) {
@@ -374,7 +379,7 @@ fn help(ui: &mut Ui) {
         for (q, a) in [
             ("How do I start?", "Choose Play, then New city. A tutorial offers itself in your first city and takes about ten minutes. How to play, in the menu, explains the rest."),
             ("The game is slow", "Under Settings, choose Feel first, turn shadows off and lower the most vehicles at once. The number of vehicles matters most."),
-            ("The picture is wrong, or the game does not open", "Update the graphics driver, then restart the computer. If that does not help, start with the Safe mode shortcut in the Start menu."),
+            ("The picture is wrong, or the game does not open", "Update the graphics driver, then restart the computer. If that does not help, use Safe mode: a shortcut in the Start menu, or the file Safe mode.cmd in the portable copy."),
             ("Where are my cities?", "Under Saved cities, choose Open the folder. Copy the files to keep them safe or to move them to another computer."),
             ("Can I use my own music?", "Yes. In the game, open Music and choose a folder. The game's own soundtrack is one click away."),
             ("Windows warned me about the game", "The game has no paid certificate, so Windows does not know who made it. Choose More info, then Run anyway."),
@@ -426,12 +431,15 @@ struct Frame {
 impl Pane {
     fn new(el: &ActiveEventLoop, l: &mut Launcher) -> Result<Self, String> {
         let (px, n) = icon();
-        let size = winit::dpi::LogicalSize::new(SIZE[0], SIZE[1]);
+        // Smaller where the screen is, so that no edge is out of reach.
+        let fit = el.primary_monitor().map_or(1.0, |m| (m.size().width as f64 * 0.96 / m.scale_factor() / SIZE[0] as f64).min(m.size().height as f64 * 0.9 / m.scale_factor() / SIZE[1] as f64).clamp(0.4, 1.0));
+        let side = [SIZE[0] as f64 * fit, SIZE[1] as f64 * fit];
+        let size = winit::dpi::LogicalSize::new(side[0], side[1]);
         let mut at = Window::default_attributes().with_title(NAME).with_inner_size(size).with_resizable(false).with_decorations(false).with_visible(false).with_window_icon(Icon::from_rgba(px, n, n).ok());
         if let Some(m) = el.primary_monitor() {
             let (s, k) = (m.size(), m.scale_factor());
             let p = m.position();
-            at = at.with_position(winit::dpi::PhysicalPosition::new(p.x + ((s.width as f64 - SIZE[0] as f64 * k) / 2.0) as i32, p.y + ((s.height as f64 - SIZE[1] as f64 * k) / 2.0) as i32));
+            at = at.with_position(winit::dpi::PhysicalPosition::new(p.x + ((s.width as f64 - side[0] * k) / 2.0) as i32, p.y + ((s.height as f64 - side[1] * k) / 2.0) as i32));
         }
         let window = Arc::new(el.create_window(at).map_err(|e| e.to_string())?);
         let d = open_device(&window, true)?;

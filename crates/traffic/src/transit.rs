@@ -70,6 +70,9 @@ pub struct Transit {
     pub depot: Option<Place>,
     /// Drivers are on strike: nothing runs.
     pub strike: bool,
+    /// People who were waiting at a stop that has gone, and need another way.
+    #[serde(skip)]
+    pub stranded: Vec<AgentId>,
 }
 
 /// A way to make a journey by bus.
@@ -160,11 +163,12 @@ impl Transit {
         }
     }
     pub fn remove_stop(&mut self, id: StopId) {
-        self.stops.remove(id);
+        if let Some(s) = self.stops.remove(id) {
+            self.stranded.extend(s.waiting.into_iter().map(|w| w.who));
+        }
         for l in self.lines.values_mut() {
             l.stops.retain(|s| *s != id);
             if l.stops.len() < 2 {
-                l.buses = 0;
                 l.trouble = Some("The line has fewer than two stops.".into());
             }
         }
@@ -222,6 +226,9 @@ impl Traffic {
         let mut riders = self.transit.aboard.remove(&id).unwrap_or_default();
         let off: Vec<AgentId> = riders.iter().filter(|r| r.1 == stop).map(|r| r.0).collect();
         riders.retain(|r| r.1 != stop);
+        // Their stop is no longer on the line, so they walk from here.
+        let walk: Vec<AgentId> = riders.iter().filter(|r| !l.stops.contains(&r.1)).map(|r| r.0).collect();
+        riders.retain(|r| l.stops.contains(&r.1));
         // A simulated day passes in minutes of driving, so buses run through the night rather than vanish half-way round.
         let retire = self.transit.strike || l.running.len() > l.buses as usize;
         let mut on = vec![];
@@ -245,7 +252,10 @@ impl Traffic {
         let mut hold = 6.0 + 1.6 * (on.len() as f32 + off.len() as f32);
         if next % n == 0 {
             let gap = (self.flow.time - l.last_start) as f32;
-            l.headway += (gap.min(900.0) - l.headway) * 0.2;
+            // The very first bus follows no other.
+            if l.last_start >= 0.0 {
+                l.headway += (gap.min(900.0) - l.headway) * 0.2;
+            }
             let want = l.round / l.buses.max(1) as f32 * 0.85;
             hold = hold.max((want - gap).min(40.0));
             l.last_start = self.flow.time + hold as f64;
@@ -258,6 +268,9 @@ impl Traffic {
         riders.extend(on);
         for a in off {
             self.arrive(a, x);
+        }
+        for a in walk {
+            self.wait_then_arrive(a, 180.0);
         }
         if retire {
             self.transit.aboard.insert(id, riders);
@@ -301,6 +314,9 @@ impl Traffic {
     }
     /// Starts buses that are due and lets others out of their bays.
     pub(crate) fn run_buses(&mut self, x: &Ctx) {
+        for a in std::mem::take(&mut self.transit.stranded) {
+            self.schedule(a, self.clock);
+        }
         let ready: Vec<(VehId, StopId)> = self.transit.in_bay.iter().filter(|b| b.1.1 <= self.flow.time).map(|(v, b)| (*v, b.0)).collect();
         for (id, stop) in ready {
             let out = self.flow.veh.get(id).map(|v| v.route.links[0]);

@@ -27,6 +27,10 @@ pub struct Difficulty {
     pub notice: f32,
 }
 impl Difficulty {
+    pub fn standard() -> Self {
+        let [_, s, _] = Self::presets();
+        s
+    }
     pub fn presets() -> [Self; 3] {
         let d = |name: &str, demand, budget, incidents, events, notice| Self { name: name.into(), demand, budget, incidents, events, notice };
         [d("Relaxed", 0.62, 1.4, 0.6, 0.7, 1.3), d("Standard", 0.78, 1.0, 1.0, 1.0, 1.0), d("Demanding", 0.95, 0.8, 1.4, 1.35, 0.8)]
@@ -160,7 +164,7 @@ impl Game {
         traffic.demand = difficulty.demand;
         let rng = Rng::new(seed ^ 0xc17);
         let mut g = Self {
-            money: Ledger::new(Money::from_f64(tuning.start_funds)),
+            money: Ledger::new(Money::from_f64((tuning.start_funds / 1000.0).round() * 1000.0)),
             reputation: Default::default(),
             sky: Default::default(),
             incidents: Default::default(),
@@ -430,6 +434,8 @@ impl Game {
         self.tell(Topic::Money, format!("Annual review {year}: grade {grade}"), text, None, true);
         if self.clock().month() >= (TERM_YEARS * 12) as i64 && !self.finished && self.is_term() {
             self.finished = true;
+            // Nobody is held to a deadline after the last day.
+            self.story.active.clear();
             let good = self.story.done.iter().filter(|d| d.good && !d.fix).count();
             self.tell(Topic::Story, "Your term is complete", format!("Twenty years, {} and a final grade of {grade}. You may keep playing for as long as you like.", text::plural(good, "completed brief", "completed briefs")), None, true);
         }

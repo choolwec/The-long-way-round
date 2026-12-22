@@ -92,6 +92,8 @@ const ENDLESS: i64 = 1_000_000_000;
 impl Game {
     pub fn new_way(seed: u64, mut d: Difficulty, mut t: Tuning, way: Way) -> Self {
         if let Some(s) = way.short() {
+            // Medals mean the same for everybody.
+            d = Difficulty::standard();
             d.demand *= s.demand;
             t.start_funds = s.funds as f64;
             t.annual_grant = s.grant as f64;
@@ -127,10 +129,14 @@ impl Game {
             Measure::Satisfaction => self.growth.mean_content() * 100.0,
         })
     }
+    /// The twenty years or the short game have come to their end.
+    pub fn over(&self) -> bool {
+        self.finished && self.is_term() || self.extra.result.is_some()
+    }
     /// Months left of a short game.
     pub fn months_left(&self) -> Option<f64> {
         let s = self.extra.way.short()?;
-        self.extra.result.is_none().then(|| (LEAD as f64 + s.months as f64 + 1.0 - self.now()).max(0.0))
+        self.extra.result.is_none().then(|| (LEAD as f64 + s.months as f64 - self.now()).max(0.0))
     }
     pub(crate) fn month_way(&mut self) {
         if self.extra.way == Way::Free {

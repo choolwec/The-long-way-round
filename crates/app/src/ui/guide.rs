@@ -95,10 +95,6 @@ impl App {
         }
         let r = ctx.content_rect();
         let side = (r.height() * 0.24).clamp(172.0, 240.0);
-        // On a small screen the tools need the room.
-        if r.height() < 560.0 {
-            self.guide.folded = true;
-        }
         let mut go = None;
         egui::Area::new(Id::unique("small map")).anchor(Align2::LEFT_BOTTOM, vec2(8.0, -8.0)).show(ctx, |ui| {
             card().inner_margin(Margin::same(5)).show(ui, |ui| {

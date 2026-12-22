@@ -18,6 +18,7 @@ pub use inspect::SheetCache;
 use lwr_city::Game;
 use lwr_core::*;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Instant;
 pub use tooling::RoadDraft;
 pub use tutor::{Did, Tutor};
@@ -62,6 +63,10 @@ pub struct Open {
     pub saves_at: Option<std::time::Instant>,
     pub confirm: Option<Confirm>,
     pub rebind: Option<Act>,
+    /// The end of the game is on show.
+    pub ending: bool,
+    /// Close even though the city cannot be saved.
+    pub lose: bool,
     pub signals: Option<(NodeId, lwr_world::SignalPlan, String)>,
     /// The plan in force when the draft was begun; when that changes, so must the draft.
     pub signals_from: Option<lwr_world::SignalPlan>,
@@ -69,6 +74,9 @@ pub struct Open {
     pub lane_from: Option<(SegId, u8)>,
     pub bus_stops: Vec<StopId>,
     pub bus_line: Option<LineId>,
+    pub line_name: String,
+    /// A line to close once the question was answered.
+    pub close_line: Option<LineId>,
     /// Stops made for the line being planned, taken away again if it is given up.
     pub bus_fresh: Vec<StopId>,
     /// The way round the present stops, worked out again when they or the roads change.
@@ -96,8 +104,11 @@ pub enum Confirm {
     /// Open another city from the one in play.
     Open(crate::files::Saved),
     DeleteDesign(String),
+    CloseLine(LineId),
     LeaveGame,
     Quit,
+    /// The city could not be saved on the way out.
+    Lose,
 }
 impl Open {
     pub fn flip(&mut self, w: Win) {
@@ -118,10 +129,19 @@ impl Open {
     }
 }
 
-pub fn theme(ctx: &Context, s: &Settings) {
-    if (ctx.zoom_factor() - s.text_size).abs() > 0.001 {
-        ctx.set_zoom_factor(s.text_size);
+/// Smallest size of the interface, in points, at which everything fits.
+pub const ROOM: egui::Vec2 = vec2(1150.0, 640.0);
+static STRONG: AtomicBool = AtomicBool::new(false);
+
+/// Colours, letters and text size. Text grows only as far as `room` still fits in the window.
+pub fn theme(ctx: &Context, s: &Settings, room: egui::Vec2) {
+    let size = ctx.content_rect().size() * ctx.zoom_factor();
+    let most = if ctx.cumulative_pass_nr() == 0 { f32::MAX } else { (size.x / room.x).min(size.y / room.y).max(0.6) };
+    let zoom = s.text_size.min(most);
+    if (ctx.zoom_factor() - zoom).abs() > 0.001 {
+        ctx.set_zoom_factor(zoom);
     }
+    STRONG.store(s.strong_contrast, Relaxed);
     let id = Id::unique("theme");
     let key = s.strong_contrast as u8 + 1;
     if ctx.data(|d| d.get_temp::<u8>(id)) == Some(key) {
@@ -182,10 +202,11 @@ pub fn bold() -> egui::FontFamily {
     egui::FontFamily::Name("bold".into())
 }
 pub fn card() -> Frame {
-    Frame::new().fill(PANEL).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(10)).stroke(Stroke::new(1.0, Color32::from_rgb(52, 62, 76)))
+    let (fill, edge) = if STRONG.load(Relaxed) { (Color32::BLACK, Color32::WHITE) } else { (PANEL, Color32::from_rgb(52, 62, 76)) };
+    Frame::new().fill(fill).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(10)).stroke(Stroke::new(1.0, edge))
 }
 pub fn dim(t: impl Into<String>) -> RichText {
-    RichText::new(t).color(DIM)
+    RichText::new(t).color(if STRONG.load(Relaxed) { INK } else { DIM })
 }
 /// A button that stays lit while its choice holds.
 pub fn choice(ui: &mut Ui, on: bool, text: impl Into<String>) -> egui::Response {
@@ -252,7 +273,16 @@ impl App {
         ctx.request_repaint();
     }
     pub(crate) fn interface(&mut self, ctx: &Context, game: Option<&mut Game>) {
+        if !self.open.has(Win::Settings) {
+            self.open.rebind = None;
+        }
+        // A question must never wait behind a hidden interface.
+        if self.asking() {
+            self.hidden = false;
+        }
         match self.screen {
+            // The click that skips the logo must not press what lies behind it.
+            Screen::Title if self.intro.is_some_and(|t| t < 3.6) => {}
             Screen::Title => self.title(ctx, game.as_deref()),
             Screen::Settling => self.settling(ctx, game.as_deref()),
             Screen::Play => {
@@ -274,6 +304,7 @@ impl App {
                     self.right_menu(ctx, g);
                     self.find_box(ctx, g);
                     self.pause_menu(ctx, g);
+                    self.ending(ctx, g);
                 }
             }
         }
@@ -382,7 +413,7 @@ impl App {
         let now = self.bench.as_ref().map(|b| b.tool.clone()).unwrap_or(Tool::Look);
         let high = ctx.content_rect().height();
         // Room for the small map below; two columns where even that is too much.
-        let (tall, columns) = if high < 560.0 { (42.0, 2) } else if high < 860.0 { (43.0, 1) } else { (50.0, 1) };
+        let (tall, columns) = if high < 700.0 { (40.0, 2) } else if high < 860.0 { (43.0, 1) } else { (50.0, 1) };
         egui::Area::new(Id::unique("tools")).anchor(Align2::LEFT_TOP, vec2(8.0, 70.0)).show(ctx, |ui| {
             card().inner_margin(Margin::same(6)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
@@ -507,7 +538,7 @@ impl App {
             return;
         }
         let mut go = None;
-        egui::Area::new(Id::unique("toasts")).order(egui::Order::Foreground).anchor(Align2::LEFT_TOP, if self.hidden || self.screen != Screen::Play { vec2(12.0, 12.0) } else { vec2(if ctx.content_rect().height() < 560.0 { 164.0 } else { 94.0 }, 72.0) }).show(ctx, |ui| {
+        egui::Area::new(Id::unique("toasts")).order(egui::Order::Foreground).anchor(Align2::LEFT_TOP, if self.hidden || self.screen != Screen::Play { vec2(12.0, 12.0) } else { vec2(if self.tutor.running() { 452.0 } else if ctx.content_rect().height() < 700.0 { 160.0 } else { 94.0 }, 72.0) }).show(ctx, |ui| {
             ui.set_max_width(330.0);
             ui.vertical(|ui| {
                 for t in &self.toasts {
@@ -530,12 +561,15 @@ impl App {
     /// Small questions that must be answered.
     fn dialogs(&mut self, ctx: &Context) {
         let Some(c) = &self.open.confirm else { return };
+        // Escape, and a click beside the question, both mean no.
         let (q, yes) = match c {
             Confirm::DeleteSave(s) => (format!("Delete the saved city \"{}\"? This cannot be undone.", s.name), "Delete"),
             Confirm::LeaveGame => ("Leave this city? Anything since the last save will be lost.".into(), "Leave"),
             Confirm::Replace(n) => (format!("There is already a saved city called \"{n}\". Replace it with this one?"), "Replace"),
             Confirm::Open(s) => (format!("Open \"{}\"? The city you are in will be kept first, as \"{}{}\".", s.name, self.city_name, crate::files::KEPT), "Open"),
             Confirm::DeleteDesign(n) => (format!("Delete the design \"{n}\"? This cannot be undone. Roads already built from it stay."), "Delete"),
+            Confirm::CloseLine(_) => (format!("Close {}? Its buses stop running and this cannot be undone.", self.open.line_name), "Close it"),
+            Confirm::Lose => (format!("This city could not be saved. {} Close anyway and lose what was done since the last save?", self.files.why_not()), "Close anyway"),
             Confirm::Quit => (format!("Close the game? This city will be kept first, as \"{}{}\".", self.city_name, if self.set.autosave > 0 { crate::files::AUTOMATIC } else { crate::files::KEPT }), "Close"),
         };
         let mut answer = None;
@@ -579,6 +613,11 @@ impl App {
                 if let Some(b) = &mut self.bench {
                     b.design = None;
                 }
+            }
+            Confirm::CloseLine(l) => self.open.close_line = Some(l),
+            Confirm::Lose => {
+                self.open.lose = true;
+                self.asks.push(crate::app::Ask::Quit);
             }
             Confirm::LeaveGame => {
                 self.open = Default::default();

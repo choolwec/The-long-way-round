@@ -146,7 +146,7 @@
  {
   "id": "election",
   "title": "The election",
-  "month": 102,
+  "month": 113,
   "beats": [
    {
     "title": "Candidates on the road",
@@ -171,7 +171,7 @@
    },
    {
     "title": "A vote of confidence",
-    "text": "The new council thanks its engineers in its first speech.",
+    "text": "The council thanks its engineers in the first speech of its new term.",
     "wait": 1,
     "good": 9,
     "bad": 9,

@@ -163,7 +163,7 @@ impl App {
             egui::Area::new(Id::unique("options")).anchor(Align2::CENTER_BOTTOM, vec2(shift, -8.0)).show(ctx, |ui| {
                 card().show(ui, |ui| {
                     ui.set_max_width((free - side - 60.0).clamp(420.0, 700.0));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(b.tool.name()).strong().color(GOLD));
                         ui.label(dim(if b.tool == Tool::Road { b.line.text() } else { b.tool.text() }).small());
                     });
@@ -220,7 +220,8 @@ impl App {
             _ => {}
         }
         if !busy && b.tool != Tool::Look {
-            v.push(("Right-click".into(), "put the tool down"));
+            let stops = b.tool == Tool::Buses && self.open.bus_line.is_none() && !self.open.bus_stops.is_empty();
+            v.push(("Right-click".into(), if stops { "take back the last stop" } else { "put the tool down" }));
         }
         if v.is_empty() {
             return;
@@ -250,6 +251,11 @@ impl App {
             if cost > Money::ZERO {
                 let large = cost.as_f64() > g.money.balance.as_f64() * 0.5;
                 lines.push((format!("{}{}", text::money(cost), if large { format!(", leaving {}", text::money(g.money.balance - cost)) } else { String::new() }), if large { GOLD } else { INK }));
+            }
+            match b.tool {
+                Tool::Change => lines.push((format!("To: {}", g.world.net.lib.get(b.road).name), INK)),
+                Tool::Junction => lines.push((b.template.name.clone(), INK)),
+                _ => {}
             }
             if matches!(b.tool, Tool::Road | Tool::Move | Tool::Change | Tool::Demolish) {
                 let how = s.ghosts.iter().map(|g| g.structure).max_by_key(|s| *s as u8);
@@ -311,10 +317,17 @@ impl App {
     }
 
     fn road_chooser(&mut self, ui: &mut Ui, g: &mut Game, b: &mut Bench) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (i, (n, _)) in TABS.iter().enumerate() {
                 if choice(ui, b.class_tab == i, *n).clicked() {
                     b.class_tab = i;
+                    // The road in hand is always one that can be seen.
+                    let types = &g.world.net.lib.types;
+                    if !TABS[i].1.contains(&types[b.road as usize].class)
+                        && let Some(k) = types.iter().position(|r| !r.custom && !r.id.contains('+') && TABS[i].1.contains(&r.class))
+                    {
+                        b.pick_road(k as u16);
+                    }
                 }
             }
             if choice(ui, b.class_tab == 6, "My roads").clicked() {
@@ -360,7 +373,7 @@ impl App {
     }
 
     fn road_options(&mut self, ui: &mut Ui, g: &mut Game, b: &mut Bench) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for l in Line::ALL {
                 if choice(ui, b.line == l, l.name()).clicked() {
                     b.line = l;
@@ -414,6 +427,11 @@ impl App {
             for (i, (n, _)) in FAMILIES.iter().enumerate() {
                 if choice(ui, b.family_tab == i, *n).clicked() {
                     b.family_tab = i;
+                    if b.template.family != FAMILIES[i].1
+                        && let Some(t) = template::library().iter().find(|t| t.family == FAMILIES[i].1)
+                    {
+                        b.choose(t);
+                    }
                 }
             }
         });
@@ -545,7 +563,11 @@ impl App {
                         self.open.bus_fresh.push(id);
                         id
                     }
-                    Err(e) => return self.toast(e, true),
+                    // Close enough to a stop to mean that one.
+                    Err(e) => match g.traffic.transit.stops.iter().map(|(i, s)| (i, s.pos.distance(p))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|x| e.contains("already a stop") && x.1 < 40.0) {
+                        Some((i, _)) => i,
+                        None => return self.toast(e, true),
+                    },
                 }
             }
         };
@@ -605,9 +627,9 @@ impl App {
         if self.open.bus_line.is_some_and(|l| !t.lines.contains(l)) {
             self.open.bus_line = None;
         }
-        ui.horizontal(|ui| {
+        ScrollArea::vertical().id_salt("lines").max_height(66.0).show(ui, |ui| ui.horizontal_wrapped(|ui| {
             for (id, l) in t.lines.iter() {
-                if ui.add(egui::Button::selectable(self.open.bus_line == Some(id), RichText::new(&l.name).color(colour32(l.colour)))).clicked() {
+                if ui.add(egui::Button::selectable(self.open.bus_line == Some(id), RichText::new(if l.name.trim().is_empty() { "No name" } else { &l.name }).color(colour32(l.colour)))).clicked() {
                     self.open.bus_line = Some(id);
                     self.open.bus_stops.clear();
                 }
@@ -616,7 +638,7 @@ impl App {
                 self.open.bus_line = None;
                 self.open.bus_stops.clear();
             }
-        });
+        }));
         if t.strike {
             ui.label(RichText::new("Bus drivers are on strike. Nothing will run until it ends.").color(BAD));
         }
@@ -626,18 +648,24 @@ impl App {
                 let mut again = None;
                 if n > 0 {
                     let names: Vec<String> = self.open.bus_stops.iter().map(|s| t.stops[*s].name.clone()).collect();
-                    ui.label(names.join("  →  "));
+                    ui.add(egui::Label::new(names.join("  →  ")).wrap());
                 } else {
                     ui.label("Click the stops in the order the bus should visit them. Click beside a road to make a new stop. The bus goes round again from the last stop to the first.");
                 }
                 way_text(ui, &way);
                 ui.horizontal(|ui| {
                     if ui.add_enabled(n >= 2 && way.as_ref().is_some_and(|w| w.is_ok()), egui::Button::new("Start the line")).clicked() {
-                        let k = t.lines.len();
+                        // The first number that no line has.
+                        let k = (0..).find(|k| !t.lines.values().any(|l| l.name == format!("Line {}", k + 1))).unwrap();
+                        let time = way.as_ref().and_then(|w| w.as_ref().ok()).map(|w| w.1);
                         let stops = std::mem::take(&mut self.open.bus_stops);
                         self.open.bus_fresh.clear();
                         match t.add_line(format!("Line {}", k + 1), PAINT[k % 8], stops, way.as_ref().and_then(|w| w.as_ref().ok()).map_or(4, |w| buses_for(w.1)), 10.0) {
                             Ok(id) => {
+                                if let Some(r) = time {
+                                    let l = &mut t.lines[id];
+                                    (l.round, l.headway) = (r, r / l.buses.max(1) as f32);
+                                }
                                 self.open.bus_line = Some(id);
                                 self.audio.effect(lwr_audio::Effect::Good);
                                 self.tutor.did(Did::Bus);
@@ -658,11 +686,12 @@ impl App {
             }
             Some(id) => {
                 let mut close = false;
+                let name = t.lines[id].name.clone();
                 let month = g.tuning.bus_cost_month;
                 let names: Vec<String> = t.lines[id].stops.iter().filter_map(|s| t.stops.get(*s)).map(|s| s.name.clone()).collect();
                 let l = &mut t.lines[id];
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut l.name).desired_width(120.0));
+                    ui.add(egui::TextEdit::singleline(&mut l.name).char_limit(24).desired_width(120.0));
                     ui.color_edit_button_srgb(&mut l.colour);
                     ui.label("Buses");
                     ui.add(egui::Slider::new(&mut l.buses, 0..=40));
@@ -724,8 +753,8 @@ impl App {
                     ui.label(dim("Click the map to add stops. Click a stop's name to move it or take it off.").small());
                 });
                 if close {
-                    g.traffic.remove_line(id);
-                    self.open.bus_line = None;
+                    self.open.line_name = if name.trim().is_empty() { "this line".into() } else { name };
+                    self.open.confirm = Some(super::Confirm::CloseLine(id));
                 }
             }
         }

@@ -21,6 +21,8 @@ pub struct Past {
     pub(crate) cleared: Vec<(BuildingId, Building)>,
     /// The bus network before the work, if some of it went with the roads.
     pub(crate) buses: Option<lwr_traffic::transit::Layout>,
+    /// Road built, in kilometres.
+    pub(crate) km: f32,
 }
 
 /// The result of trying an action without keeping it.
@@ -129,13 +131,15 @@ impl Game {
             self.world.net.rollback();
             return Err(format!("This costs {}, more than the budget holds.", text::money(q.total())));
         }
+        let mut km = 0.0;
         for s in &built.segs {
             if self.world.net.segs().contains(*s) {
-                self.built_km += self.world.net.seg(*s).curve.length() / 1000.0;
+                km += self.world.net.seg(*s).curve.length() / 1000.0;
                 let now = self.now() as f32;
                 self.world.net.edit_seg(*s).built = now;
             }
         }
+        self.built_km += km;
         let net = self.world.net.commit();
         let touched: Vec<SegId> = if built.segs.is_empty() { net.touched_segs().collect() } else { built.segs.clone() };
         let mut places: Vec<Vec2> = touched.iter().filter_map(|s| self.world.net.segs().get(*s)).map(|s| s.curve.at(0.5)).collect();
@@ -151,7 +155,7 @@ impl Game {
             self.growth.anger(&self.world, cleared.iter().map(|c| c.1.obb.c));
         }
         self.note_work(what, &places, q.total(), before, self.now());
-        self.undo.push(Past { what: what.into(), when: self.now(), net, paid: q.cost, compensation: q.compensation, cleared, buses: None });
+        self.undo.push(Past { what: what.into(), when: self.now(), net, paid: q.cost, compensation: q.compensation, cleared, buses: None, km });
         if self.undo.len() > 60 {
             self.undo.remove(0);
         }
@@ -210,6 +214,11 @@ impl Game {
     }
     pub fn redo(&mut self) -> Option<Result<String, String>> {
         let p = self.redo.pop()?;
+        let price = p.paid + p.compensation;
+        if price > Money::ZERO && !self.money.can_pay(price) {
+            self.redo.push(p);
+            return Some(Err(format!("This costs {}, more than the budget holds.", text::money(price))));
+        }
         let what = p.what.clone();
         let r = self.turn_back(p, false).map(|r| {
             self.undo.push(r);
@@ -258,13 +267,17 @@ impl Game {
         if !cleared.is_empty() {
             self.dirty_dir = true;
         }
+        self.built_km = (self.built_km + if undoing { -p.km } else { p.km }).max(0.0);
+        let (was, stops) = (self.traffic.transit.layout(), self.traffic.transit.stops.len());
         self.rebuild();
-        if let Some(b) = p.buses.as_ref().filter(|_| undoing) {
+        // Stops that go with the roads now are put back the next time round.
+        let buses = if self.traffic.transit.stops.len() < stops { Some(was) } else { p.buses.clone() };
+        if let Some(b) = &p.buses {
             self.traffic.transit.restore(b);
             self.traffic.transit.attach(&self.graph, &self.world.net);
             self.traffic.retry_lines();
         }
-        Ok(Past { net, cleared, buses: p.buses, what: p.what, when: p.when, paid: p.paid, compensation: p.compensation })
+        Ok(Past { net, cleared, buses, km: p.km, what: p.what, when: p.when, paid: p.paid, compensation: p.compensation })
     }
 
     /// A short word on whether anything on the network is broken, for the status bar.

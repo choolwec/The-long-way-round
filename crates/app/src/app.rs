@@ -145,6 +145,14 @@ pub struct App {
     pub leave: bool,
     /// Set once the window should close.
     pub quit: bool,
+    /// The window is out of sight, so the city waits.
+    pub away: bool,
+    /// A city that has never been saved.
+    fresh: bool,
+    /// The end of the term or short game has been told.
+    ended: bool,
+    /// The player's picture settings while safe mode stands in for them.
+    usual: Option<Settings>,
 }
 
 impl App {
@@ -197,6 +205,10 @@ impl App {
             guide: Default::default(),
             leave: false,
             quit: false,
+            away: false,
+            fresh: false,
+            ended: false,
+            usual: None,
             set,
             profile,
             profile_at: 0.0,
@@ -208,6 +220,7 @@ impl App {
     pub fn start_music(&self) {
         if let Some(f) = self.set.music_folder.clone().filter(|f| f.is_dir()) {
             self.audio.folder(f);
+            self.audio.play(0);
         } else if self.set.soundtrack && let Some(f) = Files::soundtrack() {
             self.audio.folder(f);
             self.audio.play(0);
@@ -234,13 +247,31 @@ impl App {
         self.audio.shuffle(self.set.shuffle);
         self.audio.repeat([lwr_audio::music::Repeat::Off, lwr_audio::music::Repeat::All, lwr_audio::music::Repeat::One][self.set.repeat.min(2) as usize]);
     }
+    /// Starts with the simplest picture, for this time only.
+    pub fn safe_mode(&mut self) {
+        self.usual = Some(self.set.clone());
+        self.set.safe();
+    }
     pub fn save_settings(&self) {
-        self.set.save(&self.files.root);
+        let mut s = self.set.clone();
+        if let Some(u) = &self.usual {
+            let mut stand_in = u.clone();
+            stand_in.safe();
+            // What the player has changed since is meant; the rest goes back.
+            if s.preset == stand_in.preset { s.preset = u.preset }
+            if s.adapt == stand_in.adapt { s.adapt = u.adapt }
+            if s.shadows == stand_in.shadows { s.shadows = u.shadows }
+            if s.full_screen == stand_in.full_screen { s.full_screen = u.full_screen }
+            if s.vsync == stand_in.vsync { s.vsync = u.vsync }
+            if s.max_vehicles == stand_in.max_vehicles { s.max_vehicles = u.max_vehicles }
+        }
+        s.save(&self.files.root);
     }
 
     // ------------------------------------------------------------------ games coming and going
     pub fn start_game(&mut self, seed: u64, d: Difficulty, way: lwr_city::Way, text: &str) {
         self.profile.cities += 1;
+        self.fresh = true;
         let (to, from) = channel();
         let roads = self.files.roads();
         let tuning = Tuning { max_vehicles: self.set.max_vehicles, ..Default::default() };
@@ -258,13 +289,15 @@ impl App {
         self.coming_text = text.into();
     }
     pub fn load_game(&mut self, path: std::path::PathBuf) {
+        self.fresh = false;
+        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let (to, from) = channel();
         let roads = self.files.roads();
         self.city_name = path.file_stem().map(|s| crate::files::city_of(&s.to_string_lossy())).unwrap_or_default();
         std::thread::Builder::new()
             .stack_size(16 << 20)
             .spawn(move || {
-                let r = std::fs::read(&path).map_err(|e| format!("The city could not be opened. {}", crate::files::plain(&e))).and_then(|b| Game::load(&b)).map(|mut g| {
+                let r = std::fs::read(&path).map_err(|e| crate::files::plain(&e)).and_then(|b| Game::load(&b)).map_err(|e| format!("\"{name}\" could not be opened. {e} Your other cities are under Saved cities.")).map(|mut g| {
                     roads.into_iter().for_each(|r| {
                         g.world.net.lib.add(r);
                     });
@@ -277,7 +310,8 @@ impl App {
         self.coming_text = "Opening the saved city".into();
     }
     pub fn save_game(&mut self, g: &Game, name: &str, quiet: bool) {
-        let about = Files::about(g);
+        let about = format!("{}\n{}", Files::about(g), Files::stamp(g));
+        self.fresh = false;
         match g.save() {
             Ok(b) => {
                 let files = self.files.clone();
@@ -298,13 +332,18 @@ impl App {
         }
     }
     /// Last things before the window goes: the city is kept as an automatic save.
-    pub fn close(&mut self) {
-        if self.screen == Screen::Play {
-            self.keep(if self.set.autosave > 0 { AUTOMATIC } else { KEPT });
+    /// When that fails, the player is asked first; false means stay open.
+    pub fn close(&mut self) -> bool {
+        if self.screen == Screen::Play && !self.open.lose && !self.keep(if self.set.autosave > 0 { AUTOMATIC } else { KEPT }) {
+            self.quit = false;
+            self.open.menu = false;
+            self.open.confirm = Some(ui::Confirm::Lose);
+            return false;
         }
         self.save_settings();
         self.profile.save(&self.files.root);
         self.shared.stop();
+        true
     }
     /// Saves what can be saved after a fault.
     pub fn rescue(&mut self) -> bool {
@@ -315,7 +354,7 @@ impl App {
         let g = shared.lock();
         let Some(g) = g.as_ref() else { return false };
         let name = format!("{}{tail}", self.city_name);
-        g.save().is_ok_and(|b| self.files.write_save(&name, &Files::about(g), &b).is_ok())
+        g.save().is_ok_and(|b| self.files.write_save(&name, &format!("{}\n{}", Files::about(g), Files::stamp(g)), &b).is_ok())
     }
     fn arrive(&mut self) {
         if let Some(Err(e)) = self.saving.as_ref().and_then(|c| c.try_recv().ok()) {
@@ -343,6 +382,7 @@ impl App {
                 self.play_time = 0.0;
                 self.saved_at = 0.0;
                 self.speed = 1;
+                self.ended = g.over();
                 self.read_designs();
                 self.shared.put(*g);
             }
@@ -362,11 +402,15 @@ impl App {
     }
     /// A question is on show, and must be answered before anything else happens.
     pub fn asking(&self) -> bool {
-        self.open.menu || self.open.confirm.is_some() || self.open.new_design.is_some()
+        self.open.menu || self.open.confirm.is_some() || self.open.new_design.is_some() || self.open.rebind.is_some() || self.open.ending
     }
     pub fn toast(&mut self, text: impl Into<String>, bad: bool) {
+        let text = text.into();
+        if text.is_empty() {
+            return;
+        }
         self.audio.effect(if bad { Effect::Refuse } else { Effect::Click });
-        self.show_toast(Toast { text: text.into(), bad, at: Instant::now(), place: None });
+        self.show_toast(Toast { text, bad, at: Instant::now(), place: None });
     }
     pub(crate) fn show_toast(&mut self, t: Toast) {
         // The same words again only stay longer.
@@ -374,6 +418,16 @@ impl App {
         self.toasts.push(t);
         if self.toasts.len() > 5 {
             self.toasts.remove(0);
+        }
+    }
+
+    /// The city stands still while its window is minimised.
+    pub fn set_away(&mut self, away: bool) {
+        if self.away != away {
+            self.away = away;
+            if away {
+                self.shared.speed.store(0, Relaxed);
+            }
         }
     }
 
@@ -422,6 +476,13 @@ impl App {
         }
     }
     pub fn undo(&mut self, g: &mut Game, redo: bool) {
+        if self.bench.as_ref().is_some_and(|b| b.tool == Tool::Buses) {
+            // Not the last road, which is what the player would lose without a word.
+            if redo || !self.unclick_bus(g) {
+                self.toast("Bus lines are changed in this panel. To take back road work, put the bus tool down first.", true);
+            }
+            return;
+        }
         let r = if redo { g.redo() } else { g.undo() };
         match r {
             Some(Ok(w)) => {
@@ -436,15 +497,19 @@ impl App {
     // ------------------------------------------------------------------ one frame
     pub fn pressed(&self, ctx: &Context, a: Act) -> bool {
         let b = self.set.key(a);
-        !self.asking() && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(b.key) && i.modifiers.command == b.ctrl)
+        !self.asking() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(b.key) && i.modifiers.command == b.ctrl)
     }
     fn held(&self, ctx: &Context, a: Act) -> bool {
         let b = self.set.key(a);
-        !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_down(b.key) && i.modifiers.command == b.ctrl)
+        !self.asking() && !ctx.text_edit_focused() && ctx.input(|i| i.key_down(b.key) && i.modifiers.command == b.ctrl)
     }
 
     /// Runs the interface and gathers the picture. The caller then draws `view` and `scene` and the interface on top.
-    pub fn frame(&mut self, ctx: &Context, raw: RawInput, r: &mut Renderer) -> FullOutput {
+    pub fn frame(&mut self, ctx: &Context, mut raw: RawInput, r: &mut Renderer) -> FullOutput {
+        if self.screen == Screen::Play && !ctx.text_edit_focused() {
+            // Tab would walk through the buttons unseen, and Space would then press one.
+            raw.events.retain(|e| !matches!(e, egui::Event::Key { key: Key::Tab, .. }));
+        }
         let dt = self.fixed_dt.unwrap_or_else(|| self.last.elapsed().as_secs_f32()).clamp(1e-4, 0.25);
         self.last = Instant::now();
         self.fps += (1.0 / dt - self.fps) * 0.05;
@@ -456,7 +521,7 @@ impl App {
         if let Some(g) = &mut game {
             g.focus = Some(self.cam.now.target.truncate());
         }
-        ui::theme(ctx, &self.set);
+        ui::theme(ctx, &self.set, ui::ROOM);
         let mut once = false;
         let full = ctx.run_ui(raw, |ui| {
             // A second pass only lays things out again.
@@ -474,6 +539,10 @@ impl App {
             if self.screen == Screen::Settling && !self.leave && self.coming.is_none() && self.open.load.is_none() && g.lead_done() >= 1.0 {
                 self.screen = Screen::Play;
                 self.audio.effect(Effect::Good);
+                if self.fresh && self.set.autosave > 0 {
+                    let n = format!("{}{AUTOMATIC}", self.city_name);
+                    self.save_game(g, &n, true);
+                }
                 if !self.set.tutorial_done {
                     self.tutor.begin();
                 }
@@ -498,11 +567,17 @@ impl App {
         if let Some(p) = self.open.load.take() {
             self.begin_load(p);
         }
+        if let Some(l) = self.open.close_line.take()
+            && let Some(g) = guard.as_mut()
+        {
+            g.traffic.remove_line(l);
+            self.open.bus_line = None;
+        }
         if std::mem::take(&mut self.leave) {
             *guard = None;
         }
         drop(guard);
-        self.shared.speed.store(if self.screen != Screen::Play { 1 } else if self.asking() { 0 } else { self.speed }, Relaxed);
+        self.shared.speed.store(if self.away { 0 } else if self.screen != Screen::Play { 1 } else if self.asking() { 0 } else { self.speed }, Relaxed);
         if self.shared.failed.swap(false, Relaxed) {
             self.speed = 0;
             self.toast("The traffic simulation hit a fault and was paused. Save under a new name, then carry on.", true);
@@ -532,11 +607,11 @@ impl App {
             }
         }
         for (k, v) in [(Key::ArrowUp, ahead), (Key::ArrowDown, -ahead), (Key::ArrowRight, right), (Key::ArrowLeft, -right)] {
-            if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_down(k)) {
+            if !self.asking() && !ctx.text_edit_focused() && ctx.input(|i| i.key_down(k)) {
                 push += v;
             }
         }
-        if self.set.edge_scroll && let Some(p) = pos.filter(|p| rect.contains(*p)) {
+        if self.set.edge_scroll && !self.asking() && let Some(p) = pos.filter(|p| rect.contains(*p)) {
             let m = 4.0;
             if p.x < rect.min.x + m { push -= right }
             if p.x > rect.max.x - m { push += right }
@@ -585,7 +660,7 @@ impl App {
         // Keys.
         for (t, a) in Tool::ALL {
             if self.pressed(ctx, a) {
-                if a == Act::Inspect && !self.back_out() {
+                if a == Act::Inspect && (egui::Popup::is_any_open(ctx) || !self.back_out()) {
                     continue;
                 }
                 self.take_tool(t);
@@ -598,11 +673,13 @@ impl App {
         }
         if self.pressed(ctx, Act::Pause) {
             self.pause();
+            self.tutor.did(ui::Did::Speed);
         }
         for (a, s) in [(Act::Speed1, 1), (Act::Speed2, 2), (Act::Speed3, 4)] {
             if self.pressed(ctx, a) {
                 self.speed = s;
                 self.last_speed = s;
+                self.tutor.did(ui::Did::Speed);
             }
         }
         if self.pressed(ctx, Act::Undo) {
@@ -618,6 +695,7 @@ impl App {
         }
         if self.pressed(ctx, Act::Follow) && matches!(self.pick, Pick::Vehicle(_)) {
             self.follow = !self.follow;
+            self.tutor.did(ui::Did::Followed);
         }
         if self.pressed(ctx, Act::Hide) {
             self.hidden = !self.hidden;
@@ -679,6 +757,9 @@ impl App {
     }
     /// Escape closes one thing at a time. True when only the tool is left to put down.
     fn back_out(&mut self) -> bool {
+        if std::mem::take(&mut self.hidden) {
+            return false;
+        }
         if self.guide.menu.take().is_some() || std::mem::take(&mut self.guide.finding) {
             return false;
         }
@@ -865,6 +946,7 @@ impl App {
                     && self.do_op(g, &op)
                 {
                     self.tutor.did(ui::Did::Placed);
+                    b.just = Some(p);
                     b.shown = Default::default();
                 }
             }
@@ -898,8 +980,8 @@ impl App {
             }
             Tool::Designs => match &b.design {
                 Some(_) => {
-                    if click && let Some(op) = op {
-                        self.do_op(g, &op);
+                    if click && let Some(op) = op && self.do_op(g, &op) {
+                        b.just = Some(p);
                     }
                 }
                 None => {
@@ -998,12 +1080,12 @@ impl App {
         }
         self.cam.glide(dt, self.set.calm, |p| r.land(p));
         let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
-        let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day { 12.5 } else { g.hour_now() };
+        let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day || self.overlay.on_ground() { 12.5 } else { g.hour_now() };
         let goal = camera::weather(if self.screen == Screen::Title { Weather::Clear } else { g.sky.now });
         let k = (dt * 0.6).min(1.0);
         let weather = self.view.weather + (goal - self.view.weather) * k;
         let on = self.overlay != Overlay::Off;
-        let ease = |a: f32, b: f32| a + (b - a) * (dt * 9.0).min(1.0);
+        let ease = |a: f32, b: f32| if (b - a).abs() < 0.01 { b } else { a + (b - a) * (dt * 9.0).min(1.0) };
         self.view = View { camera: self.cam.now, time, hour, weather, overlay: ease(self.view.overlay, on as u32 as f32), zones: ease(self.view.zones, if on && self.overlay.on_ground() { 0.75 } else { 0.0 }) };
         let l = camera::light(hour, weather.x, weather.y, weather.z);
         self.shared.set_night(l.night > 0.3 || weather.z > 0.5 || weather.y > 0.5);
@@ -1037,10 +1119,18 @@ impl App {
         self.heard = first.id;
         let urgent = new.iter().any(|n| n.urgent);
         self.audio.effect(if urgent { Effect::Urgent } else { Effect::Notice });
-        for n in new.iter().rev().take(3) {
+        // What matters most is said even in a busy month.
+        let mut say: Vec<_> = new.iter().rev().collect();
+        say.sort_by_key(|n| !n.urgent);
+        for n in say.into_iter().take(4) {
             self.show_toast(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: Instant::now(), place: n.at });
         }
-        if urgent && self.set.pause_on_urgent {
+        if !self.ended && g.over() {
+            self.ended = true;
+            self.open.ending = true;
+            self.last_speed = self.speed.max(1);
+            self.speed = 0;
+        } else if urgent && self.set.pause_on_urgent {
             self.last_speed = self.speed.max(1);
             self.speed = 0;
         }
