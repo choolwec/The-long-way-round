@@ -27,4 +27,4 @@ Asked for: the best interface and mechanics possible; then ten testers (good and
 - [x] interface: map in the corner; find (Ctrl+F); saved views; name of what is under the pointer; tabs in the inspector; signal diagram and timeline; notices with filters; notes that do not cover the view; recent road types; small screens
 - [x] traffic: green wave along a street; check lane use, blocked junctions and stuck vehicles
 - [x] ten testers, fixes, second check
-- [ ] installer, launcher, old saves, package 2.1.0
+- [x] installer, launcher, old saves, package 2.1.0
