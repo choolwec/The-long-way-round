@@ -26,8 +26,9 @@ pub struct Glow {
 /// One frame's worth of moving things.
 #[derive(Default)]
 pub struct Scene {
-    /// By model, then near or far.
-    pub models: Vec<[Vec<Inst>; 2]>,
+    /// By model, then near, far or close. The renderer moves near ones to close itself.
+    /// Numbers from `Model::COUNT` on are props.
+    pub models: Vec<[Vec<Inst>; 3]>,
     pub glows: Vec<Glow>,
     pub lines: Vec<LineVert>,
 }

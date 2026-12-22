@@ -259,6 +259,7 @@ impl App {
             stand_in.safe();
             // What the player has changed since is meant; the rest goes back.
             if s.preset == stand_in.preset { s.preset = u.preset }
+            if s.detailed == stand_in.detailed { s.detailed = u.detailed }
             if s.adapt == stand_in.adapt { s.adapt = u.adapt }
             if s.shadows == stand_in.shadows { s.shadows = u.shadows }
             if s.full_screen == stand_in.full_screen { s.full_screen = u.full_screen }

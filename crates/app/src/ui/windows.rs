@@ -453,6 +453,7 @@ impl App {
             let s = &mut self.set;
             ui.checkbox(&mut s.adapt, "Lower the resolution when the game cannot keep up");
             ui.checkbox(&mut s.shadows, "Shadows");
+            ui.checkbox(&mut s.detailed, "Detailed models, from the next start");
             ui.checkbox(&mut s.full_screen, "Full screen");
             ui.checkbox(&mut s.vsync, "Match the screen's refresh rate");
             ui.checkbox(&mut s.always_day, "Always daylight");

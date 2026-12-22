@@ -1,4 +1,5 @@
 //! Drawing the city. See docs/specs/08-presentation.md.
+pub mod assets;
 pub mod camera;
 pub mod gpu;
 pub mod ground;

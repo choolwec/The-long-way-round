@@ -146,6 +146,8 @@ pub struct Settings {
     /// Lets the game draw at a lower resolution when it cannot keep up.
     pub adapt: bool,
     pub shadows: bool,
+    /// Draws the detailed models. Read when the game starts.
+    pub detailed: bool,
     pub full_screen: bool,
     pub vsync: bool,
     pub text_size: f32,
@@ -186,6 +188,7 @@ impl Default for Settings {
             preset: Preset::default(),
             adapt: true,
             shadows: true,
+            detailed: true,
             full_screen: true,
             vsync: true,
             text_size: 1.0,
@@ -224,6 +227,7 @@ impl Settings {
     }
     /// The simplest picture there is, for when something is wrong. Lasts until the settings are changed again.
     pub fn safe(&mut self) {
+        self.detailed = false;
         (self.preset, self.adapt, self.shadows, self.full_screen, self.vsync, self.max_vehicles) = (Preset::Feel, true, false, false, true, 5_000);
     }
     pub fn save(&self, dir: &Path) {

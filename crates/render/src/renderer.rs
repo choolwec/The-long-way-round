@@ -1,4 +1,5 @@
 //! Owns the GPU side: buffers for the standing city, pipelines and the passes of a frame.
+use crate::assets::{self, CLOSE, FAR, NEAR, Placed};
 use crate::camera::{self, Camera};
 use crate::gpu::*;
 use crate::ground::{self, Ground};
@@ -102,7 +103,18 @@ struct Chunk {
     /// Parts by shape, then far and near.
     parts: [[Bag; 2]; SHAPES],
     trees: [Bag; 3],
+    /// Where each variant of a tree starts and ends in its buffer.
+    tree_runs: [Vec<std::ops::Range<u32>>; 3],
+    props: Bag,
+    /// Prop, whether it is drawn from any distance, and its place in the buffer.
+    prop_runs: Vec<(u16, bool, std::ops::Range<u32>)>,
+    /// The same props and detailed trees again, to be sorted by distance when the camera is near:
+    /// model, variant, whether it is drawn from any distance.
+    loose: [Vec<(usize, usize, bool, Inst)>; 2],
     street_trees: Vec<TreeSpot>,
+    street_props: Vec<Placed>,
+    /// The road pieces were made again, so the props have to be sent again.
+    new_street: bool,
     lamps: Vec<Vec3>,
     pub bays: Vec<(Vec3, Vec2)>,
     houses: Parts,
@@ -153,6 +165,8 @@ pub struct Renderer {
     pub queue: Queue,
     pub quality: Quality,
     pub counts: Counts,
+    /// Draws this variant of everything, for looking at models one by one.
+    pub only: Option<usize>,
     pipes: Pipes,
     globals: Buffer,
     bind0: BindGroup,
@@ -186,7 +200,8 @@ pub struct Renderer {
     /// What the land and the plots were last fitted to.
     fitted: Fitted,
     shapes: Vec<[Bag; 2]>,
-    models: Vec<[[Bag; 2]; 2]>,
+    /// By model, then variant, then level. Props follow the models.
+    models: Vec<Vec<[Option<[Bag; 2]>; 3]>>,
     insts: Bag,
     glows: Bag,
     lines: Bag,
@@ -380,13 +395,19 @@ impl Renderer {
         };
         let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
         let shapes = shape_meshes().iter().map(mesh).collect();
-        let models = crate::models::all().iter().map(|p| [mesh(&p[0]), mesh(&p[1])]).collect();
+        let kit = assets::kit();
+        let levels = |l: &assets::Levels| [0, 1, 2].map(|k: usize| (!l[k].i.is_empty()).then(|| mesh(&l[k])));
+        let plain = crate::models::all();
+        let models = (0..Model::COUNT)
+            .map(|m| if kit.models[m].is_empty() { vec![[Some(mesh(&plain[m][0])), Some(mesh(&plain[m][1])), None]] } else { kit.models[m].iter().map(levels).collect() })
+            .chain(kit.props.iter().map(|p| vec![levels(&p.1)]))
+            .collect();
         let v = BufferUsages::VERTEX;
         let pair = || [Bag::new(d, v, 64), Bag::new(d, BufferUsages::INDEX, 64)];
         let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
         let (apron, water) = (pair(), pair());
         let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
-        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), device, queue }
+        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), only: None, device, queue }
     }
     #[allow(clippy::too_many_arguments)]
     fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: &TextureView, wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
@@ -514,7 +535,7 @@ impl Renderer {
         let empty = |u| Bag::new(d, u, 64);
         if first {
             self.chunks = (0..CHUNKS * CHUNKS)
-                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), street_trees: vec![], lamps: vec![], bays: vec![], houses: Default::default(), yards: Default::default() })
+                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), tree_runs: Default::default(), props: empty(v), prop_runs: vec![], loose: Default::default(), street_trees: vec![], street_props: vec![], new_street: false, lamps: vec![], bays: vec![], houses: Default::default(), yards: Default::default() })
                 .collect();
         }
         for (c, m) in made.into_iter().enumerate() {
@@ -527,7 +548,7 @@ impl Renderer {
             x.detail[1].set(d, q, &m.detail.i);
             x.lanes[0].set::<LaneVert>(d, q, &m.lanes);
             x.lanes[1].set(d, q, &m.lane_ix);
-            (x.street_trees, x.lamps, x.bays) = (m.trees, m.lamps, m.bays);
+            (x.street_trees, x.street_props, x.lamps, x.bays, x.new_street) = (m.trees, m.props, m.lamps, m.bays, true);
         }
         // Land follows the roads.
         if roads_changed {
@@ -597,6 +618,7 @@ impl Renderer {
                     c.parts.far[s].extend_from_slice(&y.parts.far[s]);
                     c.parts.near[s].extend_from_slice(&y.parts.near[s]);
                 }
+                c.parts.props.extend_from_slice(&y.parts.props);
                 c.bays.extend_from_slice(&y.bays);
                 c.spots.extend_from_slice(&y.spots);
                 c.trees.extend_from_slice(&y.trees);
@@ -610,10 +632,20 @@ impl Renderer {
             }
             for (c, y) in by.into_iter().enumerate() {
                 let x = &mut self.chunks[c];
-                if homes_changed[c] || first || y.key != x.yards.key {
+                if homes_changed[c] || first || std::mem::take(&mut x.new_street) || y.key != x.yards.key {
                     for s in 0..SHAPES {
                         x.parts[s][0].set(d, q, &[&x.houses.far[s][..], &y.parts.far[s][..]].concat());
                         x.parts[s][1].set(d, q, &[&x.houses.near[s][..], &y.parts.near[s][..]].concat());
+                    }
+                    let mut all: Vec<Placed> = [&x.houses.props[..], &y.parts.props[..], &x.street_props[..]].concat();
+                    all.sort_by_key(|p| (p.prop, p.always));
+                    x.props.set(d, q, &all.iter().map(|p| p.inst).collect::<Vec<_>>());
+                    x.prop_runs.clear();
+                    x.loose[0] = all.iter().map(|p| (Model::COUNT + p.prop as usize, 0, p.always, p.inst)).collect();
+                    let mut a = 0;
+                    for r in all.chunk_by(|a, b| (a.prop, a.always) == (b.prop, b.always)) {
+                        x.prop_runs.push((r[0].prop, r[0].always, a..a + r.len() as u32));
+                        a += r.len() as u32;
                     }
                 }
                 x.yards = y;
@@ -623,16 +655,24 @@ impl Renderer {
             self.wild = vec![vec![]; CHUNKS * CHUNKS];
             wild.into_iter().for_each(|t| self.wild[chunk_of(t.pos.truncate())].push(t));
             for (c, x) in self.chunks.iter_mut().enumerate() {
-                let mut by: [Vec<Inst>; 3] = Default::default();
+                let mut by: [Vec<(usize, Inst)>; 3] = Default::default();
                 for t in self.wild[c].iter().chain(&x.street_trees).chain(&x.yards.trees) {
                     let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
                     // One jacaranda in seven is in flower.
                     let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
-                    by[t.kind as usize].push(Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col });
+                    let sorts = self.models[Model::Acacia as usize + t.kind as usize].len();
+                    by[t.kind as usize].push(((t.seed >> 40) as usize % sorts, Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col }));
                 }
-                by.iter().enumerate().for_each(|(k, v)| {
-                    x.trees[k].set(d, q, v);
-                });
+                x.loose[1].clear();
+                for (k, v) in by.iter_mut().enumerate() {
+                    if !assets::kit().models[Model::Acacia as usize + k].is_empty() {
+                        x.loose[1].extend(v.iter().map(|t| (Model::Acacia as usize + k, t.0, true, t.1)));
+                    }
+                    v.sort_by_key(|t| t.0);
+                    x.trees[k].set(d, q, &v.iter().map(|t| t.1).collect::<Vec<_>>());
+                    let end = |s: usize| v.partition_point(|t| t.0 < s) as u32;
+                    x.tree_runs[k] = (0..self.models[Model::Acacia as usize + k].len()).map(|s| end(s)..end(s + 1)).collect();
+                }
                 let (cx, cy) = ((c % CHUNKS) as f32, (c / CHUNKS) as f32);
                 let lo = vec2(cx, cy) * CHUNK - Vec2::splat(HALF);
                 let tall = homes[c].iter().map(|b| w.buildings[*b].ground + w.buildings[*b].height * 1.4).fold(14.0f32, f32::max);
@@ -776,17 +816,49 @@ impl Renderer {
 
         // Moving things share one instance buffer.
         let mut all: Vec<Inst> = vec![];
-        let mut runs: Vec<(usize, usize, std::ops::Range<u32>)> = vec![];
+        let mut runs: Vec<(usize, usize, usize, std::ops::Range<u32>)> = vec![];
+        let close = 26.0 * self.quality.reach;
         for (m, v) in scene.models.iter().enumerate() {
             for (lod, list) in v.iter().enumerate().filter(|x| !x.1.is_empty()) {
-                let a = all.len() as u32;
-                all.extend_from_slice(list);
-                runs.push((m, lod, a..all.len() as u32));
+                let sorts = &self.models[m];
+                // Close ones get their own mesh, and each thing keeps its variant by its colour and size.
+                let mut by: Vec<[Vec<Inst>; 3]> = vec![Default::default(); sorts.len()];
+                for i in list {
+                    let s = if let Some(s) = self.only { s.min(sorts.len() - 1) } else if sorts.len() > 1 { hash2(u32::from_le_bytes(i.col) as u64, i.scale.to_bits() as u64) as usize % sorts.len() } else { 0 };
+                    let l = if self.only.is_none() && lod == NEAR && sorts[s][CLOSE].is_some() && Vec3::from(i.pos).distance_squared(eye) < close * close { CLOSE } else { lod };
+                    by[s][l].push(*i);
+                }
+                for (s, v) in by.iter().enumerate() {
+                    for (l, v) in v.iter().enumerate().filter(|x| !x.1.is_empty()) {
+                        let a = all.len() as u32;
+                        all.extend_from_slice(v);
+                        runs.push((m, s, l, a..all.len() as u32));
+                    }
+                }
             }
         }
-        self.insts.set(&self.device, &self.queue, &all);
         let planes = frustum(&still);
         let seen: Vec<(usize, f32)> = self.chunks.iter().enumerate().filter(|(_, c)| visible(&planes, c.lo, c.hi)).map(|(i, c)| (i, gap(eye, c.lo + vec3(60.0, 60.0, 0.0), c.hi - vec3(60.0, 60.0, 0.0)))).collect();
+        // Props and detailed trees near the camera are sorted one by one, which a whole chunk cannot be.
+        let reach = self.quality.reach;
+        let mut local: Vec<(usize, usize, usize, std::ops::Range<u32>)> = vec![];
+        let mut by: std::collections::BTreeMap<(usize, usize, usize), Vec<Inst>> = Default::default();
+        for (c, _) in seen.iter().filter(|x| x.1 < 190.0 * reach) {
+            for (m, s, always, i) in self.chunks[*c].loose.iter().flatten() {
+                let p = Vec3::from(i.pos);
+                let d = p.distance(eye);
+                if (*always || d < 450.0 * reach) && visible(&planes, p - 30.0, p + 30.0) {
+                    let l = if d < close { CLOSE } else if d < 170.0 * reach { NEAR } else { FAR };
+                    by.entry((*m, *s, l)).or_default().push(*i);
+                }
+            }
+        }
+        for ((m, s, l), v) in by {
+            let a = all.len() as u32;
+            all.extend_from_slice(&v);
+            local.push((m, s, l, a..all.len() as u32));
+        }
+        self.insts.set(&self.device, &self.queue, &all);
         let mut glows = scene.glows.clone();
         if l.night > 0.15 {
             for (c, _) in seen.iter().filter(|x| x.1 < 1100.0) {
@@ -804,7 +876,6 @@ impl Renderer {
         self.lines.set(&self.device, &self.queue, &scene.lines);
         let mut n = Counts::default();
         let t = self.targets.as_ref().unwrap();
-        let reach = self.quality.reach;
 
         if shadows {
             for layer in 0..2 {
@@ -840,11 +911,12 @@ impl Renderer {
                         let near = layer == 0 && r < 160.0;
                         self.wood(&mut p, *i, k, !near as usize, &mut n);
                     }
+                    self.props(&mut p, *i, if layer == 0 && r < 160.0 { NEAR } else { FAR }, layer == 0 && r < 200.0, &mut n);
                 }
                 if layer == 0 {
                     p.set_vertex_buffer(1, self.insts.buf.slice(..));
-                    for (m, lod, range) in runs.iter().filter(|r| r.0 != Model::Pin as usize) {
-                        inst_draw(&mut p, &self.models[*m][(*lod).max((r > 160.0) as usize)], range.clone(), &mut n);
+                    for (m, s, lod, range) in runs.iter().filter(|r| r.0 != Model::Pin as usize) {
+                        self.thing(&mut p, *m, *s, if r > 160.0 || *lod == FAR { FAR } else { NEAR }, range.clone(), &mut n);
                     }
                 }
             }
@@ -867,14 +939,18 @@ impl Renderer {
             }
             p.set_pipeline(&self.pipes.inst);
             p.set_vertex_buffer(1, self.insts.buf.slice(..));
-            for (m, lod, range) in &runs {
-                inst_draw(&mut p, &self.models[*m][*lod], range.clone(), &mut n);
+            for (m, s, lod, range) in runs.iter().chain(&local) {
+                self.thing(&mut p, *m, *s, *lod, range.clone(), &mut n);
             }
             for (i, d) in &seen {
                 for k in 0..3 {
-                    if *d < 2600.0 * reach {
+                    let sorted = *d < 190.0 * reach && !assets::kit().models[Model::Acacia as usize + k].is_empty();
+                    if *d < 2600.0 * reach && !sorted {
                         self.wood(&mut p, *i, k, (*d > 190.0 * reach) as usize, &mut n);
                     }
+                }
+                if *d >= 190.0 * reach {
+                    self.props(&mut p, *i, FAR, *d < 450.0 * reach, &mut n);
                 }
             }
             p.set_pipeline(&self.pipes.stat);
@@ -977,8 +1053,33 @@ impl Renderer {
         let b = &self.chunks[chunk].trees[kind];
         if b.count > 0 {
             p.set_vertex_buffer(1, b.buf.slice(..));
-            inst_draw(p, &self.models[Model::Acacia as usize + kind][lod], 0..b.count, n);
+            for (s, r) in self.chunks[chunk].tree_runs[kind].iter().enumerate().filter(|x| !x.1.is_empty()) {
+                self.thing(p, Model::Acacia as usize + kind, s, lod, r.clone(), n);
+            }
         }
+    }
+    /// Draws one variant at a level, or the nearest level it has.
+    fn thing(&self, p: &mut RenderPass, model: usize, sort: usize, level: usize, range: std::ops::Range<u32>, n: &mut Counts) {
+        let l = &self.models[model][sort];
+        if let Some(m) = l[level].as_ref().or(l[NEAR].as_ref()) {
+            inst_draw(p, m, range, n);
+        }
+    }
+    fn props(&self, p: &mut RenderPass, chunk: usize, level: usize, small: bool, n: &mut Counts) {
+        let c = &self.chunks[chunk];
+        if c.props.count > 0 {
+            p.set_vertex_buffer(1, c.props.buf.slice(..));
+            for (k, _, r) in c.prop_runs.iter().filter(|r| r.1 || small) {
+                self.thing(p, Model::COUNT + *k as usize, 0, level, r.clone(), n);
+            }
+        }
+    }
+    /// An empty paved yard instead of a city, for looking at models.
+    pub fn stage(&mut self) {
+        let mut m = Mesh::default();
+        m.quad([vec3(-400.0, -400.0, 0.0), vec3(400.0, -400.0, 0.0), vec3(400.0, 400.0, 0.0), vec3(-400.0, 400.0, 0.0)], Mat::Concrete, rgb(0x9a958c));
+        self.apron[0].set(&self.device, &self.queue, &m.v);
+        self.apron[1].set(&self.device, &self.queue, &m.i);
     }
 }
 

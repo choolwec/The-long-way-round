@@ -32,6 +32,7 @@ Asked for: the best interface and mechanics possible; then ten testers (good and
 ## Next: on the laptop
 Tick these as they are done. The steps are in `HANDOVER.md`.
 - [ ] builds and passes its tests on Windows itself
+- [ ] detailed models: agents started, work collected and merged (`docs/models/README.md`)
 - [ ] speed measured, before any change
 - [ ] sound, music folder, installer and full screen checked
 - [ ] speed improved until it meets the targets, or the defaults lowered
