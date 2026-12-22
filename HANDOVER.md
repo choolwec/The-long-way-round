@@ -53,7 +53,7 @@ cargo build --release -p the-long-way-round --bins --examples
 cargo test --release --workspace
 ```
 
-The tests took about 6 minutes on 4 cores, after building. All must pass before you go on. If they fail only here, that is the first thing to fix.
+On 4 cores of the build machine, building took about 6 minutes, building the tests 3 more, and running them under one. There are 80, and one more that is skipped on purpose. All must pass before you go on. If they fail only here, that is the first thing to fix.
 
 ### 3. Measure before changing anything
 
