@@ -502,3 +502,22 @@ mod shapes {
         assert!(bad.is_empty(), "\n{}", bad.join("\n"));
     }
 }
+
+#[test]
+fn removing_several_roads_that_would_join_up() {
+    let mut net = Network::default();
+    let t = Terrain::flat();
+    let mut line = |a: Vec2, b: Vec2| {
+        let p = plan(&net, "art_4_bus", Anchor::Free(a), Anchor::Free(b));
+        build_road(&mut net, &t, &p).unwrap()
+    };
+    line(vec2(-200.0, 0.0), vec2(200.0, 0.0));
+    line(vec2(0.0, -150.0), vec2(0.0, 150.0));
+    let segs: Vec<SegId> = net.segs().iter().map(|x| x.0).collect();
+    assert_eq!(segs.len(), 4);
+    // The side roads go first, which would join the other two into one.
+    let (mut order, rest): (Vec<_>, Vec<_>) = segs.iter().partition(|s| net.seg(**s).curve.dir(0.5).y.abs() > 0.5);
+    order.extend(rest);
+    crate::edit::remove_all(&mut net, &order).unwrap();
+    assert!(net.segs().is_empty());
+}

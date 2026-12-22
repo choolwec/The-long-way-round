@@ -396,9 +396,19 @@ pub fn reverse(net: &mut Network, s: SegId) -> Result<(), String> {
 }
 
 pub fn remove(net: &mut Network, s: SegId) -> Result<(), String> {
-    may_edit(net, s)?;
-    let ends = [net.seg(s).a, net.seg(s).b];
-    net.remove_seg(s);
+    remove_all(net, &[s])
+}
+/// Removes several roads. What is left is only joined up at the end, because joining changes which roads exist.
+pub fn remove_all(net: &mut Network, segs: &[SegId]) -> Result<(), String> {
+    let mut ends = vec![];
+    for s in segs {
+        if !net.segs().contains(*s) {
+            return Err("That road is no longer there.".into());
+        }
+        may_edit(net, *s)?;
+        ends.extend([net.seg(*s).a, net.seg(*s).b]);
+        net.remove_seg(*s);
+    }
     for n in ends {
         net.heal(n);
     }

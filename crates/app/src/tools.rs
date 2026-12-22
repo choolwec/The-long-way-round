@@ -61,9 +61,7 @@ impl Op {
                 Ok(b)
             }
             Self::Remove(segs) => {
-                for s in segs {
-                    edit::remove(net, *s)?;
-                }
+                edit::remove_all(net, segs)?;
                 Ok(Built::default())
             }
             Self::Move(n, to, elev) => shape::move_node(net, terrain, *n, *to, *elev),

@@ -58,7 +58,7 @@ pub fn plain(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     match e.kind() {
         StorageFull | QuotaExceeded | FileTooLarge => "The disk is full.".into(),
-        PermissionDenied | ReadOnlyFilesystem => "Windows does not allow the game to write in its folder.".into(),
+        PermissionDenied | ReadOnlyFilesystem => "Windows does not allow the game to use that file or folder.".into(),
         NotFound => "The file or its folder is no longer there.".into(),
         IsADirectory | NotADirectory => "A folder is in the way.".into(),
         _ => e.to_string(),
@@ -178,6 +178,7 @@ impl Files {
 
 /// Reads settings field by field, so that one bad value does not lose the rest.
 pub fn read_what_fits<T: Default + serde::Serialize + serde::de::DeserializeOwned>(text: &str) -> T {
+    let text = text.trim_start_matches('\u{feff}');
     if let Ok(t) = serde_json::from_str(text) {
         return t;
     }
