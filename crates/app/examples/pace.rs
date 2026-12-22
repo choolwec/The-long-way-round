@@ -30,7 +30,7 @@ fn main() {
     let ad = pollster::block_on(i.request_adapter(&Default::default())).expect("graphics");
     let (dev, queue) = pollster::block_on(ad.request_device(&Default::default())).unwrap();
     let mut r = lwr_render::Renderer::new(dev, queue, TextureFormat::Rgba8Unorm);
-    let mut app = App::new(Files::at("/tmp/lwr-pace".into()), lwr_audio::Audio::silent());
+    let mut app = App::new(Files::at(std::env::temp_dir().join("lwr-pace")), lwr_audio::Audio::silent());
     app.set.tutorial_done = true;
     app.shared.put(g);
     app.screen = Screen::Settling;

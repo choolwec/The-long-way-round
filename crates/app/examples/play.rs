@@ -2,7 +2,7 @@
 //! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
 //! `down:x,y` `up:x,y` (button held between them) `sweep:x,y,x,y,…` (ground places with the button held) `shift:1` or `shift:0`
 //! `stdin` (more commands, one a line) `fuzz:seed,steps` (random input) `ground:x,y` (where a pixel is) `net` (counts)
-//! `wheel:n` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` `info`
+//! `wheel:n` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` (picture, in `play` in the temporary folder) `info`
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use lwr_app::app::{App, Pick, Screen};
 use lwr_app::files::Files;
@@ -82,7 +82,7 @@ fn main() {
     let size = std::env::var("SIZE").ok().and_then(|s| s.split_once('x').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))).unwrap_or((1280, 720));
     let fmt = TextureFormat::Rgba8Unorm;
     let tex = dev.create_texture(&TextureDescriptor { label: None, size: Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format: fmt, usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC, view_formats: &[] });
-    let home = std::env::var("LWR_HOME").unwrap_or("/tmp/lwr-play".into());
+    let home = std::env::var("LWR_HOME").map_or_else(|_| std::env::temp_dir().join("lwr-play"), Into::into);
     let mut app = App::new(Files::at(home.into()), lwr_audio::Audio::silent());
     app.fixed_dt = Some(1.0 / 30.0);
     app.set.tutorial_done = std::env::var("TUTOR").is_err();
@@ -211,8 +211,9 @@ fn run(r: &mut Rig, a: &str) {
                 (0..40).for_each(|_| r.frame(None));
             }
             "shot" => {
-                let _ = std::fs::create_dir_all("/tmp/play");
-                r.frame(Some(&format!("/tmp/play/{x}.png")));
+                let to = std::env::temp_dir().join("play");
+                let _ = std::fs::create_dir_all(&to);
+                r.frame(Some(&to.join(format!("{x}.png")).to_string_lossy()));
             }
             // Money for trying things out.
             "cash" => {

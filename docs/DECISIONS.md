@@ -45,3 +45,4 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 42. Short games are always played at Standard, because their medals were set there, and they end on the month they promise.
 43. Bus lines are outside undo. With the bus tool in hand, undo takes back the last planned stop and never road work; closing a line asks first.
 44. Accepted for now: late in the twenty years money matters less and problems repeat; a followed vehicle that gives up is said to have arrived; through traffic may leave on the side it came from.
+45. `main` holds finished work from 22/12/2026. The design and the testers' reports are kept in the repository so that work can go on from a copy of it alone.

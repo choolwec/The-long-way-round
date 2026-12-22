@@ -1,6 +1,5 @@
 # Progress
-Work on branch `claude/project-thread-k5qn7p`. Push after every commit.
-See the bottom of this file for the next step.
+Version 2.1.0 is finished and on `main`. The next step is in `HANDOVER.md`: test and optimise it on the laptop.
 
 - [x] Toolchain: Linux dev, Windows cross-build, software rendering
 - [x] Specs (docs/specs)
@@ -19,7 +18,7 @@ See the bottom of this file for the next step.
 - [x] three rounds of testing: everything works; long games and balance; is it fun
 - [ ] speed, feel and music checked on the target laptop
 Balance runs: `cargo run --release -p lwr-city --example term -- <years> <nothing|engineer> <preset 0-2> <seed>`.
-Next step: the first session on the target laptop. Graphics speed has only been estimated, because all pictures so far were drawn in software.
+Graphics speed has only been estimated, because all pictures so far were drawn in software.
 
 ## Version 2.1: interface and mechanics, then ten testers
 Asked for: the best interface and mechanics possible; then ten testers (good and bad users, people trying to break it), at least 30 minutes each, touching everything; then fix what they find.
@@ -28,3 +27,13 @@ Asked for: the best interface and mechanics possible; then ten testers (good and
 - [x] traffic: green wave along a street; check lane use, blocked junctions and stuck vehicles
 - [x] ten testers, fixes, second check
 - [x] installer, launcher, old saves, package 2.1.0
+- [x] documents brought up to date, design and test reports added, merged to `main`
+
+## Next: on the laptop
+Tick these as they are done. The steps are in `HANDOVER.md`.
+- [ ] builds and passes its tests on Windows itself
+- [ ] speed measured, before any change
+- [ ] sound, music folder, installer and full screen checked
+- [ ] speed improved until it meets the targets, or the defaults lowered
+- [ ] played by the owner, and what annoyed them fixed
+- [ ] next version packaged
