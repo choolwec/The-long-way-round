@@ -1014,7 +1014,7 @@ impl Renderer {
                         let near = layer == 0 && r < 160.0 && away < 90.0;
                         self.wood(&mut p, *i, k, !near as usize, &mut n);
                     }
-                    self.props(&mut p, *i, if layer == 0 && r < 160.0 && away < 20.0 { NEAR } else { FAR }, layer == 0 && r < 200.0 && away < 90.0, &mut n);
+                    self.props(&mut p, *i, if layer == 0 && r < 160.0 && away < 20.0 { NEAR } else { FAR }, layer == 0 && r < 200.0 && away < 90.0, None, &mut n);
                 }
                 if layer == 0 {
                     p.set_vertex_buffer(1, self.insts.buf.slice(..));
@@ -1058,7 +1058,7 @@ impl Renderer {
                     }
                 }
                 if *d >= 190.0 * reach {
-                    self.props(&mut p, *i, FAR, *d < 450.0 * reach, &mut n);
+                    self.props(&mut p, *i, FAR, *d < 450.0 * reach, Some(*d), &mut n);
                 }
             }
             p.set_pipeline(&self.pipes.stat);
@@ -1198,11 +1198,16 @@ impl Renderer {
             inst_draw(p, m, range, n);
         }
     }
-    fn props(&self, p: &mut RenderPass, chunk: usize, level: usize, small: bool, n: &mut Counts) {
+    /// `away` is the distance to the piece of the map, or nothing when shadows are drawn.
+    fn props(&self, p: &mut RenderPass, chunk: usize, level: usize, small: bool, away: Option<f32>, n: &mut Counts) {
         let c = &self.chunks[chunk];
         if c.props.count > 0 {
             p.set_vertex_buffer(1, c.props.buf.slice(..));
-            for (k, _, r) in c.prop_runs.iter().filter(|r| r.1 || small) {
+            let worth = |k: u16| {
+                let (reach, flat) = assets::kit().reach[k as usize];
+                away.map_or(!flat, |d| d < reach * self.quality.reach)
+            };
+            for (k, _, r) in c.prop_runs.iter().filter(|r| (r.1 || small) && worth(r.0)) {
                 self.thing(p, Model::COUNT + *k as usize, 0, level, r.clone(), n);
             }
         }

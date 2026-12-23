@@ -1,5 +1,5 @@
 THE LONG WAY ROUND
-Version 2.2, for Windows 11. This is the portable copy: nothing is installed.
+Version 2.3, for Windows 11. This is the portable copy: nothing is installed.
 
 1. Right-click the zip file and choose "Extract All". Do not run the game from inside the zip.
 2. Open the new folder and double-click "The Long Way Round.exe".
