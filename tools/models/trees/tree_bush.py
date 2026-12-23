@@ -27,9 +27,9 @@ for i in range(16):
         x = (Vector((math.cos(a), math.sin(a), 0.5))).normalized()
         close.leaflet(p.lerp(q, 0.1 + 0.2 * k) - x * 0.02, x, x.cross(UP).normalized(), 0.12, 0.055, (x + UP).normalized(), GREEN, LIGHT, both=0.7)
 near = Tree().cores(clumps, 0.88, mix(DEEP, GREEN, 0.65), sides=6, rings=3, rnd=rnd, low=0.35)
-near.dress(clumps, 300, 0.22, 0.15, colours, rnd, fan=1, lift=0.4, droop=0.2, under=0.5, plain=True)
-for m in (close, near):
-    m.occlude(0.5, reach=0.5, rays=20)
+near.occlude(0.5, reach=0.5, rays=20)
+near.dress(clumps, 300, 0.22, 0.15, colours, rnd, fan=1, lift=0.4, droop=0.2, under=0.5, plain=0.6)
+close.occlude(0.5, reach=0.5, rays=20)
 far = Tree()
 shell(far, near, clumps, range(5), 8, (42, 80, 118), col=0.95, fit=0.9, rough=0.4, size=1.06)
 print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))

@@ -28,7 +28,7 @@ def head(m, p, r, col, petals, up):
         d, e = s * math.cos(a) + t * math.sin(a), t * math.cos(a) - s * math.sin(a)
         w = r * math.pi / petals * 1.25
         m.poly([p, p + d * r * 0.65 + up * r * 0.18 - e * w, p + d * r * 1.05 - up * r * 0.12, p + d * r * 0.65 + up * r * 0.18 + e * w], [shade(col, 0.72), col, shade(col, 1.1), col], (up + d * 0.4).normalized(), mat="matte", both=0.6)
-    m.core(Clump(p + up * r * 0.12, r * 0.26), 1.0, 0x8a5a1e if col != 0xf4bd2c else 0x6b3f1c, 5, 2, None, 0.6, [])
+    m.core(Clump(p + up * r * 0.12, r * 0.26), 1.0, 0x8a5a1e if col != 0xf4bd2c else 0x6b3f1c, 5, 2, None, 0.6, 1.0, [])
 
 
 def tuft(count, long, wide, petals, stalks):
