@@ -16,6 +16,8 @@ include!(concat!(env!("OUT_DIR"), "/model_files.rs"));
 pub const NEAR: usize = 0;
 pub const FAR: usize = 1;
 pub const CLOSE: usize = 2;
+/// Trees over a kilometre away. Made from `FAR` at the start; other models have none, and then `FAR` is drawn.
+pub const SPECK: usize = 3;
 pub type Levels = [Mesh; 3];
 
 /// Most triangles for close, near and far, by folder. Checked by a test.
@@ -233,6 +235,35 @@ pub fn faults(group: &str, name: &str, bytes: &[u8]) -> Vec<String> {
         let (a, b) = bounds(&l[k]);
         if (a - lo).abs().max((b - hi).abs()).max_element() > 0.25 + (hi - lo).max_element() * 0.08 {
             out.push(format!("{} has another size than near", if k == FAR { "far" } else { "close" }));
+        }
+    }
+    out
+}
+/// A mesh for when it is a few points high: corners in the same box of a grid become one, and faces that fold up go.
+pub fn speck(m: &Mesh, grid: Vec3) -> Mesh {
+    let (lo, hi) = bounds(m);
+    let cell = (hi - lo) / grid + 1e-4;
+    let mut boxes: std::collections::BTreeMap<([i32; 3], i8), (Vec<Vert>, u32)> = Default::default();
+    let key = |v: &Vert| (((Vec3::from(v.pos) - lo) / cell).floor().as_ivec3().to_array(), v.nrm[3]);
+    m.v.iter().for_each(|v| boxes.entry(key(v)).or_default().0.push(*v));
+    let mut out = Mesh::default();
+    let middle = (lo + hi) * 0.5;
+    for (vs, at) in boxes.values_mut() {
+        *at = out.v.len() as u32;
+        let n = vs.len() as f32;
+        // The corner farthest out keeps the outline as wide as it was.
+        let far = vs.iter().max_by(|a, b| Vec3::from(a.pos).distance(middle).total_cmp(&Vec3::from(b.pos).distance(middle))).unwrap();
+        let mean = |f: fn(&Vert, usize) -> f32, k: usize| vs.iter().map(|v| f(v, k)).sum::<f32>() / n;
+        let nrm = Vec3::from_array([0, 1, 2].map(|k| mean(|v, k| v.nrm[k] as f32, k))).normalize_or(Vec3::Z) * 127.0;
+        out.v.push(Vert { pos: far.pos, nrm: [nrm.x as i8, nrm.y as i8, nrm.z as i8, far.nrm[3]], col: [0, 1, 2, 3].map(|k| mean(|v, k| v.col[k] as f32, k) as u8), uv: far.uv });
+    }
+    let mut had = std::collections::BTreeSet::new();
+    for t in m.i.chunks(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| boxes[&key(&m.v[t[k] as usize])].1);
+        // Turned so that the lowest number leads, to find a face that is there twice.
+        let t = if a < b && a < c { [a, b, c] } else if b < c { [b, c, a] } else { [c, a, b] };
+        if a != b && b != c && c != a && had.insert(t) {
+            out.i.extend(t);
         }
     }
     out

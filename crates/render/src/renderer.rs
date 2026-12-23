@@ -1,5 +1,5 @@
 //! Owns the GPU side: buffers for the standing city, pipelines and the passes of a frame.
-use crate::assets::{self, CLOSE, FAR, NEAR, Placed};
+use crate::assets::{self, CLOSE, FAR, NEAR, Placed, SPECK};
 use crate::camera::{self, Camera};
 use crate::gpu::*;
 use crate::ground::{self, Ground};
@@ -23,6 +23,8 @@ use wgpu::*;
 
 const CHUNK: f32 = 500.0;
 const CHUNKS: usize = 12;
+/// Boxes across, along and up a tree when it is far away.
+const SPECKS: Vec3 = vec3(3.0, 3.0, 4.0);
 /// Holds the past pictures, which need the finer steps to blend cleanly.
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
 /// The picture kept from frame to frame. Ten bits a colour, which the shaders squeeze: half the traffic of `HDR`.
@@ -221,7 +223,7 @@ pub struct Renderer {
     fitted: Fitted,
     shapes: Vec<[Bag; 2]>,
     /// By model, then variant, then level. Props follow the models.
-    models: Vec<Vec<[Option<[Bag; 2]>; 3]>>,
+    models: Vec<Vec<[Option<[Bag; 2]>; 4]>>,
     insts: Bag,
     glows: Bag,
     lines: Bag,
@@ -423,10 +425,19 @@ impl Renderer {
         let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
         let shapes = shape_meshes().iter().map(mesh).collect();
         let kit = assets::kit();
-        let levels = |l: &assets::Levels| [0, 1, 2].map(|k: usize| (!l[k].i.is_empty()).then(|| mesh(&l[k])));
+        let levels = |l: &assets::Levels| [0, 1, 2, 3].map(|k: usize| l.get(k).filter(|m| !m.i.is_empty()).map(mesh));
         let plain = crate::models::all();
         let models = (0..Model::COUNT)
-            .map(|m| if kit.models[m].is_empty() { vec![[Some(mesh(&plain[m][0])), Some(mesh(&plain[m][1])), None]] } else { kit.models[m].iter().map(levels).collect() })
+            .map(|m| if kit.models[m].is_empty() { vec![[Some(mesh(&plain[m][0])), Some(mesh(&plain[m][1])), None, None]] } else { kit.models[m].iter().map(levels).collect::<Vec<_>>() })
+            .enumerate()
+            .map(|(m, mut sorts)| {
+                if (Model::Acacia as usize..=Model::Palm as usize).contains(&m) {
+                    for (s, l) in sorts.iter_mut().zip(&kit.models[m]) {
+                        s[SPECK] = Some(mesh(&assets::speck(&l[FAR], SPECKS)));
+                    }
+                }
+                sorts
+            })
             .chain(kit.props.iter().map(|p| vec![levels(&p.1)]))
             .collect();
         let v = BufferUsages::VERTEX;
@@ -1054,7 +1065,7 @@ impl Renderer {
                 for k in 0..3 {
                     let sorted = *d < 190.0 * reach && !assets::kit().models[Model::Acacia as usize + k].is_empty();
                     if *d < 2600.0 * reach && !sorted {
-                        self.wood(&mut p, *i, k, (*d > 190.0 * reach) as usize, &mut n);
+                        self.wood(&mut p, *i, k, if *d > 1100.0 * reach { SPECK } else { (*d > 190.0 * reach) as usize }, &mut n);
                     }
                 }
                 if *d >= 190.0 * reach {
@@ -1189,7 +1200,7 @@ impl Renderer {
     /// Draws one variant at a level, or the nearest level it has.
     fn thing(&self, p: &mut RenderPass, model: usize, sort: usize, level: usize, range: std::ops::Range<u32>, n: &mut Counts) {
         let l = &self.models[model][sort];
-        if let Some(m) = l[level].as_ref().or(l[NEAR].as_ref()) {
+        if let Some(m) = l[level].as_ref().or(l[if level == SPECK { FAR } else { NEAR }].as_ref()) {
             if let Some(t) = &self.tally {
                 let mut t = t.lock().unwrap();
                 let e = t.entry((model, level)).or_default();
