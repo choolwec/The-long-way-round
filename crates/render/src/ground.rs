@@ -310,7 +310,7 @@ fn field(p: Vec2) -> Vec3 {
 }
 
 /// Wild and garden trees, the same every time for the same map.
-pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, taken: &(impl Fn(Vec2) -> bool + Sync)) -> Vec<crate::roads::TreeSpot> {
+pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, wanted: &(impl Fn(Vec2) -> bool + Sync), taken: &(impl Fn(Vec2) -> bool + Sync)) -> Vec<crate::roads::TreeSpot> {
     let gap = 16.0;
     let n = (2.0 * HALF / gap) as usize;
     (0..n * n)
@@ -318,6 +318,9 @@ pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, taken: &(impl Fn(Vec2) -
         .filter_map(|k| {
             let h = hash2(w.seed ^ 0x7ee, k as u64);
             let p = vec2((k % n) as f32 + rng::unit(h), (k / n) as f32 + rng::unit(hash2(h, 1))) * gap - Vec2::splat(HALF);
+            if !wanted(p) {
+                return None;
+            }
             let c = w.areas.cells[AreaMap::index(p.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))];
             let thick = rng::fbm(41, p.x / 700.0, p.y / 700.0, 2) * 0.5 + rng::fbm(43, p.x / 160.0, p.y / 160.0, 2) * 0.5;
             let share = match c.kind {

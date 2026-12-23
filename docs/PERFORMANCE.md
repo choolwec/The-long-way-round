@@ -110,3 +110,14 @@ Vulkan, mains power, 4 s for each part. All 83 tests pass. The scene pass in the
 | street, no occlusion | 80 | 12.4 / 13.9 / 23.9 | 76 | 12.9 / 14.9 / 24.2 | 2,704,549 |
 | high, night, half size | 77 | 12.3 / 13.9 / 130.3 | 74 | 13.1 / 15.5 / 83.0 | 4,362,030 |
 | street, night, half size | 81 | 12.2 / 13.6 / 23.8 | 79 | 12.5 / 14.2 / 21.3 | 2,919,184 |
+
+## 23/12/2026, growth of the town
+
+Each time the town grew, the pieces of the map were brought up to date on the thread that draws. Yards and trees of the whole city were copied and planted again. Now only the pieces near a change are. Time for one such update in `two-years.lwr`, running at speed 3:
+
+| | Before, ms | After, ms |
+|---|---|---|
+| New buildings only | 31.4 to 32.9 | 11.5 to 14.9 |
+| New buildings and streets | 61.9 | 28.9 |
+
+Each partial update was compared with a full one in `fuzz:11,4000` and in 200 s of growth: 11 updates, no tree or yard differed.

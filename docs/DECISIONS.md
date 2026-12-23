@@ -50,3 +50,6 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 47. The agents that make the models hand over their commits as a file and get no access to GitHub, so no token is needed. Each has its own files, and `houses.rs` was split for that.
 48. Speed is measured with `--bench`, which flies fixed paths in the real window with its own settings folder, so that figures can be repeated and the player's cities are never touched.
 49. Shadows of vehicles and trees that are not close use the simplest shape. The difference cannot be seen, and it wins back most of what the detailed models cost at street level.
+50. When the town grows, only the 500 m pieces of the map near a change are gathered and planted again. A change to a yard counts as a change, because wild trees keep off yards.
+51. The scene is drawn in a format of 32 bits for each point instead of 64, because shared memory is the narrow place on the laptop. The picture kept from frame to frame stays at 64.
+52. Small props cast shadows only within 90 m, and distant props and trees use simpler shapes for shadows.

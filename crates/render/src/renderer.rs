@@ -243,6 +243,8 @@ struct Fitted {
     homes: std::collections::HashMap<BuildingId, (u64, Aabb)>,
     cells: Vec<lwr_world::Cell>,
     plots: crate::yards::Plots,
+    /// Ground taken by yards at the last call.
+    taken: std::collections::HashMap<u64, Aabb>,
 }
 impl Fitted {
     /// Boxes around everything that is new, gone or different since the last call.
@@ -639,21 +641,33 @@ impl Renderer {
         }
         if roads_changed || homes_changed.iter().any(|x| *x) {
             let all = crate::yards::all(w, g, self.ground.as_ref().unwrap(), &mut self.fitted.plots, &dirty);
+            let mut by: Vec<(u64, Vec<&crate::yards::Yard>)> = vec![Default::default(); CHUNKS * CHUNKS];
+            let mut held = std::collections::HashMap::with_capacity(all.len());
+            for y in &all {
+                let c = &mut by[chunk_of(y.at)];
+                let own = hash3(0, y.obb.c.x.to_bits() as u64 ^ (y.obb.dir.x.to_bits() as u64) << 32, hash2(y.obb.c.y.to_bits() as u64, y.obb.half.x.to_bits() as u64));
+                c.0 = hash3(c.0, own, hash3(y.bays.len() as u64, y.spots.len() as u64, hash2(y.trees.len() as u64, y.parts.props.len() as u64)));
+                c.1.push(y);
+                held.insert(own, Aabb::of(y.obb.corners()).grow(3.0));
+            }
+            // Wild trees keep off roads, buildings and yards, and stand on the land: only the pieces of the map near a change are planted again.
+            let mut moved: Vec<Aabb> = dirty.iter().map(|b| b.grow(80.0)).collect();
+            moved.extend(held.iter().filter(|x| !self.fitted.taken.contains_key(x.0)).chain(self.fitted.taken.iter().filter(|x| !held.contains_key(x.0))).map(|x| *x.1));
+            self.fitted.taken = held;
+            let plant: Vec<bool> = (0..CHUNKS * CHUNKS)
+                .map(|c| {
+                    let lo = vec2((c % CHUNKS) as f32, (c / CHUNKS) as f32) * CHUNK - Vec2::splat(HALF);
+                    let b = Aabb { min: lo, max: lo + Vec2::splat(CHUNK) };
+                    first || moved.iter().any(|m| m.overlaps(&b))
+                })
+                .collect();
             let mut near: std::collections::HashMap<(i32, i32), Vec<Obb>> = Default::default();
             let square = |p: Vec2| ((p.x / 32.0).floor() as i32, (p.y / 32.0).floor() as i32);
-            let mut by: Vec<Yards> = (0..CHUNKS * CHUNKS).map(|_| Yards::default()).collect();
-            for y in all {
-                let c = &mut by[chunk_of(y.at)];
-                c.key = hash3(c.key, y.obb.c.x.to_bits() as u64 ^ (y.obb.dir.x.to_bits() as u64) << 32, hash2(y.obb.c.y.to_bits() as u64, y.obb.half.x.to_bits() as u64));
-                for s in 0..SHAPES {
-                    c.parts.far[s].extend_from_slice(&y.parts.far[s]);
-                    c.parts.near[s].extend_from_slice(&y.parts.near[s]);
-                }
-                c.parts.props.extend_from_slice(&y.parts.props);
-                c.bays.extend_from_slice(&y.bays);
-                c.spots.extend_from_slice(&y.spots);
-                c.trees.extend_from_slice(&y.trees);
+            for y in &all {
                 let bb = Aabb::of(y.obb.corners()).grow(3.0);
+                if ![bb.min, bb.max, vec2(bb.min.x, bb.max.y), vec2(bb.max.x, bb.min.y)].iter().any(|p| plant[chunk_of(*p)]) {
+                    continue;
+                }
                 let (a, b) = (square(bb.min), square(bb.max));
                 for i in a.0..=b.0 {
                     for j in a.1..=b.1 {
@@ -661,9 +675,28 @@ impl Renderer {
                     }
                 }
             }
-            for (c, y) in by.into_iter().enumerate() {
+            let mut trees_changed = plant.clone();
+            for (c, (key, list)) in by.into_iter().enumerate() {
                 let x = &mut self.chunks[c];
-                if homes_changed[c] || first || std::mem::take(&mut x.new_street) || y.key != x.yards.key {
+                let street = std::mem::take(&mut x.new_street);
+                let yards = first || key != x.yards.key;
+                trees_changed[c] |= street || yards;
+                if yards {
+                    let mut n = Yards { key, ..Default::default() };
+                    for y in list {
+                        for s in 0..SHAPES {
+                            n.parts.far[s].extend_from_slice(&y.parts.far[s]);
+                            n.parts.near[s].extend_from_slice(&y.parts.near[s]);
+                        }
+                        n.parts.props.extend_from_slice(&y.parts.props);
+                        n.bays.extend_from_slice(&y.bays);
+                        n.spots.extend_from_slice(&y.spots);
+                        n.trees.extend_from_slice(&y.trees);
+                    }
+                    x.yards = n;
+                }
+                if homes_changed[c] || street || yards {
+                    let y = &x.yards;
                     for s in 0..SHAPES {
                         x.parts[s][0].set(d, q, &[&x.houses.far[s][..], &y.parts.far[s][..]].concat());
                         x.parts[s][1].set(d, q, &[&x.houses.near[s][..], &y.parts.near[s][..]].concat());
@@ -679,30 +712,32 @@ impl Renderer {
                         a += r.len() as u32;
                     }
                 }
-                x.yards = y;
             }
             let taken = |p: Vec2| near.get(&square(p)).is_some_and(|v| v.iter().any(|o| o.distance(p) < 2.0));
-            let wild = ground::trees(w, g, self.ground.as_ref().unwrap(), &taken);
-            self.wild = vec![vec![]; CHUNKS * CHUNKS];
+            let wild = ground::trees(w, g, self.ground.as_ref().unwrap(), &|p| plant[chunk_of(p)], &taken);
+            self.wild.resize(CHUNKS * CHUNKS, vec![]);
+            self.wild.iter_mut().zip(&plant).filter(|x| *x.1).for_each(|x| x.0.clear());
             wild.into_iter().for_each(|t| self.wild[chunk_of(t.pos.truncate())].push(t));
             for (c, x) in self.chunks.iter_mut().enumerate() {
-                let mut by: [Vec<(usize, Inst)>; 3] = Default::default();
-                for t in self.wild[c].iter().chain(&x.street_trees).chain(&x.yards.trees) {
-                    let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
-                    // One jacaranda in seven is in flower.
-                    let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
-                    let sorts = self.models[Model::Acacia as usize + t.kind as usize].len();
-                    by[t.kind as usize].push(((t.seed >> 40) as usize % sorts, Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col }));
-                }
-                x.loose[1].clear();
-                for (k, v) in by.iter_mut().enumerate() {
-                    if !assets::kit().models[Model::Acacia as usize + k].is_empty() {
-                        x.loose[1].extend(v.iter().map(|t| (Model::Acacia as usize + k, t.0, true, t.1)));
+                if trees_changed[c] {
+                    let mut by: [Vec<(usize, Inst)>; 3] = Default::default();
+                    for t in self.wild[c].iter().chain(&x.street_trees).chain(&x.yards.trees) {
+                        let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
+                        // One jacaranda in seven is in flower.
+                        let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
+                        let sorts = self.models[Model::Acacia as usize + t.kind as usize].len();
+                        by[t.kind as usize].push(((t.seed >> 40) as usize % sorts, Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col }));
                     }
-                    v.sort_by_key(|t| t.0);
-                    x.trees[k].set(d, q, &v.iter().map(|t| t.1).collect::<Vec<_>>());
-                    let end = |s: usize| v.partition_point(|t| t.0 < s) as u32;
-                    x.tree_runs[k] = (0..self.models[Model::Acacia as usize + k].len()).map(|s| end(s)..end(s + 1)).collect();
+                    x.loose[1].clear();
+                    for (k, v) in by.iter_mut().enumerate() {
+                        if !assets::kit().models[Model::Acacia as usize + k].is_empty() {
+                            x.loose[1].extend(v.iter().map(|t| (Model::Acacia as usize + k, t.0, true, t.1)));
+                        }
+                        v.sort_by_key(|t| t.0);
+                        x.trees[k].set(d, q, &v.iter().map(|t| t.1).collect::<Vec<_>>());
+                        let end = |s: usize| v.partition_point(|t| t.0 < s) as u32;
+                        x.tree_runs[k] = (0..self.models[Model::Acacia as usize + k].len()).map(|s| end(s)..end(s + 1)).collect();
+                    }
                 }
                 let (cx, cy) = ((c % CHUNKS) as f32, (c / CHUNKS) as f32);
                 let lo = vec2(cx, cy) * CHUNK - Vec2::splat(HALF);
