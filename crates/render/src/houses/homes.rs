@@ -262,8 +262,9 @@ fn boundary(f: &mut Frame, d: f32, w: f32, wall: [u8; 4], q: &mut Rng) {
     if w + 2.2 - (gate + 2.2) > 0.8 {
         run(f, side, [x, gate + 2.2], [x, w + 2.2], wall);
     }
-    if kind != "home_hedge" && q.chance(0.45) {
-        f.prop(false, "home_bougainvillea", [x, q.range(-0.9, 0.1) * w, G], if q.chance(0.5) { 0.0 } else { PI }, Vec3::splat(q.range(0.85, 1.25)), rgb(0x80807a));
+    if kind != "home_hedge" && q.chance(0.36) {
+        let flowers = pick(q, &[0xb0386c, 0xb0386c, 0xc0587c, 0xc8685c, 0x96305c, 0x7a4a8a]);
+        f.prop(false, "home_bougainvillea", [x, q.range(-0.9, 0.1) * w, G], if q.chance(0.5) { 0.0 } else { PI }, Vec3::splat(q.range(0.85, 1.25)), flowers);
     }
 }
 
