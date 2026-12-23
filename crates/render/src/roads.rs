@@ -148,6 +148,14 @@ impl Pad<'_> {
     }
 }
 
+/// Colours of kiosks and umbrellas.
+const BRIGHT: [u32; 6] = [0xc8452f, 0x2f7f5a, 0x2c62a0, 0xd9a32a, 0x7a3f82, 0x1f8c94];
+
+/// Power lines keep to the same side of the compass, so that they run on from road to road.
+fn pole_side(d: Vec2) -> f32 {
+    if left_of(d).dot(vec2(0.35, 0.94)) > 0.0 { 1.0 } else { -1.0 }
+}
+
 pub struct Maker<'a> {
     pub net: &'a Network,
     pub g: &'a LaneGraph,
@@ -429,11 +437,21 @@ impl Maker<'_> {
         }
         if !bridge {
             self.verges(seg, body, half, &mut taken, out);
+            if town && rt.surface == Surface::Asphalt && rt.has_pavement() {
+                self.ironwork(rt, body, seed, out);
+            }
             if town && !matches!(rt.class, RoadClass::Ring | RoadClass::Path) && rt.surface != Surface::Dirt && rt.has_pavement() {
                 self.pavement(rt, body, half, seed, &taken, out);
             }
             if !lit {
                 self.power(id, out);
+            }
+            if town && rt.surface == Surface::Dirt && len > 60.0 && rng::unit(hash2(seed, 0x7e11)) < 0.3 {
+                // A trader at the side of the track, across from the poles.
+                let s = 20.0 + (len - 40.0) * rng::unit(hash2(seed, 0x7e12));
+                let (p, d) = (body.at(s), body.dir(s));
+                let l = left_of(d) * -pole_side(d);
+                self.prop(out, false, "street_vendor", p + (l * (half + 0.1)).extend(-0.05), -l, Vec3::ONE, rgb(BRIGHT[seed as usize % 6]));
             }
         }
         // Signs, gantries, tolls.
@@ -453,7 +471,20 @@ impl Maker<'_> {
             if node.segs().len() > 2 && (give || stop) && link.len > 15.0 && link.class != RoadClass::Ring {
                 let d = first.path.end_dir();
                 let foot = first.path.at(first.len - 1.5) + (left_of(d) * (first.width * 0.5 + 0.6)).extend(KERB);
-                self.sign(foot, d, stop, out);
+                // Detailed signs stand beyond parked cars and the shoulder.
+                let edge = if k == 0 { rt.carriageway().0 } else { rt.carriageway().1 };
+                let s = if k == 0 { len - 1.5 } else { 1.5 };
+                let by_kerb = body.at(s) + (left_of(d) * (edge + 0.4)).extend(if rt.has_pavement() { KERB } else { 0.0 });
+                self.sign(foot, by_kerb, d, stop, out);
+            }
+            if link.len > 70.0 && rt.has_pavement() && node.crossing && node.segs().len() > 2 && rt.class != RoadClass::Local && !matches!(node.control, Control::Signals(_)) && !bridge {
+                let s = body.len() - 21.0;
+                let (p, d) = if k == 0 { (body.at(s), body.dir(s)) } else { (body.at(21.0), -body.dir(21.0)) };
+                let edge = if k == 0 { rt.carriageway().0 } else { rt.carriageway().1 };
+                self.prop(out, false, "street_crossing", p + (left_of(d) * (edge + 0.4)).extend(KERB), d, Vec3::ONE, [255; 4]);
+            }
+            if link.class != RoadClass::Ring && node.segs().len() > 2 {
+                self.chevron(link.to, first.path.end().z, first.path.end_dir(), out);
             }
             if let Some(t) = &seg.toll {
                 self.toll(link, t.booths, k == 1 && !rt.has_median(), out);
@@ -562,7 +593,9 @@ impl Maker<'_> {
         let strips: Vec<_> = rt.placed().map(|s| s.0).collect();
         let (l, rr) = rt.carriageway();
         let main = rt.class != RoadClass::Local;
-        const BRIGHT: [u32; 6] = [0xc8452f, 0x2f7f5a, 0x2c62a0, 0xd9a32a, 0x7a3f82, 0x1f8c94];
+        // The speed limit signs of `Scene` stand here.
+        let signs = [(24.5, l + 0.4), (len - 24.5, -rr - 0.4)];
+        let taken = [taken, &signs].concat();
         for side in [1.0f32, -1.0] {
             let kerb = if side > 0.0 { l } else { rr };
             let mut outer = strips.clone();
@@ -584,39 +617,67 @@ impl Maker<'_> {
                 let free = |s: f32, off: f32, room: f32| taken.iter().all(|t| (t.0 - s).abs() > room || (t.1 - off * side).abs() > 1.3);
                 let at = |off: f32| p + (across * off).extend(KERB);
                 let mut put = |name: &str, at: Vec3, dir: Vec2, c: u32| self.prop(out, false, name, at, dir, Vec3::ONE, rgb(c));
-                let k = r.f32();
+                if !free(s, off, 2.2) {
+                    s += 2.5;
+                    continue;
+                }
                 let wide = walk >= 1.9;
-                let clear = free(s, off, 2.2);
-                if clear {
-                    if main && end > 26.0 && k < 0.10 {
-                        // A kiosk needs a deep verge, or the back of a pavement that leaves room to pass.
-                        let c = BRIGHT[r.below(6)];
-                        if green >= 1.4 {
-                            put("street_kiosk", at(off), across, c);
-                        } else if walk + green >= 2.9 && free(s, half - 0.35, 2.4) {
-                            put("street_kiosk", at(half - 0.35), -across, c);
-                        }
-                    } else if main && end > 26.0 && k < 0.22 && green >= 0.9 {
-                        put(["street_advert", "street_advert_2", "street_advert_3"][r.below(3)], at(off + 0.2), d, 0xffffff);
-                    } else if k < 0.42 && green > 0.0 {
-                        put("street_bench", at(off), across, 0xffffff);
-                        let (p, d) = (body.at(s + 1.5), body.dir(s + 1.5));
-                        put("litter_bin", p + (left_of(d) * side * off).extend(KERB), d, 0xffffff);
-                    } else if k < 0.47 && green >= 1.4 {
-                        put("street_bicycle_rack", at(off), d, 0xffffff);
-                    } else if k < 0.62 && wide {
-                        put("street_planter", at(off), d, 0xffffff);
-                    } else if k < 0.70 && wide && end > 20.0 {
-                        put("street_cabinet", at(off), across, 0xffffff);
-                    } else if k < 0.75 && wide {
-                        put("street_letter_box", at(off), across, 0xffffff);
-                    } else if k < 0.83 {
-                        put("street_hydrant", at(off), across, 0xffffff);
-                    } else {
-                        put("litter_bin", at(off), across, 0xffffff);
+                let deep = walk + green >= 2.9;
+                // Side streets have only the small things.
+                let k = if main { r.f32() } else { r.range(0.48, 1.0) };
+                if main && end > 26.0 && k < 0.10 {
+                    // A kiosk needs a deep verge, or the back of a pavement that leaves room to pass.
+                    let c = BRIGHT[r.below(6)];
+                    if green >= 1.4 {
+                        put("street_kiosk", at(off), across, c);
+                    } else if deep && free(s, half - 0.35, 2.4) {
+                        put("street_kiosk", at(half - 0.35), -across, c);
                     }
+                } else if main && end > 20.0 && k < 0.17 && deep && free(s, half - 0.4, 2.4) {
+                    put("street_vendor", at(half - 0.4), -across, BRIGHT[r.below(6)]);
+                } else if main && end > 26.0 && k < 0.25 && green >= 0.9 {
+                    put(["street_advert", "street_advert_2", "street_advert_3"][r.below(3)], at(off + 0.2), d, 0xffffff);
+                } else if k < 0.42 && green > 0.0 {
+                    put("street_bench", at(off), across, 0xffffff);
+                    let (p, d) = (body.at(s + 1.5), body.dir(s + 1.5));
+                    put("litter_bin", p + (left_of(d) * side * off).extend(KERB), d, 0xffffff);
+                } else if k < 0.48 && green >= 1.4 {
+                    put("street_bicycle_rack", at(off), d, 0xffffff);
+                } else if k < 0.58 && wide {
+                    put("street_planter", at(off), d, 0xffffff);
+                } else if k < 0.66 && wide && end > 20.0 {
+                    put("street_cabinet", at(off), across, 0xffffff);
+                } else if k < 0.69 && wide {
+                    put("street_letter_box", at(off), across, 0xffffff);
+                } else if k < 0.80 {
+                    put("street_hydrant", at(off), across, 0xffffff);
+                } else {
+                    put("litter_bin", at(off), across, 0xffffff);
                 }
                 s += if main { r.range(13.0, 34.0) } else { r.range(24.0, 60.0) };
+            }
+        }
+    }
+    /// Manhole covers in the lanes and drains at the kerb. They lie flat.
+    fn ironwork(&self, rt: &lwr_world::RoadType, body: &Path, seed: u64, out: &mut RoadMesh) {
+        let len = body.len();
+        let mut r = Rng::new(seed ^ 0x1207);
+        let flat = |out: &mut RoadMesh, name: &str, s: f32, off: f32, long: f32| {
+            let at = |s: f32| body.at(s) + (left_of(body.dir(s)) * off).extend(0.002);
+            self.between(out, name, at(s - long * 0.5), at(s + long * 0.5), long);
+        };
+        let lanes: Vec<f32> = rt.placed().filter(|s| s.0.is_lane()).map(|s| s.1).collect();
+        let mut s = r.range(8.0, 45.0);
+        while s < len - 6.0 {
+            flat(out, "street_manhole", s, lanes[r.below(lanes.len())] + r.range(-0.5, 0.5), 0.84);
+            s += r.range(38.0, 75.0);
+        }
+        let (left, right) = rt.carriageway();
+        for off in [left - 0.23, -right + 0.23] {
+            let mut s = r.range(5.0, 22.0);
+            while s < len - 4.0 {
+                flat(out, "street_drain", s, off, 0.66);
+                s += r.range(34.0, 48.0);
             }
         }
     }
@@ -642,8 +703,7 @@ impl Maker<'_> {
                 let s = q.trim[0] + (k as f32 + 0.5) * len / n as f32;
                 let d = q.centre.dir(s);
                 let l = left_of(d);
-                let side = if l.dot(vec2(0.35, 0.94)) > 0.0 { 1.0 } else { -1.0 };
-                (q.centre.at(s) + (l * side * (rt.half() + 0.5)).extend(-0.22), d)
+                (q.centre.at(s) + (l * pole_side(d) * (rt.half() + 0.5)).extend(-0.22), d)
             })
             .collect()
     }
@@ -678,6 +738,21 @@ impl Maker<'_> {
             }
         }
     }
+    /// The board on the island of a roundabout, opposite a road that comes in.
+    fn chevron(&self, n: NodeId, z: f32, d: Vec2, out: &mut RoadMesh) {
+        let node = self.net.node(n);
+        let Some(ring) = node.segs().iter().find(|s| self.net.road(**s).class == RoadClass::Ring) else { return };
+        let seg = self.net.seg(*ring);
+        // Traffic runs clockwise, so the island is on the right of the ring.
+        let inward = -left_of(seg.curve.dir(if seg.a == n { 0.0 } else { 1.0 }));
+        let p = node.pos + inward * (self.net.road(*ring).half() + 1.3);
+        // Not where another road runs through the island.
+        let here = |s: &SegId| self.net.road(*s).class == RoadClass::Ring || node.segs().contains(s) && self.net.seg(*s).dir_from(n).dot(inward) < 0.2;
+        let free = self.g.nearest_seg(p, 16.0, |s| !here(&s)).is_none_or(|x| x.2 > self.net.road(x.0).half() + 1.2);
+        if d.dot(inward) > 0.3 && free {
+            self.prop(out, false, "street_chevron", p.extend(z + 0.08), d, Vec3::splat(1.25), [255; 4]);
+        }
+    }
     fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
         if self.prop(out, true, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
             out.lamps.push(foot + (arm * 1.5).extend(h));
@@ -690,8 +765,8 @@ impl Maker<'_> {
         out.detail.block(head - Vec3::Z * 0.1, arm, vec3(0.32, 0.13, 0.05), Mat::Lamp, [255, 214, 150, 255]);
         out.lamps.push(head);
     }
-    fn sign(&self, foot: Vec3, d: Vec2, stop: bool, out: &mut RoadMesh) {
-        if self.prop(out, false, if stop { "street_stop" } else { "street_give_way" }, foot, d, Vec3::ONE, [255; 4]) {
+    fn sign(&self, foot: Vec3, by_kerb: Vec3, d: Vec2, stop: bool, out: &mut RoadMesh) {
+        if self.prop(out, false, if stop { "street_stop" } else { "street_give_way" }, by_kerb, d, Vec3::ONE, [255; 4]) {
             return;
         }
         let o = &mut out.detail;

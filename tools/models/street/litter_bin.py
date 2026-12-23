@@ -3,7 +3,7 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from kit import *
 
-GREEN, STEEL, DARK = 0x3f5f48, 0x8d9296, 0x26282a
+GREEN, STEEL, DARK = 0x52795c, 0x8d9296, 0x26282a
 
 
 def bin(slats, sides):

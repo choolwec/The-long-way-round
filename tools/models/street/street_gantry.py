@@ -85,12 +85,11 @@ def panel(close):
         m.box((0.03, 0, z), (0.06, 2.7, 0.07), "metal", 0x8f897f)
     for y in (-0.9, 0.9):
         m.box((0.075, y, 0.95), (0.07, 0.08, 1.5), "metal", GREY)
-    if close:
-        # Lights on arms below the board.
-        for y in (-0.7, 0.7):
-            m.tube((0.05, y, 0.06), (-0.62, y, -0.1), 0.018, "metal", GREY, sides=6)
-            m.box((-0.62, y, -0.1), (0.14, 0.34, 0.07), "metal", 0x55585a, bevel=0.012, steps=1)
-            m.box((-0.6, y, -0.055), (0.09, 0.28, 0.02), "lamp", 0xffe9c4)
+    # Lights on arms below the board.
+    for y in (-0.7, 0.7):
+        m.tube((0.05, y, 0.06), (-0.62, y, -0.1), 0.018 if close else 0.025, "metal", GREY, sides=6 if close else 3, caps=close)
+        m.box((-0.62, y, -0.1), (0.14, 0.34, 0.07), "metal", 0x55585a, bevel=0.012 if close else 0, steps=1)
+        m.box((-0.6, y, -0.055), (0.09, 0.28, 0.02), "lamp", 0xffe9c4)
     return finish(m, high=0, uneven=0.04, strength=0.45)
 
 

@@ -1,5 +1,6 @@
 """A small kiosk for airtime, sweets and papers. Its hatch looks along +x; it stands 1.9 m along y. Its walls take the colour of the prop."""
 from street_common import *
+from street_people import standing
 
 
 def stripes(m, x0, x1, z0, z1, wide, n, close):
@@ -65,6 +66,7 @@ def kiosk(close):
     for s in (1, -1):
         m.tube((0.6, 0.9 * s, 1.75), (1.2, 0.9 * s, 1.98), 0.012, "metal", 0x55534e, sides=6 if close else 3, caps=False)
     m.box((0.45, 0, 2.13), (0.08, 0.9, 0.04), "lamp", 0xfff0d0)
+    m.join(standing(close), at=(0.12, 0.3, 0.12), turn=(0, 0, -0.2))
     return finish(m, earth=0.5, high=0.45, reach=0.9)
 
 
