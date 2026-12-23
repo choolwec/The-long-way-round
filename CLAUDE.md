@@ -4,6 +4,7 @@ A finished single-player traffic game for Windows 11, in Rust. **If this is your
 
 - Build: `cargo build --release -p the-long-way-round`. Test: `cargo test --release --workspace`.
 - See a change in the real interface: `cargo run --release -p the-long-way-round --example play -- load:docs/testing/saves/two-years.lwr settle shot:x` (commands at the top of that file).
+- Models: `docs/models/STANDARD.md`. The game must look as before without model files or with `LWR_DETAIL=0`.
 - Do not run `cargo fmt`: the code keeps its own line lengths, and formatting would bury real changes.
 - Do not add, remove or reorder saved fields (postcard). Use `#[serde(skip)]` or the JSON in `extra`. `docs/testing/saves/version-1.lwr` must open.
 - The simulation must give the same result from the same seed: no clocks or hash-map order in `core`, `world`, `people`, `traffic`, `city`.

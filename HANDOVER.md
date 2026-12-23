@@ -35,6 +35,12 @@ git log -1 --oneline
 - Then read `CLAUDE.md`, this file to the end, `docs/PROGRESS.md` and `docs/DECISIONS.md`. Read `docs/DESIGN.md` and `docs/specs` when a part needs them.
 - Work on a branch, `git switch -c laptop`, and commit often. Cloning needs no account, but pushing needs the owner to sign in to GitHub. Never ask for a password; let Git open its own sign-in window.
 
+### 1b. Start the model agents, if the time for it is not over
+
+Detailed models are made by agents in the cloud, paid for with credits that run out. The owner's prompt says when. **Do this before step 2**, following `docs/models/README.md`: it takes about 15 minutes to start them, and then they work alone while you go on with step 2. Collect their work every 20 to 30 minutes, and merge it after the first measurements of step 3, so that the cost of the new models can be seen.
+
+If the time is over, or the owner does not want it, go to step 2. The game is complete without it.
+
 ### 2. Get it building on Windows
 
 Building on Windows itself **has not been tried**. All Windows programs so far were cross-built on Linux with Rust 1.97.0 for `x86_64-pc-windows-gnu`. Expect small problems, and write the fix into the README.
@@ -53,7 +59,7 @@ cargo build --release -p the-long-way-round --bins --examples
 cargo test --release --workspace
 ```
 
-On 4 cores of the build machine, building took about 6 minutes, building the tests 3 more, and running them under one. There are 80, and one more that is skipped on purpose. All must pass before you go on. If they fail only here, that is the first thing to fix.
+On 4 cores of the build machine, building took about 6 minutes, building the tests 3 more, and running them under one. There are 83, and one more that is skipped on purpose. All must pass before you go on. If they fail only here, that is the first thing to fix.
 
 ### 3. Measure before changing anything
 
@@ -195,6 +201,7 @@ The testers' smaller remarks were not all checked again one by one after the fix
 | `docs/specs` | One page for each layer, up to date |
 | `docs/DECISIONS.md` | Every decision and its reason |
 | `docs/PROGRESS.md` | What is done, and the list to tick next |
+| `docs/models`, `tools` | The standard for detailed models, the jobs, and the tools to make them |
 | `docs/testing` | Ten testers' reports, and five saved cities |
 | `docs/manual`, `package/Manual.pdf` | The player's manual and its source |
 | `package` | Installer, soundtrack, licences and the texts that go with the game |

@@ -26,6 +26,8 @@ pub const SWAY: u32 = 64;
 pub const SIGNAL_SHIFT: u32 = 8;
 /// Drawn brighter, for the selected vehicle.
 pub const PICKED: u32 = 128;
+/// Size along each axis: `scale` is along x, and `pitch` holds y and z as two half floats. For props.
+pub const SPAN: u32 = 1024;
 
 /// Models by number, near and far versions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,6 +59,17 @@ pub enum Model {
     Cow,
     Ball,
     Puff,
+}
+impl Inst {
+    /// A prop with its own size along each axis.
+    pub fn sized(pos: Vec3, dir: Vec2, size: Vec3, col: [u8; 4]) -> Self {
+        Self { pos: pos.to_array(), scale: size.x, dir: dir.to_array(), pitch: f32::from_bits(half(size.y) | half(size.z) << 16), flags: SPAN, col }
+    }
+}
+/// Half float of a size between 0.001 and 1,000.
+fn half(x: f32) -> u32 {
+    let b = x.clamp(0.001, 1000.0).to_bits();
+    (((b >> 23) - 112) << 10) | (b >> 13 & 0x3ff)
 }
 impl Model {
     pub const COUNT: usize = 26;

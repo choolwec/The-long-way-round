@@ -1,0 +1,5 @@
+name: Game model workshop
+description: Ubuntu with Python, Rust and the package sites open. No other network.
+config:
+  type: cloud
+  networking: {type: limited, allow_package_managers: true, allow_mcp_servers: false}

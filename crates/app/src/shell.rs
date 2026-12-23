@@ -213,6 +213,7 @@ impl Live {
         let window = Arc::new(el.create_window(at).map_err(|e| format!("The window could not be opened: {e}"))?);
         let Gear { surface, config, device: dev, queue, .. } = open_device(&window, app.set.vsync)?;
         let format = config.format;
+        lwr_render::assets::use_detail(app.set.detailed);
         let ctx = Context::default();
         let side = dev.limits().max_texture_dimension_2d as usize;
         let input = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, &window, Some(window.scale_factor() as f32), None, Some(side));

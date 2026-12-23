@@ -31,22 +31,29 @@ fn material(w: f32) -> u32 { return u32(round(w * 127.0)); }
 fn place(v: VIn, i: IIn) -> VOut {
     var o: VOut;
     var q = v.pos;
-    if ((i.flags & 32u) != 0u) { q.x *= i.scale; } else { q *= i.scale; }
+    var pitch = i.pitch;
+    var n = v.nrm.xyz;
+    if ((i.flags & 1024u) != 0u) {
+        // A size for each axis, with y and z packed where the pitch would be.
+        let k = vec3f(i.scale, unpack2x16float(bitcast<u32>(i.pitch)));
+        q *= k;
+        n = normalize(n / k);
+        pitch = 0.0;
+    } else if ((i.flags & 32u) != 0u) { q.x *= i.scale; } else { q *= i.scale; }
     o.mat = material(v.nrm.w);
     if ((i.flags & 64u) != 0u && o.mat == 9u) {
         let t = G.cam.w * 1.3 + i.pos.x * 0.1 + i.pos.y * 0.07;
         q += vec3f(sin(t), cos(t * 0.8), 0.0) * 0.012 * q.z * (1.0 + 2.0 * G.look.w);
     }
-    let cp = cos(i.pitch);
-    let sp = sin(i.pitch);
+    let cp = cos(pitch);
+    let sp = sin(pitch);
     q = vec3f(q.x * cp - q.z * sp, q.y, q.x * sp + q.z * cp);
-    var n = v.nrm.xyz;
     n = vec3f(n.x * cp - n.z * sp, n.y, n.x * sp + n.z * cp);
     let d = i.dir;
     o.p = i.pos + vec3f(q.x * d.x - q.y * d.y, q.x * d.y + q.y * d.x, q.z);
     o.n = vec3f(n.x * d.x - n.y * d.y, n.x * d.y + n.y * d.x, n.z);
     o.col = v.col;
-    if (o.mat == 10u) { o.col = i.col; }
+    if (o.mat == 10u) { o.col = vec4f(i.col.rgb * v.col.rgb, i.col.a); }
     if (o.mat == 9u) { o.col = vec4f(v.col.rgb * i.col.rgb * 2.0, 1.0); }
     o.uv = vec2f(v.uv) / 32.0;
     o.flags = i.flags;

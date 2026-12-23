@@ -1,3 +1,6 @@
 target/
 *.log
 /out/
+.agents/
+.venv/
+__pycache__/

@@ -1496,6 +1496,7 @@ dependencies = [
  "png",
  "pollster",
  "rayon",
+ "serde_json",
  "wgpu",
 ]
 

@@ -310,6 +310,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             for s in [1.0f32, -1.0] {
                 f.plain(true, [a * 0.9 * s, 0.0, 0.0], [0.7, 0.7], 0.7, 0x9c9690);
+                f.prop(false, "litter_bin", [a * 0.9 * s, 1.6, 0.0], 0.0, Vec3::ONE, [255; 4]);
                 tree(a * 0.9 * s, b * 0.9, 1, r);
                 tree(a * 0.9 * s, -b * 0.9, 2, r);
             }

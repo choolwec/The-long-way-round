@@ -40,6 +40,8 @@ pub struct RoadMesh {
     pub lanes: Vec<LaneVert>,
     pub lane_ix: Vec<u32>,
     pub trees: Vec<TreeSpot>,
+    /// Detailed props along the road.
+    pub props: Vec<crate::assets::Placed>,
     /// Spaces along the kerb where cars may stand: place and heading.
     pub bays: Vec<(Vec3, Vec2)>,
     /// Street lamp heads, for pools of light.
@@ -440,6 +442,14 @@ impl Maker<'_> {
                 self.toll(link, t.booths, out);
             }
         }
+    }
+    /// Places a detailed prop with its forward side towards `dir`. Returns false when there is no such prop, so that the
+    /// caller can draw it the old way.
+    #[allow(dead_code)]
+    fn prop(&self, out: &mut RoadMesh, always: bool, name: &str, at: Vec3, dir: Vec2, size: Vec3, col: [u8; 4]) -> bool {
+        let Some(prop) = crate::assets::prop(name) else { return false };
+        out.props.push(crate::assets::Placed { prop, always, inst: crate::models::Inst::sized(at, dir, size, col) });
+        true
     }
     fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
         let c = rgb(0x6d7378);
