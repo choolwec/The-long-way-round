@@ -1,6 +1,6 @@
 //! The film camera: `play` with these added, so that every picture is kept.
 //! `rec:name,fps` `cut` `pace:n` (city speed) `ease:0|1` `fly:secs;x,y,z,yaw,pitch,dist,fov;…` `ride:n;secs;…` (the same, from vehicle n, or `@x,y` for the nearest)
-//! `hours:from,to` (over the next flight) `glide:x,y,secs` (the pointer) `hold:secs` `lens:fov` `find:x,y,radius` (vehicles near) `view:x,y,z,yaw,pitch,dist,fov` (one view, held) `until:hour` (the city lives on, unseen)
+//! `hours:from,to` (over the next flight) `glide:x,y,secs` (the pointer) `hold:secs` `lens:fov` `find:x,y,radius` (vehicles near) `view:x,y,z,yaw,pitch,dist,fov` (one view, held; seven more numbers move it, each second) `aim:x,y,secs` or `aim:@x,y,secs` (the pointer goes to a place or a vehicle) `tap` `until:hour` (the city lives on, unseen)
 //! Plays the game from a script, without a window, and takes pictures. Each argument is one command:
 //! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
 //! `down:x,y` `up:x,y` (button held between them) `sweep:x,y,x,y,…` (ground places with the button held) `shift:1` or `shift:0`
@@ -30,6 +30,8 @@ struct Rig {
     hours: Option<(f32, f32)>,
     mouse: Option<Pos2>,
     back: Option<Buffer>,
+    drift: Option<([f32; 7], [f32; 7])>,
+    quiet: bool,
 }
 impl Rig {
     /// The city moves on by one picture.
@@ -38,6 +40,9 @@ impl Rig {
             return;
         }
         lwr_app::clock::tick(self.dt);
+        if self.quiet {
+            self.app.toasts.clear();
+        }
         if self.app.hidden {
             // Nothing may stop the city or write over the picture.
             self.app.toasts.clear();
@@ -92,6 +97,11 @@ impl Rig {
         lwr_render::camera::lens(if k[6] > 1.0 { k[6].to_radians() } else { lwr_render::camera::FOV });
     }
     fn frame(&mut self, shot: Option<&str>) {
+        if let Some((mut k, by)) = self.drift.filter(|_| self.rec.is_some()) {
+            (0..7).for_each(|i| k[i] += by[i] * self.dt as f32);
+            self.at(k);
+            self.drift = Some((k, by));
+        }
         self.time += self.dt;
         self.city();
         let s = self.ctx.zoom_factor();
@@ -107,7 +117,7 @@ impl Rig {
             gather(&c.shape, c.clip_rect, &mut self.texts);
         }
         if self.rec.is_some() {
-            if let Some(p) = self.mouse.filter(|_| !self.app.hidden) {
+            if let Some(p) = self.mouse.filter(|_| !self.app.hidden).map(|p| self.points(p)) {
                 // The pointer, drawn by hand.
                 let q = |x: f32, y: f32| pos2(p.x + x * 1.35, p.y + y * 1.35);
                 let arrow = vec![q(0.0, 0.0), q(0.0, 16.5), q(3.9, 12.9), q(6.5, 18.8), q(9.0, 17.7), q(6.5, 12.0), q(11.8, 11.6)];
@@ -138,6 +148,15 @@ impl Rig {
                 println!("{name}: {} triangles, {} draws", self.paint.city.counts.triangles, self.paint.city.counts.draws);
             }
         }
+    }
+    /// Pixels to the interface's own points.
+    fn points(&self, p: Pos2) -> Pos2 {
+        (p.to_vec2() / self.ctx.zoom_factor()).to_pos2()
+    }
+    fn point(&mut self, p: Pos2) {
+        self.mouse = Some(p);
+        let q = self.points(p);
+        self.events.push(Event::PointerMoved(q));
     }
     fn click(&mut self, p: Pos2, b: PointerButton) {
         self.events.push(Event::PointerMoved(p));
@@ -193,7 +212,7 @@ fn main() {
     app.set.tutorial_done = std::env::var("TUTOR").is_err();
     let mut paint = Painter::new(dev, queue, fmt);
     paint.city.quality.scale = std::env::var("SCALE").map_or(1.0, |s| s.parse().unwrap());
-    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE, dt: 1.0 / 30.0, rec: None, pace: 1.0, behind: 0.0, ease: true, hours: None, mouse: None, back: None };
+    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE, dt: 1.0 / 30.0, rec: None, pace: 1.0, behind: 0.0, ease: true, hours: None, mouse: None, back: None, drift: None, quiet: true };
     for a in args {
         if a == "stdin" {
             for l in std::io::stdin().lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()) {
@@ -246,6 +265,54 @@ fn run(r: &mut Rig, a: &str) {
                 lwr_app::clock::hold(true);
                 r.at(k);
                 r.frame(None);
+                r.drift = Some((k, std::array::from_fn(|i| n.get(i + 7).copied().unwrap_or(0.0))));
+            }
+            // The pointer goes to a place on the ground, or keeps up with the vehicle nearest to it.
+            "aim" => {
+                let v = x.strip_prefix('@').is_some();
+                let n: Vec<f32> = x.trim_start_matches('@').split(',').filter_map(|v| v.parse().ok()).collect();
+                let at = glam::vec2(n[0], n[1]);
+                let id = v.then(|| r.app.shared.snap.lock().unwrap().pairs.iter().min_by(|a, b| a.1.pos.truncate().distance(at).total_cmp(&b.1.pos.truncate().distance(at))).map(|p| p.1.id)).flatten();
+                let from = r.mouse.unwrap_or(pos2(r.size.0 as f32 * 0.55, r.size.1 as f32 * 0.7));
+                let k = (n[2] as f64 / r.dt).round().max(1.0) as u32;
+                for i in 1..=k {
+                    let to = match id.and_then(|i| r.app.pose_of(i)) {
+                        Some(p) => {
+                            let q = r.app.cam.now.project(p.pos + glam::Vec3::Z * 0.8, r.size.0 as f32 / r.size.1 as f32).unwrap_or_default();
+                            pos2(q.x * r.size.0 as f32, q.y * r.size.1 as f32)
+                        }
+                        None => r.screen(at),
+                    };
+                    let t = i as f32 / k as f32;
+                    let p = from + (to - from) * (t * t * (3.0 - 2.0 * t));
+                    r.point(p);
+                    r.frame(None);
+                }
+            }
+            "nodes" => {
+                if let Some(g) = r.app.shared.lock().as_ref() {
+                    let at = glam::vec2(n[0], n[1]);
+                    let mut v: Vec<_> = g.world.net.nodes().iter().map(|k| (k.1.pos.distance(at), k.1.pos, k.1.segs().len(), format!("{:?}", k.1.control))).filter(|k| k.0 < n[2]).collect();
+                    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    v.iter().take(n.get(3).map_or(15, |k| *k as usize)).for_each(|k| println!("junction at {:.0} {:.0}, {} roads, {}", k.1.x, k.1.y, k.2, &k.3[..k.3.len().min(40)]));
+                }
+            }
+            "to" => {
+                // The pointer goes to a button.
+                let (want, secs) = x.rsplit_once(',').unwrap();
+                match r.texts.iter().find(|t| t.0 == want).map(|t| t.1.center().to_vec2() * r.ctx.zoom_factor()) {
+                    Some(p) => run(r, &format!("glide:{},{},{secs}", p.x, p.y)),
+                    None => println!("NO BUTTON: {want}"),
+                }
+            }
+            "quiet" => r.quiet = n[0] > 0.0,
+            "tap" => {
+                let p = r.mouse.unwrap();
+                println!("tap at {}", r.rec.as_ref().map_or(0, |c| c.1));
+                for pressed in [true, false] {
+                    r.events.push(Event::PointerButton { pos: r.points(p), button: PointerButton::Primary, pressed, modifiers: r.mods });
+                    r.frame(None);
+                }
             }
             // The city lives on, unseen, until an hour of the day.
             "until" => {
@@ -280,8 +347,7 @@ fn run(r: &mut Rig, a: &str) {
                     let t = i as f32 / k as f32;
                     let t = t * t * (3.0 - 2.0 * t);
                     let p = from + (to - from) * t;
-                    r.mouse = Some(p);
-                    r.events.push(Event::PointerMoved(p));
+                    r.point(p);
                     r.frame(None);
                 }
             }
@@ -290,7 +356,7 @@ fn run(r: &mut Rig, a: &str) {
                 let snap = r.app.shared.snap.lock().unwrap().clone();
                 let mut v: Vec<_> = snap.pairs.iter().enumerate().map(|(i, p)| (p.1.pos.truncate().distance(at), i, p.1.pos, p.1.dir, format!("{:?} {}", p.1.class, lwr_people::names::COLOURS[lwr_people::names::colour(p.1.class, p.1.seed)].0))).filter(|p| p.0 < n[2]).collect();
                 v.sort_by(|a, b| a.0.total_cmp(&b.0));
-                v.iter().take(12).for_each(|p| println!("vehicle {} at {:.0} {:.0}, going {:.0} degrees, {}", p.1, p.2.x, p.2.y, (-p.3.x).atan2(p.3.y).to_degrees(), p.4));
+                v.iter().take(n.get(3).map_or(12, |k| *k as usize)).for_each(|p| println!("vehicle {} at {:.0} {:.0}, going {:.0} degrees, {}", p.1, p.2.x, p.2.y, (-p.3.x).atan2(p.3.y).to_degrees(), p.4));
             }
             // Flights: a smooth line through the given views. `ride` counts places and directions from a vehicle.
             "fly" | "ride" => {

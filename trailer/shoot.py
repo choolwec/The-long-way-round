@@ -18,6 +18,7 @@ def film(mode, name):
     t = time.time()
     r = subprocess.run([f'{ROOT}/target/release/examples/film'] + cmds, cwd=ROOT, env=env, capture_output=True, text=True)
     lines = [l for l in (r.stdout + r.stderr[-900:]).splitlines() if 'slow frame' not in l]
+    open(f'{out}/{name}.log', 'w').write('\n'.join(lines))
     return f'== {name}: {time.time()-t:.0f} s\n' + '\n'.join(lines)
 def scale(c):
     """Screen places are written for 2560x1440."""

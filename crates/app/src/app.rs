@@ -530,7 +530,7 @@ impl App {
         let asked = crate::clock::now();
         let mut guard = shared.lock();
         // Never twice in a row, so that the picture of the town is at most one frame behind.
-        self.late = !self.late && asked.elapsed().as_secs_f32() > 0.012;
+        self.late = !self.late && crate::clock::since(asked).as_secs_f32() > 0.012;
         let mut game = guard.as_mut();
         if let Some(g) = &mut game {
             g.focus = Some(self.cam.now.target.truncate());
