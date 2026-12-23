@@ -1,5 +1,5 @@
 //! Owns the GPU side: buffers for the standing city, pipelines and the passes of a frame.
-use crate::assets::{self, CLOSE, FAR, NEAR, Placed};
+use crate::assets::{self, CLOSE, FAR, NEAR, Placed, SPECK};
 use crate::camera::{self, Camera};
 use crate::gpu::*;
 use crate::ground::{self, Ground};
@@ -23,6 +23,8 @@ use wgpu::*;
 
 const CHUNK: f32 = 500.0;
 const CHUNKS: usize = 12;
+/// Boxes across, along and up a tree when it is far away.
+const SPECKS: Vec3 = vec3(3.0, 3.0, 4.0);
 /// Holds the past pictures, which need the finer steps to blend cleanly.
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
 /// The picture kept from frame to frame. Ten bits a colour, which the shaders squeeze: half the traffic of `HDR`.
@@ -117,8 +119,8 @@ struct Chunk {
     /// Where each variant of a tree starts and ends in its buffer.
     tree_runs: [Vec<std::ops::Range<u32>>; 3],
     props: Bag,
-    /// Prop, whether it is drawn from any distance, and its place in the buffer.
-    prop_runs: Vec<(u16, bool, std::ops::Range<u32>)>,
+    /// Prop, whether it is drawn from afar, its place in the buffer, and the size of the largest of them, metres.
+    prop_runs: Vec<(u16, bool, std::ops::Range<u32>, f32)>,
     /// The same props and detailed trees again, to be sorted by distance when the camera is near:
     /// model, variant, whether it is drawn from any distance.
     loose: [Vec<(usize, usize, bool, Inst)>; 2],
@@ -221,7 +223,7 @@ pub struct Renderer {
     fitted: Fitted,
     shapes: Vec<[Bag; 2]>,
     /// By model, then variant, then level. Props follow the models.
-    models: Vec<Vec<[Option<[Bag; 2]>; 3]>>,
+    models: Vec<Vec<[Option<[Bag; 2]>; 4]>>,
     insts: Bag,
     glows: Bag,
     lines: Bag,
@@ -423,10 +425,19 @@ impl Renderer {
         let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
         let shapes = shape_meshes().iter().map(mesh).collect();
         let kit = assets::kit();
-        let levels = |l: &assets::Levels| [0, 1, 2].map(|k: usize| (!l[k].i.is_empty()).then(|| mesh(&l[k])));
+        let levels = |l: &assets::Levels| [0, 1, 2, 3].map(|k: usize| l.get(k).filter(|m| !m.i.is_empty()).map(mesh));
         let plain = crate::models::all();
         let models = (0..Model::COUNT)
-            .map(|m| if kit.models[m].is_empty() { vec![[Some(mesh(&plain[m][0])), Some(mesh(&plain[m][1])), None]] } else { kit.models[m].iter().map(levels).collect() })
+            .map(|m| if kit.models[m].is_empty() { vec![[Some(mesh(&plain[m][0])), Some(mesh(&plain[m][1])), None, None]] } else { kit.models[m].iter().map(levels).collect::<Vec<_>>() })
+            .enumerate()
+            .map(|(m, mut sorts)| {
+                if (Model::Acacia as usize..=Model::Palm as usize).contains(&m) {
+                    for (s, l) in sorts.iter_mut().zip(&kit.models[m]) {
+                        s[SPECK] = Some(mesh(&assets::speck(&l[FAR], SPECKS)));
+                    }
+                }
+                sorts
+            })
             .chain(kit.props.iter().map(|p| vec![levels(&p.1)]))
             .collect();
         let v = BufferUsages::VERTEX;
@@ -688,7 +699,7 @@ impl Renderer {
                     x.loose[0] = all.iter().map(|p| (Model::COUNT + p.prop as usize, 0, p.always, p.inst)).collect();
                     let mut a = 0;
                     for r in all.chunk_by(|a, b| (a.prop, a.always) == (b.prop, b.always)) {
-                        x.prop_runs.push((r[0].prop, r[0].always, a..a + r.len() as u32));
+                        x.prop_runs.push((r[0].prop, r[0].always, a..a + r.len() as u32, r.iter().map(width).fold(0.0, f32::max)));
                         a += r.len() as u32;
                     }
                 }
@@ -1014,7 +1025,7 @@ impl Renderer {
                         let near = layer == 0 && r < 160.0 && away < 90.0;
                         self.wood(&mut p, *i, k, !near as usize, &mut n);
                     }
-                    self.props(&mut p, *i, if layer == 0 && r < 160.0 && away < 20.0 { NEAR } else { FAR }, layer == 0 && r < 200.0 && away < 90.0, &mut n);
+                    self.props(&mut p, *i, if layer == 0 && r < 160.0 && away < 20.0 { NEAR } else { FAR }, layer == 0 && r < 200.0 && away < 90.0, None, &mut n);
                 }
                 if layer == 0 {
                     p.set_vertex_buffer(1, self.insts.buf.slice(..));
@@ -1054,11 +1065,11 @@ impl Renderer {
                 for k in 0..3 {
                     let sorted = *d < 190.0 * reach && !assets::kit().models[Model::Acacia as usize + k].is_empty();
                     if *d < 2600.0 * reach && !sorted {
-                        self.wood(&mut p, *i, k, (*d > 190.0 * reach) as usize, &mut n);
+                        self.wood(&mut p, *i, k, if *d > 1100.0 * reach { SPECK } else { (*d > 190.0 * reach) as usize }, &mut n);
                     }
                 }
                 if *d >= 190.0 * reach {
-                    self.props(&mut p, *i, FAR, *d < 450.0 * reach, &mut n);
+                    self.props(&mut p, *i, FAR, *d < 450.0 * reach, Some(*d), &mut n);
                 }
             }
             p.set_pipeline(&self.pipes.stat);
@@ -1189,7 +1200,7 @@ impl Renderer {
     /// Draws one variant at a level, or the nearest level it has.
     fn thing(&self, p: &mut RenderPass, model: usize, sort: usize, level: usize, range: std::ops::Range<u32>, n: &mut Counts) {
         let l = &self.models[model][sort];
-        if let Some(m) = l[level].as_ref().or(l[NEAR].as_ref()) {
+        if let Some(m) = l[level].as_ref().or(l[if level == SPECK { FAR } else { NEAR }].as_ref()) {
             if let Some(t) = &self.tally {
                 let mut t = t.lock().unwrap();
                 let e = t.entry((model, level)).or_default();
@@ -1198,11 +1209,14 @@ impl Renderer {
             inst_draw(p, m, range, n);
         }
     }
-    fn props(&self, p: &mut RenderPass, chunk: usize, level: usize, small: bool, n: &mut Counts) {
+    /// `away` is the distance to the piece of the map, or nothing when shadows are drawn.
+    fn props(&self, p: &mut RenderPass, chunk: usize, level: usize, small: bool, away: Option<f32>, n: &mut Counts) {
         let c = &self.chunks[chunk];
         if c.props.count > 0 {
             p.set_vertex_buffer(1, c.props.buf.slice(..));
-            for (k, _, r) in c.prop_runs.iter().filter(|r| r.1 || small) {
+            // How long a thing is that covers two and a half points of the picture from here.
+            let least = away.map_or(0.0, |d| d / self.quality.reach * 2.5 * 2.0 * (camera::FOV * 0.5).tan() / self.targets.as_ref().map_or(720.0, |t| t.size.1 as f32));
+            for (k, _, r, _) in c.prop_runs.iter().filter(|r| (r.1 || small) && r.3 >= least && (away.is_some() || !assets::kit().sizes[r.0 as usize].1)) {
                 self.thing(p, Model::COUNT + *k as usize, 0, level, r.clone(), n);
             }
         }
@@ -1266,6 +1280,17 @@ fn gap(p: Vec3, lo: Vec3, hi: Vec3) -> f32 {
     p.distance(p.clamp(lo, hi))
 }
 
+/// The longest side of a prop as it stands. Fields have no size here, for they give the far land its colours, and worn borders melt
+/// into the ground a little sooner than things that stand up.
+fn width(p: &Placed) -> f32 {
+    let kit = assets::kit();
+    let (half, flat) = kit.sizes[p.prop as usize];
+    if flat && kit.props[p.prop as usize].0 == "yard_bed" {
+        return f32::MAX;
+    }
+    let long = (half * p.inst.size().abs() * 2.0).max_element();
+    if flat { long.min(2.8) } else { long }
+}
 /// Closed loops of roundabout road.
 fn rings(w: &World) -> Vec<Vec<SegId>> {
     let mut out = vec![];

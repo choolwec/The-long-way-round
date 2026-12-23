@@ -186,3 +186,36 @@ The final pass went from 1.7 to 1.4 ms. The resolve pass did not change (2.8 to 
 The main drawing pass ("scene") takes about 1 ms longer (6.2 to 7.1 ms, high, busy city). That outweighs the 0.3 ms saved in the final pass. The worst frame is 24 to 34 ms, or 86 ms when the town adds streets.
 
 So the default stays at 720 lines, and the busy city needs about 1 ms back before this is packaged: in the busy city, high at 4x, high at night and both rain views are now under 60. Look first at the ground shader, then at the small things in yards and plots. It has not been measured which of them costs the most.
+
+**First saving, version 2.3.0** (commit f6407be, counted in the cloud and not yet timed on the laptop). Worn borders end at 1 km, small yard things at 2 km, and beds and borders throw no shadow. In five views of the busy city, triangles fell by 4 to 6 percent (high: 2.74 to 2.64 million) and draws by 6 to 10 percent (high: 2,019 to 1,892), and pictures looked the same.
+
+Merge by merge on the laptop (busy city, one run of 5 s a view, so 0.3 ms may be chance), the main drawing pass, high / street: before the merges 6.5 / 5.9 ms; with the first towers and yards 7.0 / 6.3; with homes 7.1 / 6.6; with the ground 7.0 / not measured. So the ground shader is not the cause.
+
+**Two more savings** (counted in the cloud, not yet timed on the laptop), each a commit of its own so that it can be measured and undone:
+
+| Commit | What | High, busy city: triangles, draws |
+|---|---|---|
+| f6407be | first saving, above | 2.64 million, 1,892 |
+| 244a9ec | props end where they would cover less than 2.5 points of the picture | 2.63 million, 1,857 |
+| e59ecc8 | trees over 1.1 km away have about half the triangles | 2.47 million, 1,857 |
+
+Together with the first, that is 10 percent fewer triangles and 8 percent fewer draws than 4935acb in the high view. Pictures before and after were compared in eight views, and the trees also enlarged four times; no difference was seen.
+
+**On the laptop, 23/12/2026** (busy city, 720 lines, frames a second):
+
+| | f6407be | f475679 |
+|---|---|---|
+| High | 60 | 64 |
+| Street | 60 | 61 |
+| High, 4x | 59 | 62 |
+| Street, 4x | 60 | 61 |
+| High, night | 56 | 61 |
+| Street, night | 59 | 60 |
+| High, rain | 60 | 62 |
+| Street, rain | 61 | 62 |
+
+At f475679 the main drawing pass takes 6.2 ms high and 6.7 ms in a street. Balanced gives 58 and Look first 52 to 55, so the default stays at 720 lines. Version 2.3.0 was built from this commit.
+
+Two years: 56 to 61 in one full run, and 50 to 60 in the street views in a second one, where 6b82c1d gave 46 to 65. Other programs were using the processor, so these figures are not to be trusted and need a quiet run. f6407be gave 60 to 63 there earlier.
+
+Since 6b82c1d the largest cost came from the second merges of towers, trees and yards together: about 0.65 ms high and 0.4 ms in a street.

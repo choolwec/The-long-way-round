@@ -1440,7 +1440,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lwr-audio"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "lwr-core",
  "rodio",
@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "lwr-city"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "glam",
  "lwr-core",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "lwr-core"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "glam",
  "lz4_flex",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "lwr-people"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "glam",
  "lwr-core",
@@ -1484,7 +1484,7 @@ dependencies = [
 
 [[package]]
 name = "lwr-render"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -1502,7 +1502,7 @@ dependencies = [
 
 [[package]]
 name = "lwr-traffic"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "glam",
  "lwr-core",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "lwr-world"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "glam",
  "lwr-core",
@@ -3068,7 +3068,7 @@ dependencies = [
 
 [[package]]
 name = "the-long-way-round"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "bytemuck",
  "egui",
