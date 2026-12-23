@@ -95,7 +95,7 @@ fn fine_ground(i: VOut, to: vec3f, dist: f32, far: bool) -> Surf {
                 k += smoothstep(0.78, 0.95, g.a) * 0.20 * close * step(0.5, a.b);
             }
             k *= 1.0 - smoothstep(0.66, 0.70, a.b) * 0.13;
-            s.albedo = mix(s.albedo * k, vec3f(0.30, 0.20, 0.125), 0.16 * smoothstep(0.45, 0.85, a.r) * (1.0 - wet));
+            s.albedo = mix(s.albedo * k, vec3f(0.30, 0.20, 0.125), 0.12 * smoothstep(0.45, 0.85, a.r) * (1.0 - wet));
             if (wet > 0.0) {
                 // Water stands in the hollows and mirrors the sky.
                 let pool = smoothstep(0.545, 0.60, a.r * 0.62 + a.g * 0.38) * smoothstep(0.992, 0.999, s.n.z);
@@ -166,7 +166,7 @@ fn fine_ground(i: VOut, to: vec3f, dist: f32, far: bool) -> Surf {
                 s.albedo *= 1.0 + near * ((g.r - 0.5) * 0.36 + 0.45 * smoothstep(0.80, 0.95, g.a) * step(0.45, a.g) - g.g * 0.22);
             }
             let pool = smoothstep(0.55, 0.60, a.g * 0.6 + a.b * 0.4);
-            s.albedo *= 1.0 - wet * mix(0.35, 0.6, pool);
+            s.albedo *= (1.0 + vec3f(-0.15, 0.03, 0.10) * G.jitter.w) * (1.0 - wet * mix(0.35, 0.6, pool));
             s.gloss = wet * mix(0.15, 0.9, pool);
         }
     }
@@ -213,27 +213,43 @@ fn fine_land(i: VOut, base: Surf, foot: f32, lod: f32, near: f32, close: f32) ->
         }
     }
     if (core < 1.0) {
-        // The strip beside a road is a little bluer, and stretches of land are greener or drier.
         let verge = i.col.a >= 0.995;
-        s.albedo *= select(vec3f(1.0), vec3f(0.92, 0.88, 1.0), verge) * mix(vec3f(0.50, 0.667, 0.616), vec3f(1.06, 0.90, 1.05), smoothstep(0.32, 0.66, far.g * 0.5 + a.r * 0.3 + a.b * 0.2));
-        // Red earth shows where the grass is thin.
-        var bare = smoothstep(0.52, 0.76, a.b * 0.42 + a.a * 0.26 + far.b * 0.32 + town * 0.20) * (0.45 + 0.55 * saturate(i.p.z * 0.18 - 0.45));
-        bare = saturate(bare + (0.5 - tuft) * 1.3 * near * bare);
-        // Fields: each its own shade, in rows, with a rough strip around it.
-        if (i.uv.x > 4.4 && !verge) {
-            let crop = smoothstep(4.4, 7.6, i.uv.x);
-            let q = vec2f(p.x * 0.93937 - p.y * 0.34290, p.x * 0.34290 + p.y * 0.93937);
-            let c = q / vec2f(210.0, 130.0);
-            let h = hash21(floor(c) + 0.5);
-            let e = (0.5 - abs(fract(c) - 0.5)) * vec2f(210.0, 130.0);
-            let rim = min(e.x, e.y) + (a.a - 0.5) * 5.0;
-            var k = 0.80 + 0.36 * fract(h * 7.0);
-            if (foot < 0.45) { k *= 1.0 + 0.24 * sin(select(q.x, q.y, h > 0.5) * 3.9 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.12, 0.45, foot)); }
-            s.albedo *= mix(1.0, k, crop * smoothstep(2.0, 4.0, rim));
-            s.albedo *= 1.0 - vec3f(0.30, 0.21, 0.36) * crop * (1.0 - smoothstep(1.5, 5.0, rim));
+        // Stretches of land are greener or drier, and red earth shows where the grass is thin.
+        var dry = far.g * 0.46 + a.r * 0.30 + a.b * 0.24;
+        var bare = saturate((a.b * 0.42 + a.a * 0.26 + far.b * 0.32 + town * 0.20) * 5.0 - 2.7) * (0.45 + 0.55 * saturate(i.p.z * 0.18 - 0.45));
+        var tint = vec3f(0.0);
+        if (town < 0.24) {
+            // Open country: the shades of the land run into each other, but by the water it stays green.
+            let open = 1.0 - town * 4.17;
+            s.albedo = mix(s.albedo, vec3f(0.205, 0.190, 0.080), 0.66 * open * saturate(i.p.z * 0.15 - 0.3));
+            // Scrub in the wilder parts, in clumps.
+            let wild = saturate(far.r * 3.0 + a.r * 2.0 - 2.1);
+            let scrub = open * saturate(a.a * 6.5 + tuft * 2.5 - 5.5 + 1.2 * wild) * (0.18 + 0.33 * wild) * (1.0 - bare);
+            s.albedo *= 1.0 - scrub;
+            dry -= scrub * 0.3;
+        } else {
+            // Gardens and lawns: a quieter green, worn in smaller places.
+            let lawn = saturate(min(town * 20.0 - 4.8, 3.3 - town * 7.1));
+            dry += lawn * ((a.a - far.g) * 0.28 - 0.03);
+            tint = vec3f(0.18, 0.02, 0.36) * lawn;
+            bare = max(bare, lawn * saturate(a.g * 4.4 + a.a * 2.7 - 4.3) * 0.9);
+            // Between small houses grass holds on in patches.
+            let grass = saturate(town * 7.1 - 2.3) * saturate(a.r * 3.2 + far.g * 2.1 + a.a * 1.8 - 3.0);
+            s.albedo = mix(s.albedo, vec3f(0.150, 0.158, 0.062), grass * 0.85);
+            bare *= 1.0 - 0.7 * grass;
         }
-        s.albedo = mix(s.albedo, red * (0.80 + 0.3 * a.g), bare * 0.52);
-        s.albedo *= (0.60 + tuft * 0.62 * (1.0 - bare * 0.65) + 0.20 * bare + a.g * 0.22 + (grain - 0.5) * 0.75) * (1.0 + vec3f(0.14, 0.06, 0.0) * smoothstep(0.55, 0.95, tuft));
+        // The strip beside a road is a little bluer.
+        s.albedo *= select(vec3f(1.0), vec3f(0.95, 0.88, 1.18), verge) * (mix(vec3f(0.56, 0.68, 0.66), vec3f(1.16, 0.96, 1.02), saturate(dry * 3.6 - 1.3)) + tint);
+        bare = saturate(bare + (0.5 - tuft) * 1.3 * near * bare);
+        var earth = 0.80 + 0.3 * a.g;
+        // A dozen metres around a field the plough has turned the soil, in its rows.
+        if (i.uv.x > 26.0) {
+            let soil = saturate((i.uv.x + (a.a - 0.5) * 16.0 - 27.0) * 0.11) * (0.75 + 0.15 * sin(i.uv.y * 4.4 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.08, 0.25, foot)));
+            bare = max(bare, soil);
+            earth -= 0.34 * soil;
+        }
+        s.albedo = mix(s.albedo, red * earth, bare * 0.58);
+        s.albedo *= (0.60 + tuft * 0.62 * (1.0 - bare * 0.65) + 0.20 * bare + a.g * 0.22 + (grain - 0.5) * 0.75) * (1.0 + vec3f(0.14, 0.06, 0.0) * saturate(tuft * 2.5 - 1.4));
         // Footpaths: two sets of lines far apart, bent by a slow pattern so that they wind, meet and never close to a ring.
         if (town < 0.7 && foot < 1.6 && i.p.z > 1.2 && !verge) {
             let bend = hills(p / 105.0 + 7.3) * vec3f(72.0, 0.69, 0.69);
@@ -251,22 +267,25 @@ fn fine_land(i: VOut, base: Surf, foot: f32, lod: f32, near: f32, close: f32) ->
         }
     }
     if (core > 0.0) {
-        // The middle of a town is paved, but soil and weeds come through.
-        let k = a.r * 0.47 + a.g * 0.27 + a.a * 0.14 + (tuft - 0.5) * 0.22 * near;
-        let paved = smoothstep(0.345, 0.385, k);
+        // The middle of a town is paved. Here and there, more so towards its edge, a slab is gone and soil and weeds come through.
         let seen = 1.0 - smoothstep(0.5, 2.0, foot);
-        var stone = srgb(vec3f(0.49, 0.475, 0.45)) * (0.80 + a.a * 0.34) * (1.0 + (grain - 0.5) * 0.4);
+        var stone = srgb(vec3f(0.49, 0.475, 0.45)) * (0.78 + a.a * 0.28 + a.b * 0.10) * (1.0 + (grain - 0.5) * 0.4);
+        var k = a.r * 0.47 + a.g * 0.27 + a.a * 0.14 + (tuft - 0.5) * 0.16 * near + core * 0.05;
         if (seen > 0.0) {
             let slab = abs(fract(p * 0.2) - 0.5);
-            let seam = saturate(1.0 - (0.5 - max(slab.x, slab.y)) * 5.0 / (0.05 + foot)) * seen;
-            stone *= (1.0 + (hash21(floor(p * 0.2)) - 0.5) * 0.14 * seen) * (1.0 - seam * 0.35);
-            stone = mix(stone, srgb(vec3f(0.30, 0.34, 0.20)), seam * smoothstep(0.5, 0.75, a.b) * near * 0.6);
+            let away = (0.5 - max(slab.x, slab.y)) * 5.0;
+            let seam = saturate(1.0 - away / (0.05 + foot)) * seen;
+            stone *= (1.0 + (hash21(floor(p * 0.2)) - 0.5) * 0.16 * seen) * (1.0 - seam * 0.35);
+            // Weeds root in the joints, and dust gathers beside them.
+            let worn = smoothstep(0.42, 0.66, a.b * 0.6 + a.g * 0.4) * near;
+            stone = mix(stone, vec3f(0.20, 0.160, 0.115), saturate(1.0 - away * 1.6 + (tuft - 0.5) * 1.2) * worn * 0.30);
+            stone = mix(stone, srgb(vec3f(0.31, 0.33, 0.22)), saturate(1.0 - away / (0.10 + 0.22 * tuft + foot)) * worn * smoothstep(0.35, 0.65, tuft) * 0.75);
+            k += (saturate(away * 0.8) - 0.6) * 0.05 * seen;
         }
-        stone = mix(stone, red * 0.95, 0.24 * smoothstep(0.5, 0.75, a.b * 0.5 + a.g * 0.5));
+        let paved = smoothstep(0.300, 0.330, k);
         if (paved < 1.0) {
-            let soil = saturate(1.0 - abs(k - 0.345) * 18.0) * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5;
-            let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * vec3f(0.78, 0.80, 0.88) * (0.8 + 0.4 * grain), saturate(soil));
-            stone = mix(weeds, stone, paved);
+            let weeds = mix(srgb(vec3f(0.385, 0.385, 0.285)) * (0.6 + 0.65 * tuft + (grain - 0.5) * 0.4), srgb(vec3f(0.52, 0.44, 0.36)) * (0.85 + 0.3 * grain), smoothstep(0.24, 0.31, k));
+            stone = mix(weeds, stone, paved * 0.88 + 0.12);
         }
         s.albedo = mix(s.albedo, stone, core * 0.94);
         s.gloss = wet * 0.7 * core * paved * smoothstep(0.52, 0.60, a.b * 0.6 + a.g * 0.4);
@@ -277,7 +296,8 @@ fn fine_land(i: VOut, base: Surf, foot: f32, lod: f32, near: f32, close: f32) ->
         s.albedo *= 1.0 - 0.45 * shore;
         s.gloss = max(s.gloss, shore * 0.35);
     }
-    s.albedo *= 1.0 - wet * 0.3;
+    // Dim light deepens colours, red ones most. Under a red sky earth would glow and grass turn brown.
+    s.albedo *= (1.0 + vec3f(-0.15, 0.03, 0.10) * G.jitter.w) * (1.0 - wet * 0.3);
     if (G.misc.y > 0.0) {
         let z = textureSampleLevel(zone_tex, clampy, p / 6000.0 + 0.5, 0.0);
         s.albedo = mix(s.albedo, srgb(z.rgb), z.a * G.misc.y);

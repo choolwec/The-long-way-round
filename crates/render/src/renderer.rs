@@ -200,7 +200,8 @@ pub struct Renderer {
     // Standing things.
     chunks: Vec<Chunk>,
     ground: Option<Ground>,
-    tiles: Vec<(Bag, Vec3, Vec3, u64)>,
+    /// Shape, box, and keys of its contents and of the fields around it.
+    tiles: Vec<(Bag, Vec3, Vec3, u64, u64)>,
     tile_ix: Vec<Bag>,
     apron: [Bag; 2],
     water: [Bag; 2],
@@ -575,33 +576,6 @@ impl Renderer {
         // Land follows the roads.
         if roads_changed {
             let ground = Ground::new(w, g);
-            let near: Vec<bool> = (0..ground::TILES * ground::TILES).map(|k| first || dirty.iter().any(|b| b.grow(70.0).overlaps(&Ground::tile_box(k)))).collect();
-            let tiles: Vec<Option<(Vec<Vert>, u64)>> = (0..ground::TILES * ground::TILES)
-                .into_par_iter()
-                .map(|k| {
-                    if !near[k] {
-                        return None;
-                    }
-                    let v = ground.tile(w, k % ground::TILES, k / ground::TILES);
-                    let mut h = std::collections::hash_map::DefaultHasher::new();
-                    bytemuck::cast_slice::<Vert, u8>(&v).hash(&mut h);
-                    let key = h.finish();
-                    Some((v, key))
-                })
-                .collect();
-            for (k, t) in tiles.into_iter().enumerate() {
-                let Some((t, key)) = t else { continue };
-                if self.tiles.get(k).is_some_and(|x| x.3 == key) {
-                    continue;
-                }
-                let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-                t.iter().for_each(|x| (lo, hi) = (lo.min(x.pos.into()), hi.max(x.pos.into())));
-                if self.tiles.len() <= k {
-                    self.tiles.push((Bag::new(d, v, t.len() as u64 * 24), lo, hi, key));
-                }
-                self.tiles[k].0.set(d, q, &t);
-                (self.tiles[k].1, self.tiles[k].2, self.tiles[k].3) = (lo, hi, key);
-            }
             if first {
                 let a = ground.apron(w);
                 self.apron[0].set(d, q, &a.v);
@@ -633,7 +607,11 @@ impl Renderer {
             let mut near: std::collections::HashMap<(i32, i32), Vec<Obb>> = Default::default();
             let square = |p: Vec2| ((p.x / 32.0).floor() as i32, (p.y / 32.0).floor() as i32);
             let mut by: Vec<Yards> = (0..CHUNKS * CHUNKS).map(|_| Yards::default()).collect();
+            let mut fields: Vec<Obb> = vec![];
             for y in all {
+                if worn && y.obb.half.x > 12.0 && y.parts.far.iter().flatten().any(|p| p.style == crate::yards::CROPS) {
+                    fields.push(y.obb);
+                }
                 let c = &mut by[chunk_of(y.at)];
                 c.key = hash3(c.key, y.obb.c.x.to_bits() as u64 ^ (y.obb.dir.x.to_bits() as u64) << 32, hash2(y.obb.c.y.to_bits() as u64, y.obb.half.x.to_bits() as u64));
                 for s in 0..SHAPES {
@@ -671,6 +649,40 @@ impl Renderer {
                     }
                 }
                 x.yards = y;
+            }
+            // The land shows where the plough has turned beyond the edge of a field.
+            let ground = self.ground.as_ref().unwrap();
+            let moved: Vec<bool> = (0..ground::TILES * ground::TILES).map(|k| first || roads_changed && dirty.iter().any(|b| b.grow(70.0).overlaps(&Ground::tile_box(k)))).collect();
+            let tiles: Vec<Option<(Vec<Vert>, u64, u64)>> = (0..ground::TILES * ground::TILES)
+                .into_par_iter()
+                .map(|k| {
+                    let bb = Ground::tile_box(k).grow(ground::TURNED + 32.0);
+                    let fields: Vec<Obb> = fields.iter().filter(|o| bb.contains(o.c)).copied().collect();
+                    let turned = fields.iter().fold(0, |h, o| hash3(h, (o.c.x.to_bits() as u64) << 32 | o.c.y.to_bits() as u64, (o.dir.x.to_bits() as u64) << 32 | o.half.x.to_bits() as u64));
+                    if !moved[k] && self.tiles.get(k).is_some_and(|x| x.4 == turned) {
+                        return None;
+                    }
+                    let v = ground.tile(w, g, k % ground::TILES, k / ground::TILES, &fields);
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    bytemuck::cast_slice::<Vert, u8>(&v).hash(&mut h);
+                    Some((v, h.finish(), turned))
+                })
+                .collect();
+            for (k, t) in tiles.into_iter().enumerate() {
+                let Some((t, key, turned)) = t else { continue };
+                if let Some(x) = self.tiles.get_mut(k) {
+                    x.4 = turned;
+                    if x.3 == key {
+                        continue;
+                    }
+                }
+                let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+                t.iter().for_each(|x| (lo, hi) = (lo.min(x.pos.into()), hi.max(x.pos.into())));
+                if self.tiles.len() <= k {
+                    self.tiles.push((Bag::new(d, v, t.len() as u64 * 24), lo, hi, key, turned));
+                }
+                self.tiles[k].0.set(d, q, &t);
+                (self.tiles[k].1, self.tiles[k].2, self.tiles[k].3) = (lo, hi, key);
             }
             let taken = |p: Vec2| near.get(&square(p)).is_some_and(|v| v.iter().any(|o| o.distance(p) < 2.0));
             let wild = ground::trees(w, g, self.ground.as_ref().unwrap(), &taken);
@@ -823,7 +835,15 @@ impl Renderer {
         let far_m = self.far_shadow.map_or(near_m, |f| f.2);
         let reach = self.quality.reach;
         // Shade is lit by the whole street and not only by blue sky.
-        let street = |c: Vec3| c.lerp(vec3(1.12, 1.03, 0.98) * c.dot(vec3(0.35, 0.45, 0.20)), 0.42 * (1.0 - l.night));
+        // Under a red sky much of that street is still in plain daylight, so grass stays green and earth keeps its own brown.
+        let red = if self.fine() {
+            let of = |c: Vec3| (c.x - c.z) / c.x;
+            (of(l.horizon) * 1.4).max((of(l.sun) - 0.2) * 1.7 * (1.0 - l.night) * (1.0 - l.cloud)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let grey = |c: Vec3| c.dot(vec3(0.35, 0.45, 0.20));
+        let street = |c: Vec3| c.lerp(vec3(1.12, 1.03, 0.98).lerp(vec3(1.23, 1.25, 1.24), red) * grey(c), (0.42 * (1.0 - l.night)).max(0.90 * red));
         let (below, above) = (street(l.bounce), street(l.horizon.lerp(l.zenith, 0.55)));
         let clear = 1.0 - { let t = ((l.fog - 0.0002) / 0.001).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
         let g = Globals {
@@ -834,12 +854,12 @@ impl Renderer {
             shadow: [near_m, far_m],
             cam: eye.extend(view.time),
             sun: l.dir.extend(l.strength),
-            sun_col: l.sun.extend(l.night),
+            sun_col: l.sun.lerp(vec3(1.17, 0.96, 0.72) * grey(l.sun), 0.60 * red).extend(l.night),
             zenith: l.zenith.extend(l.cloud),
             horizon: l.horizon.extend(l.fog),
             ground: l.bounce.extend(view.weather.y),
             screen: Vec4::new(inner.x, inner.y, 1.0 / inner.x, 1.0 / inner.y),
-            jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
+            jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, red),
             misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
             look: cam.forward().extend(view.weather.y),
             fine: Vec4::new(self.fine() as u32 as f32, 2.0 * (camera::FOV * 0.5).tan() / inner.y, low, clear),
@@ -1001,7 +1021,7 @@ impl Renderer {
                     mesh_draw(&mut p, &self.chunks[*i].detail, &mut n);
                 }
             }
-            for (b, lo, hi, _) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
+            for (b, lo, hi, ..) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
                 let d = gap(eye, *lo, *hi);
                 p.set_pipeline(if self.fine() && d > 160.0 { &self.pipes.stat_far } else { &self.pipes.stat });
                 let lod = [500.0, 1500.0, 3200.0].iter().filter(|x| d > **x * reach).count();

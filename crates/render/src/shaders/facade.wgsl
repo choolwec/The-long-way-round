@@ -954,8 +954,8 @@ fn fine_roof(i: VOut, to: vec3f, dist: f32, far: bool) -> Surf {
         case 17u: {
             let walk = min(min(abs(q.x), abs(q.y)), abs(length(q) - 9.0) + 0.35);
             let path = max(1.0 - smoothstep(1.2, 1.35 + foot, walk + (fine.a - 0.5) * 0.3), 1.0 - smoothstep(1.0, 1.15 + foot, rim + (fine.a - 0.5) * 0.3));
-            let turf = i.col * (0.62 + dirt.r * 0.45 + fine.a * 0.42 + (fine.r - 0.5) * 0.3);
-            let dry = mix(turf, vec3f(0.36, 0.27, 0.10) * (0.7 + 0.5 * fine.r), 0.5 * smoothstep(0.5, 0.8, dirt.b));
+            let turf = i.col * vec3f(1.14, 0.92, 1.15) * (0.62 + dirt.r * 0.45 + fine.a * 0.42 + (fine.r - 0.5) * 0.3);
+            let dry = mix(turf, vec3f(0.36, 0.27, 0.10) * (0.7 + 0.5 * fine.r), 0.75 * smoothstep(0.42, 0.68, dirt.b * 0.6 + dirt.a * 0.4));
             s.albedo = mix(dry, i.col2 * (0.82 + dirt.g * 0.3) * (0.85 + 0.3 * fine.r), path);
         }
         case 18u: {

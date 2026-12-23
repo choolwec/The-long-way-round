@@ -12,13 +12,20 @@ The first version was measured on the laptop with an integrated Radeon: drawing 
 - What is the same for the whole picture (light in the shade, thickness of the air) is worked out once by the processor, in `G.shade` and `G.fine`.
 - The size of a pixel on the ground comes from the distance and the angle, and not from derivatives.
 
+## The third round, from pictures on the laptop
+
+- **Paving in town**: bare places are rare and small, in dull olive and grey-brown. Weeds and dust follow the joints between slabs. The strip behind a pavement is trodden grey between offices and works (`town` in `Wear::segment`), and red dust beside other roads is weaker.
+- **Open country**: rows are gone from the land. Only a dozen metres around a real field show turned soil in faint rows, that end at 0.25 m to a pixel, and nothing of it comes near a road or between two fields. The rest is dry grass, thin soil, scrub in clumps and the footpaths.
+- **Lawns**: a quieter green with straw and worn places a few metres wide, parks included. Between small houses grass now holds on in patches.
+- **Red skies**: light in the shade is nearly neutral and a quarter brighter while the horizon is red, sunlight is a little yellower, and land and dirt roads give up some red. `red` in `Renderer::draw` says how red the horizon or the sunlight is: 1 at sunset, a little at eight in the morning, 0 in the middle of the day and in the night. The sky itself has not changed.
+
 ## The switch
 
 - `G.fine.x` in the shaders is 1 when the fine parts are drawn. `Renderer::fine()` decides: **on** when at least one detailed model is loaded **and** ambient occlusion is on.
 - So "Detailed models" off, `LWR_DETAIL=0`, or a build without model files draws the old picture. Compared with the build before this work, it was the same to the last pixel in 13 views, by day, in the evening, at night, in rain and with an overlay.
 - The watch over frame times turns ambient occlusion off at its step 4, and the fine parts go with it. The change can be seen, but it happens once and not back and forth. If the laptop gets there often, a smaller step to try first is to keep occlusion and drop only the fine parts.
 - The graphics choice "Feel first" is also the default, so it does not turn anything off by itself. To make it do so, `Watch::apply` in `shell.rs` would set one more field of `Quality`, read in `Renderer::fine()`.
-- `G.fine.y` is the width of a pixel one metre away, `G.fine.z` how low the sun is (0 to 1), `G.fine.w` 1 in clear air and 0 in fog.
+- `G.fine.y` is the width of a pixel one metre away, `G.fine.z` how low the sun is (0 to 1), `G.fine.w` 1 in clear air and 0 in fog. `G.jitter.w` is how red the sky is (0 to 1).
 
 ## Cost on a Radeon, without having one
 
@@ -28,8 +35,9 @@ Mesa can compile shaders for a Radeon that is not there. These are its estimates
 |---|---|---|---|---|
 | Tar | 921 | 1,499 | 906 | 1,018 |
 | Paving | 998 | 1,765 | 1,127 | 1,215 |
-| Grass | 1,256 | 2,911 | 1,202 | 1,744 |
-| Open ground in the middle of town | 1,256 | 3,761 | 1,276 | 1,494 |
+| Open country | 1,256 | 2,911, more in rows | 1,326 | 1,838 |
+| Lawns, earth between houses | 1,256 | 2,911 | 1,343 | 1,888 |
+| Open ground in the middle of town | 1,256 | 3,761 | 1,277 | 1,572 |
 | Wall of a house, away from a window | 2,062 | 4,946 | 1,889 | 1,103 |
 | Window of a house, at most | 2,062 | 4,946 | 1,889 | 3,058 |
 | Window of an office, at most | 1,826 | 3,573 | 1,804 | 2,472 |
@@ -111,7 +119,8 @@ To tell pixels from shapes, make the window small: what does not get faster is n
 
 ## Things to know when changing the look
 
-- `ground::land` puts the share of ploughed land in the unused texture coordinate of the ground mesh. `fine_land` draws rows on the same 210 by 130 m patches as `ground::field`: change both together.
+- `ground::turned` puts two things in the unused texture coordinates of the ground mesh: how near the closest field is (40 at its edge, 0 from 40 m away) and the place across its rows. Fields are the yards with a floor of `yards::CROPS` and more than 24 m deep. So the pieces of ground are made after the yards, and again when a field near them comes or goes.
+- `fine_land` treats built-up shares below 0.24 as open country, about 0.3 as gardens and lawns, about 0.5 as earth between small houses and from 0.6 as paved. They are the numbers in `ground::land`.
 - The numbers of `ground::Mark` are the cases in `fs_wear`.
 - Doors and windows stand where the plain ones do. A new facade number needs a case in `plain_front` and in `opening`, or it is drawn as bare wall.
 - The far branch of `fine_front` and the near one must give the same picture where `near` is 0. To check, let the near one run everywhere and compare a view from far away.

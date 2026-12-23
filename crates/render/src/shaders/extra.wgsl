@@ -227,7 +227,8 @@ struct WearOut {
     return o;
 }
 const DUST_ON_TAR = vec3f(2.9, 1.75, 1.05);
-const DUST_ON_GRASS = vec3f(1.85, 1.10, 1.22);
+const DUST_ON_GRASS = vec3f(1.60, 1.08, 1.30);
+const PAVED_GRASS = vec3f(0.98, 0.99, 1.32);
 @fragment fn fs_wear(i: WearOut) -> @location(0) vec4f {
     let to = i.p - G.cam.xyz;
     let dist = length(to);
@@ -287,9 +288,12 @@ const DUST_ON_GRASS = vec3f(1.85, 1.10, 1.22);
         case 5u: {
             // Red earth between the road and the grass, thrown over the edge of the tar.
             let n = broad(i.p.xy, 17.0, lod);
-            if (i.at.x > 0.0) {
+            if (i.at.x > 0.0 && i.size.y > 0.5) {
+                // Between offices the strip is trodden to grey dust.
+                k = mix(vec3f(1.0), PAVED_GRASS * (0.80 + 0.40 * n.a), 0.55 + 0.40 * smoothstep(0.65, 0.35, n.r));
+            } else if (i.at.x > 0.0) {
                 let m = 1.0 - smoothstep(0.25, 1.9, i.at.x - 1.1 * i.size.x + (n.r - 0.5) * 2.6 + (n.a - 0.5) * 0.9);
-                k = mix(vec3f(1.0), DUST_ON_GRASS * (0.86 + 0.28 * n.a), m * 0.85);
+                k = mix(vec3f(1.0), DUST_ON_GRASS * (0.86 + 0.28 * n.a), m * 0.68);
             } else {
                 let m = smoothstep(-0.85, 0.05, i.at.x + (n.r - 0.5) * 1.3 + (n.a - 0.5) * 0.5) * dry;
                 k = mix(vec3f(1.0), DUST_ON_TAR * (0.8 + 0.4 * n.a), m * 0.55 * (1.0 - i.size.x));
