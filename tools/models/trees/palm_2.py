@@ -59,7 +59,7 @@ def level(count, fingers, sides, rings, thick, dead, seed=8, height=6.3, lean=-0
 
 if __name__ == "__main__":
     close = level(22, 15, 10, 30, 0.022, 7).occlude(0.45, reach=0.9, rays=20)
-    near = level(14, 9, 5, 4, 0, 4).occlude(0.35, reach=0.9, rays=20).paint(lambda p, n, c, k: shade(c, 0.84))
-    far = level(14, 1, 3, 1, 0, 0).paint(lambda p, n, c, k: shade(c, 0.8))
+    near = level(15, 9, 5, 4, 0, 4, wide=1.2).occlude(0.35, reach=0.9, rays=20).paint(lambda p, n, c, k: shade(c, 0.84))
+    far = level(14, 1, 3, 1, 0, 0, wide=1.2).paint(lambda p, n, c, k: shade(c, 0.77))
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", "palm_2", close=close, near=near, far=far)

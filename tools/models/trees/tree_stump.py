@@ -50,8 +50,8 @@ def stump(sides, rings, shoot):
 
 
 close = stump(28, 9, 26).occlude(0.55, reach=0.35, rays=24)
-near = stump(11, 3, 9).occlude(0.5, reach=0.35, rays=24)
+near = stump(9, 1, 5).occlude(0.5, reach=0.35, rays=24)
 far = Tree()
-far.limb([(0, 0, -0.03), (0, 0, 0.12), (0, 0, 0.47)], [0.55, 0.35, 0.29], lambda p, t: shade(BARK, 0.6 + 0.4 * t), sides=7, tip=False)
-far.poly([Vector((0.29 * math.cos(i / 7 * math.tau), 0.29 * math.sin(i / 7 * math.tau), 0.475)) for i in range(7)], [mix(CUT, RING, 0.35)] * 7, UP, mat="bark")
+far.limb([(0, 0, -0.03), (0, 0, 0.12), (0, 0, 0.47)], [0.55, 0.35, 0.29], lambda p, t: shade(BARK, 0.86 + 0.36 * t), sides=6, tip=False)
+far.poly([Vector((0.29 * math.cos(i / 6 * math.tau), 0.29 * math.sin(i / 6 * math.tau), 0.475)) for i in range(6)], [mix(CUT, RING, 0.35)] * 6, UP, mat="bark")
 save("trees", "tree_stump", close=close, near=near, far=far)

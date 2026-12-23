@@ -83,7 +83,17 @@ def aloe(count, steps, teeth, both, rows, sides):
 
 
 close = aloe(26, 6, True, True, 13, 9).occlude(0.45, reach=0.35, rays=20)
-near = aloe(20, 3, False, True, 0, 5).occlude(0.35, reach=0.35, rays=20)
-far = aloe(13, 1, False, True, 0, 3)
+near = aloe(16, 2, False, True, 0, 4).occlude(0.35, reach=0.35, rays=20)
+# Far: one face for each leaf, seen from both sides, and four plain candles.
+far = Tree()
+for i in range(13):
+    t, a = i / 12, i * 2.399963
+    d = Vector((math.cos(a), math.sin(a), 0.0))
+    s, rise = Vector((-d.y, d.x, 0)) * 0.11, math.radians(74 - 60 * t)
+    n = (UP + d * 0.4).normalized()
+    far.poly([UP * 0.02 - s, UP * 0.02 + s, d * math.cos(rise) * 0.68 + UP * (0.06 + 0.62 * math.sin(rise))], [shade(mix(DEEP, GREEN, 0.3), 0.55)] * 2 + [shade(GREEN, 0.62)], n, both=0.72)
+for x, y, z, high in ((0.04, 0.0, 1.0, 0.5), (0.19, 0.11, 0.8, 0.36), (-0.17, 0.08, 0.9, 0.36), (0.02, -0.2, 0.85, 0.36)):
+    far.limb([(x, y, z), (x, y, z + high)], [0.07, 0.012], lambda p, t: mix(YOLK, RED, 0.35 + 0.65 * t), sides=3, mat="matte", tip=False)
+far.limb([(0, 0, 0.1), (0.04, 0, 1.05)], [0.03, 0.02], 0x8a6a4c, sides=3, mat="leaf", tip=False)
 print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
 save("trees", "tree_aloe", close=close, near=near, far=far)
