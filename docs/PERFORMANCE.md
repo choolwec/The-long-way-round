@@ -170,4 +170,19 @@ Busy city, laptop on mains power, 5 s a view, frames a second:
 
 The final pass went from 1.7 to 1.4 ms. The resolve pass did not change (2.8 to 2.9 ms).
 
-**Not measured yet:** the models and ground merged after this (towers, flats, plots, far trees, gardens, ground). Triangles in twelve views are 1.5 to 3.6 million, and draws rose by about 170 to 300 a view. Measure on the laptop with `--bench` before packaging, and compare with the 58 to 81 frames a second of 2.2.0.
+**After the merge of the new towers, flats, plots, far trees, gardens and ground** (commit 681aa6e, all 18 parts, both cities, default size of 720 lines unless named). Frames a second, 2.2.0 first:
+
+| | Busy city | Two years |
+|---|---|---|
+| High | 65, now 61 | 66, now 62 |
+| Street | 65, now 62 | 61, now 63 |
+| High, 4x | 64, now 59 | 63, now 64 |
+| High, night | 62, now 58 | 64, now 62 |
+| Street, night | 64, now 60 | 64, now 60 |
+| High, rain | 64, now 58 | 66, now 63 |
+| High, Balanced | 61, now 56 | 62, now 56 |
+| High, Look first | 58, now 54 | 59, now 56 |
+
+The main drawing pass ("scene") takes about 1 ms longer (6.2 to 7.1 ms, high, busy city). That outweighs the 0.3 ms saved in the final pass. The worst frame is 24 to 34 ms, or 86 ms when the town adds streets.
+
+So the default stays at 720 lines, and the busy city needs about 1 ms back before this is packaged: in the busy city, high at 4x, high at night and both rain views are now under 60. Look first at the ground shader, then at the small things in yards and plots. It has not been measured which of them costs the most.
