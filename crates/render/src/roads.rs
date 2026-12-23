@@ -477,7 +477,7 @@ impl Maker<'_> {
                 let by_kerb = body.at(s) + (left_of(d) * (edge + 0.4)).extend(if rt.has_pavement() { KERB } else { 0.0 });
                 self.sign(foot, by_kerb, d, stop, out);
             }
-            if link.len > 70.0 && rt.has_pavement() && node.crossing && node.segs().len() > 2 && rt.class != RoadClass::Local && !matches!(node.control, Control::Signals(_)) && !bridge {
+            if link.len > 70.0 && rt.has_pavement() && node.crossing && node.segs().len() > 2 && !matches!(node.control, Control::Signals(_)) && !bridge {
                 let s = body.len() - 21.0;
                 let (p, d) = if k == 0 { (body.at(s), body.dir(s)) } else { (body.at(21.0), -body.dir(21.0)) };
                 let edge = if k == 0 { rt.carriageway().0 } else { rt.carriageway().1 };
