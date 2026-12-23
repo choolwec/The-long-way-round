@@ -62,10 +62,11 @@ def build(fine, picture=picture):
         m.tube((-0.1, y, Z1 - 0.8), (-2.3, y, 0.1), 0.06, "metal", 0x6f767a, sides=6 if fine else 3)
         m.tube((-0.1, y, 2.2), (-1.7, y, 1.0), 0.04, "metal", 0x6f767a, sides=5 if fine else 3)
         m.box((-1.1, y, 0.08), (2.9, 0.3, 0.16), "concrete", 0x9c968c, bevel=b)
+    for y0, y1 in ((-3.8, 0), (0, 3.8)):
+        k = 5 if fine else 3
+        m.tube((-0.1, y0, 1.8), (-0.1, y1, 6.0), 0.035, "metal", 0x6f767a, sides=k, caps=fine)
+        m.tube((-0.1, y1, 1.8), (-0.1, y0, 6.0), 0.035, "metal", 0x6f767a, sides=k, caps=fine)
     if fine:
-        for y0, y1 in ((-3.8, 0), (0, 3.8)):
-            m.tube((-0.1, y0, 1.8), (-0.1, y1, 6.0), 0.035, "metal", 0x6f767a, sides=5)
-            m.tube((-0.1, y1, 1.8), (-0.1, y0, 6.0), 0.035, "metal", 0x6f767a, sides=5)
         for i in range(5):
             m.box((0.02, 0, 2.2 + i * 0.95), (0.08, 2 * W, 0.08), "metal", 0x6f767a)
     m.box((0.75, 0, 1.35), (0.75, 2 * W, 0.06), "metal", 0x868c90)
