@@ -8,7 +8,7 @@ from mathutils import noise
 FAR, NEAR, CLOSE = 0, 1, 2
 NAVY, STEEL, DARK, WHITE = 0x2c3e50, 0x9aa0a4, 0x2a2c2e, 0xeceae2
 # Dark enough by day to pass for curtains, and lit rooms at night.
-LIT = [0x6a5e4a, 0x5f5442, 0x71634b, 0x5a6064]
+LIT = [0x6b5b42, 0x5f523c, 0x725f42, 0x586066]
 # Letters that are pale by day and lit at night.
 GLOW = 0xa89c78
 GLASS = [0x1c262c, 0x222e34, 0x182024, 0x26343a]
@@ -86,7 +86,13 @@ class M(Kit):
             elif s == "d":
                 self.poly([(*A, z0), (*D, z0), (*C, z0), (*B, z0)], mat, col)
             else:
-                self.poly(up(*{"r": (A, B), "f": (B, C), "l": (C, D), "b": (D, A)}[s]), mat, col)
+                p, q = {"r": (A, B), "f": (B, C), "l": (C, D), "b": (D, A)}[s]
+                # Tall faces are cut near their ends, so that the shade there does not spread over the whole height.
+                zs = [z0, z0 + 0.8, z1 - 0.8, z1] if self.lod and z1 - z0 > 3.5 else [z0, z1]
+                if len(zs) == 2:
+                    self.poly(up(p, q), mat, col)
+                else:
+                    self.sheet([[(*p, z), (*q, z)] for z in zs], mat, col)
         return self
 
     def bar(self, a, b, w, h, mat, col, ends=False, up=(0, 0, 1)):
@@ -149,7 +155,7 @@ class M(Kit):
         e = 0.05
         if kind in ("win", "arch", "glaze"):
             m, c = self._pane(op[6] if len(op) > 6 else 0.33)
-        elif kind in ("void", "archhole"):
+        elif kind in ("void", "hole", "archhole"):
             m, c = "matte", 0x201f1e
         else:
             m, c = "matte", op[5]
@@ -211,6 +217,8 @@ class M(Kit):
         across = op[7] if len(op) > 7 else max(1, round((a1 - a0) / 1.1))
         up = op[8] if len(op) > 8 else 1
         m, c = self._pane(lit)
+        if m == "lamp" and a1 - a0 > 2.4:
+            c = shade(c, 0.75)
         self.poly(back, m, c)
         t = 0.035 if kind == "glaze" else 0.055
         front = -d + 0.05
@@ -436,7 +444,8 @@ class M(Kit):
                 for g in (1, -1):
                     q = [mid[j], mid[j + 1], mid[j + 1] + s * g * w1 + drop * w1, mid[j] + s * g * w0 + drop * w0]
                     self.poly(q if g < 0 else q[::-1], "leaf", c)
-                    self.poly(q[::-1] if g < 0 else q, "leaf", shade(c, 0.7))
+                    if self.lod:
+                        self.poly(q[::-1] if g < 0 else q, "leaf", shade(c, 0.7))
         return self
 
     def ac(self, at, turn=0.0):

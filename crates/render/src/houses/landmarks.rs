@@ -12,6 +12,11 @@ fn made(kind: SiteKind) -> Made {
         SiteKind::University => ([22.0, 30.0], 0x9c8a6a, &[("landmark_university", -14.6, 0.0, false), ("landmark_university_wing", 6.8, 23.6, false), ("landmark_university_wing", 6.8, -23.6, true), ("landmark_university_court", 7.6, 0.0, false)]),
         SiteKind::School => ([14.0, 23.0], 0x9c8a6a, &[("landmark_school", 0.0, 0.0, false)]),
         SiteKind::BusStation => ([17.0, 27.0], 0x86837d, &[("landmark_busstation", 0.0, 0.0, false)]),
+        SiteKind::FireStation => ([10.0, 13.0], 0x98928a, &[("landmark_firestation", 0.0, 0.0, false)]),
+        SiteKind::Offices => ([17.0, 24.0], 0xa8a298, &[("landmark_offices", 0.0, 0.0, false)]),
+        // Smoke rises where the scene puts it: the chimneys must not move.
+        SiteKind::Factory => ([28.0, 37.0], 0x8f8a82, &[("landmark_factory", -8.6, -11.7, false), ("landmark_factory_yard", 0.0, 26.0, false), ("landmark_factory_front", 20.5, -12.0, false)]),
+        SiteKind::Depot => ([23.0, 35.0], 0x8f8a82, &[("landmark_depot", 2.0, -11.0, false), ("landmark_depot_yard", 1.0, 24.6, false)]),
         _ => ([1.0; 2], 0, &[]),
     }
 }
