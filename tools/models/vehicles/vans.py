@@ -13,7 +13,7 @@ class Van:
     wheels_at, tyre, tyre_half, arch = (-1.70, 1.72), 0.34, 0.11, 0.41
     wheel_style = dict(style="cover", rim=0.64, spokes=7, col=0xa9adb0)
     cab_window = [(1.58, 1.18), (0.62, 1.18), (0.62, 1.80), (1.02, 1.80)]
-    quarter = [(1.90, 1.13), (1.66, 1.16), (1.12, 1.76), (1.18, 1.76)]
+    quarter = [(1.75, 1.18), (1.66, 1.18), (1.30, 1.58)]
     windows = []  # more side windows: (side, outline), side 0 for both
     glass_z = (1.165, 1.90)
     screen_from = 0.7
@@ -84,7 +84,7 @@ class Van:
             s, g = inlay(s, prism(rounded(w, 0.05, n), "y", a, b), "glass", GLASS, inn, wall)
             k.join(g)
         y0, y1 = 0.81, 0.73
-        s, g = inlay(s, prism(rounded([(-y0, z0), (y0, z0), (y1, z1), (-y1, z1)], 0.10, n), "x", self.screen_from, 3), "glass", GLASS, (lambda x, y, z: (x - 0.008, y, z - 0.008)) if hi else None, wall)
+        s, g = inlay(s, prism(rounded([(-y0, z0), (y0, z0), (y1, z1), (-y1, z1)], 0.10, n), "x", self.screen_from, 3), "glass", GLASS, (lambda x, y, z: (x - 0.014, y, z)) if hi else None, wall)
         k.join(g)
         for w in self.back_windows:
             s, g = inlay(s, prism(rounded(w, 0.06, n), "x", -4, -2.3), "glass", GLASS, (lambda x, y, z: (x + 0.012, y, z)) if hi else None, wall)
@@ -92,7 +92,7 @@ class Van:
         for sd in (1, -1):
             m = lambda pts: [(y * sd, z) for y, z in pts]
             ind = "indicatorleft" if sd > 0 else "indicatorright"
-            s, g = inlay(s, prism(rounded(m(self.head), 0.03, n - 1), "x", self.head_from, 4), "headlamp", HEAD_DIM, (lambda x, y, z: (x - 0.010, y * 0.993, z - 0.004)) if hi else None, wall)
+            s, g = inlay(s, prism(rounded(m(self.head), 0.03, n - 1), "x", self.head_from, 4), "headlamp", HEAD_DIM, (lambda x, y, z: (x - 0.012, y * 0.993, z)) if hi else None, wall)
             g, a = split(g, prism(m(self.amber), "x", 1, 4))
             k.join(g).join(tint(a, ind, AMBER))
             for y, z, r in self.glasses if hi else self.glasses[:1]:

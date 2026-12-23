@@ -113,10 +113,10 @@ class Car:
             high, g = inlay(high, prism(rounded(w, 0.045, n), "y", -1.5, 1.5), "glass", GLASS, (lambda x, y, z: (x, y * 0.985, z)) if hi else None, wall)
             if not (hi and i == self.open_window):
                 k.join(g)
-        high, g = inlay(high, prism(rounded(self.windscreen, 0.07, n), "x", self.windscreen_from, 3), "glass", GLASS, (lambda x, y, z: (x - 0.006, y, z - 0.007)) if hi else None, wall)
+        high, g = inlay(high, prism(rounded(self.windscreen, 0.07, n), "x", self.windscreen_from, 3), "glass", GLASS, (lambda x, y, z: (x - 0.012, y, z)) if hi else None, wall)
         k.join(g)
         if self.back_window:
-            high, g = inlay(high, prism(rounded(self.back_window, 0.06, n), "x", -3, self.back_from), "glass", GLASS, (lambda x, y, z: (x + 0.008, y, z - 0.004)) if hi else None, wall)
+            high, g = inlay(high, prism(rounded(self.back_window, 0.06, n), "x", -3, self.back_from), "glass", GLASS, (lambda x, y, z: (x + 0.012, y, z)) if hi else None, wall)
             k.join(g)
         if self.frame and self.frame_black:
             high, g = split(high, both(prism(self.frame, "y", self.wide - 0.30, 1.5)))
@@ -125,7 +125,7 @@ class Car:
         for s in (1, -1):
             m = lambda pts: [(y * s, z) for y, z in pts]
             ind = "indicatorleft" if s > 0 else "indicatorright"
-            low, g = inlay(low, prism(rounded(m(self.head), 0.025, n - 1), "x", self.head_from, 3), "headlamp", HEAD_DIM, (lambda x, y, z: (x - 0.008, y * 0.992, z - 0.003)) if hi else None, wall)
+            low, g = inlay(low, prism(rounded(m(self.head), 0.025, n - 1), "x", self.head_from, 3), "headlamp", HEAD_DIM, (lambda x, y, z: (x - 0.010, y * 0.992, z)) if hi else None, wall)
             g, a = split(g, prism(m(self.head_amber), "x", 1, 3))
             k.join(g).join(tint(a, ind, AMBER))
             for y, z, r in self.glasses:

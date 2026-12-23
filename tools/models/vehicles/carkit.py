@@ -353,7 +353,7 @@ def grooves(solid, view, *outlines, wide=0.012, deep=None, col=0x0c0d0e):
         closed = pts[0] == pts[-1]
         ps = pts[:-1] if closed else pts
         for s in (1, -1) if view == 0 else (view,) if axis == "y" else (-1 if view == "back" else 1,):
-            a, b = deep * s, 9 * s
+            a, b = deep if view == "back" else deep * s, 9 * s
             solid, strip = split(solid, slot(ps, axis, min(a, b), max(a, b), wide, closed))
             out.join(tint(strip, "matte", col))
     return solid, finish(out)

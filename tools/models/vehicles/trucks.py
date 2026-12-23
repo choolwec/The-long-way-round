@@ -54,7 +54,7 @@ class Cab:
         if not (hi and self.open_window):
             k.join(g)
         y0, y1 = W - 0.13, W - 0.19
-        s, g = inlay(s, prism(rounded([(-y0, lo + 0.0), (y0, lo + 0.0), (y1, up + 0.04), (-y1, up + 0.04)], 0.10, n), "x", -0.75, 1), "glass", GLASS, (lambda x, y, z: (x - 0.012, y, z - 0.004)) if hi else None, wall)
+        s, g = inlay(s, prism(rounded([(-y0, lo + 0.0), (y0, lo + 0.0), (y1, up + 0.04), (-y1, up + 0.04)], 0.10, n), "x", -0.75, 1), "glass", GLASS, (lambda x, y, z: (x - 0.014, y, z)) if hi else None, wall)
         k.join(g)
         # Grille, bumper with the lamps in it.
         s, g = inlay(s, prism(rounded(self.grille, 0.05, n), "x", -0.35, 1), "matte", BLACK, (lambda x, y, z: (x - 0.03, y, z)) if hi else None, wall)
@@ -81,7 +81,7 @@ class Cab:
         if hi:
             for i in range(5):
                 z = g0 + (g1 - g0) * (i + 0.5) / 5
-                k.sweep([skin.front(y * gw, z, -0.012) for y in (-1, 0, 1)], 0.014, "metal", 0x85898c, sides=4)
+                k.sweep([skin.front(y * gw, z, -0.004) for y in (-1, -0.75, -0.4, 0, 0.4, 0.75, 1)], 0.014, "metal", 0x85898c, sides=4)
             k.lathe([(0.10, 0), (0.10, 0.02), (0.08, 0.03), (0, 0.033)], "metal", CHROME, at=skin.front(0, (g0 + g1) / 2, -0.01), turn=(0, math.pi / 2, 0), sides=16)
         else:
             z = (g0 + g1) / 2

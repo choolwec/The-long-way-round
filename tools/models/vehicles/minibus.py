@@ -59,7 +59,7 @@ def body(q):
         if i or not hi:
             k.join(g)
     screen = rounded([(-0.79, 1.17), (0.79, 1.17), (0.715, 1.97), (-0.715, 1.97)], 0.09, n)
-    s, g = inlay(s, prism(screen, "x", 1.45, 3), "glass", GLASS, lambda x, y, z: (x - 0.010, y, z - 0.008))
+    s, g = inlay(s, prism(screen, "x", 1.45, 3), "glass", GLASS, lambda x, y, z: (x - 0.014, y, z))
     g, strip = split(g, prism([(-1, 1.84), (1, 1.84), (1, 2.2), (-1, 2.2)], "x", 1, 3))
     k.join(g).join(tint(strip, "matte", 0xe3b53a))
     s, g = inlay(s, prism(rounded([(-0.74, 1.24), (0.74, 1.24), (0.69, 1.88), (-0.69, 1.88)], 0.08, n), "x", -3, -2.2), "glass", GLASS, lambda x, y, z: (x + 0.012, y, z))

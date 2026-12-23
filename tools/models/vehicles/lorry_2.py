@@ -21,13 +21,11 @@ class OldCab(Cab):
     def more(self, k, q):
         super().more(k, q)
         if q == 2:
-            # A roof rack with a spare tyre on it, and horns.
+            # A roof rack with a spare tyre on it,.
             for s in (1, -1):
                 k.sweep([(-1.75, 0.8 * s, 2.72), (-1.75, 0.8 * s, 2.92), (-0.75, 0.8 * s, 2.92), (-0.75, 0.8 * s, 2.72)], 0.018, "matte", BLACK, sides=5)
             for x in (-1.75, -1.42, -1.08, -0.75):
                 k.tube((x, -0.8, 2.92), (x, 0.8, 2.92), 0.016, "matte", BLACK, sides=5)
-            for y in (0.42, 0.62):
-                k.lathe([(0.03, 0), (0.035, 0.30), (0.08, 0.40)], "metal", CHROME, at=(-0.62, y, 2.76), turn=(0, math.pi / 2, 0), sides=10)
         t = wheel(0.46, 0.13, 1, **TRUCK_WHEEL)
         k.join(t, at=(-1.25, -0.15, 3.06 if q == 2 else 2.92), turn=(math.pi / 2, 0, 0))
         if q != 2:
