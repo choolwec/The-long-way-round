@@ -12,7 +12,7 @@ def container(m, x, y, z, long, col, turn=0.0, doors=1):
     k = M(m.lod, m.r.randrange(1 << 30))
     f, w, h = long / 2, 1.22, 2.55
     if m.lod == FAR:
-        k.blk(-f, -w, 0, f, w, h, "matte", col, "tfblr", shade(col, 0.94))
+        k.blk(-f, -w, 0, f, w, h, "matte", shade(col, 0.86), "tfblr", shade(col, 0.88))
         return m.join(k, (x, y, z), (0, 0, turn))
     n = round(long / (0.62 if m.lod == CLOSE else 1.25))
     for s in (1, -1):
@@ -120,7 +120,7 @@ def shed(lod):
     if lod:
         for i in range(docks + 1):
             y = y0 + i * w
-            m.bar((x1 + 0.1, y, 7.0), (x1 + 3.4, y, 4.85), 0.08, 0.08, "metal", 0x50585c)
+            m.bar((x1 + 0.1, y, 7.0 if not -10.2 < y < 9.4 else 5.5), (x1 + 3.4, y, 4.85), 0.08, 0.08, "metal", 0x50585c)
         for i in range(docks):
             y = y0 + (i + 0.5) * w
             # Rubber cushions, a leveller plate, a number, a lamp.

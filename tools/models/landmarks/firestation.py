@@ -22,8 +22,8 @@ def build(lod):
         # The front: a deep frame, the door, a glazed arch over it.
         z1 = 4.5
         p0, p1 = y0 + 0.62, y1 - 0.62
-        m.wall((x1, y0), (0, 1), wide, 0, 5.05, [(0.62, wide - 0.62, 0.02, z1, "hole")], "concrete", BRICK, 0.55)
-        inner = x1 - 0.5
+        m.wall((x1, y0), (0, 1), wide, 0, 5.05, [(0.62, wide - 0.62, 0.02, z1, "hole")] if lod or b == 1 else [], "concrete", BRICK, 0.55)
+        inner = x1 - 0.5 if lod or b == 1 else x1 + 0.06
         if b == 1:
             # The open one: a lit hall, the engine, the door rolled up.
             back = x0 + 0.4
@@ -120,7 +120,7 @@ def build(lod):
     m.blk(x1, hy0 - 0.02, 0, hx1, hy0, h + 0.2, "concrete", CREAM, "r")
     m.flat_roof(hx0, hy0, hx1, hy1, top - 0.3, CREAM, 0.9)
     for z in (S - 0.1, top + 0.28):
-        m.blk(hx0 - 0.08, hy0, z, hx1 + 0.12, hy1 + 0.12, z + 0.3, "matte", RED, "dfbl" if z > S else "tdfbl")
+        m.blk(hx0 - 0.08, hy0, z, hx1 + 0.12, hy1 + 0.12, z + 0.3, "matte", RED, "fbl" if z > S else "tdfbl")
     if lod:
         # A balcony before the watch room.
         m.blk(hx1, hy0 + 0.2, S - 0.15, hx1 + 1.3, hy1, S, "concrete", 0xd8ceb8, "tdfblr")

@@ -17,16 +17,19 @@ fn made(kind: SiteKind) -> Made {
         // Smoke rises where the scene puts it: the chimneys must not move.
         SiteKind::Factory => ([28.0, 37.0], 0x8f8a82, &[("landmark_factory", -8.6, -11.7, false), ("landmark_factory_yard", 0.0, 26.0, false), ("landmark_factory_front", 20.5, -12.0, false)]),
         SiteKind::Depot => ([23.0, 35.0], 0x8f8a82, &[("landmark_depot", 2.0, -11.0, false), ("landmark_depot_yard", 1.0, 24.6, false)]),
-        _ => ([1.0; 2], 0, &[]),
+        SiteKind::Lodge => ([13.0, 22.0], 0, &[("landmark_lodge", 0.0, 0.0, false)]),
     }
 }
 /// Draws the detailed landmark, or returns false if any of its files is missing.
 fn detailed(f: &mut Frame, kind: SiteKind, d: f32, w: f32) -> bool {
     let (half, ground, parts) = made(kind);
-    if parts.is_empty() || parts.iter().any(|p| assets::prop(p.0).is_none()) {
+    if parts.iter().any(|p| assets::prop(p.0).is_none()) {
         return false;
     }
-    f.put(false, Shape::Box, [0.0, 0.0, 0.2], [d + 3.0, w + 2.0], 0.28, PLOT, rgb(ground), rgb(ground));
+    // The lodge stands on its own decks, and the hillside stays as it is.
+    if kind != SiteKind::Lodge {
+        f.put(false, Shape::Box, [0.0, 0.0, 0.2], [d + 3.0, w + 2.0], 0.28, PLOT, rgb(ground), rgb(ground));
+    }
     let size = vec3(d / half[0], w / half[1], 1.0);
     for (name, x, y, about) in parts {
         f.prop(true, name, [x * size.x, y * size.y, 0.48], if *about { std::f32::consts::PI } else { 0.0 }, size, [128, 128, 128, 255]);

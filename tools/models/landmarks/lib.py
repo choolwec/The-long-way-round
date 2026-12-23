@@ -8,6 +8,7 @@ from mathutils import noise
 FAR, NEAR, CLOSE = 0, 1, 2
 NAVY, STEEL, DARK, WHITE = 0x2c3e50, 0x9aa0a4, 0x2a2c2e, 0xeceae2
 # Dark enough by day to pass for curtains, and lit rooms at night.
+LEAFGREEN = 0x1f8a4c
 LIT = [0x6b5b42, 0x5f523c, 0x725f42, 0x586066]
 # Letters that are pale by day and lit at night.
 GLOW = 0xa89c78
@@ -443,9 +444,9 @@ class M(Kit):
                 drop = Vector((0, 0, -0.5))
                 for g in (1, -1):
                     q = [mid[j], mid[j + 1], mid[j + 1] + s * g * w1 + drop * w1, mid[j] + s * g * w0 + drop * w0]
-                    self.poly(q if g < 0 else q[::-1], "leaf", c)
                     if self.lod:
-                        self.poly(q[::-1] if g < 0 else q, "leaf", shade(c, 0.7))
+                        self.poly(q if g < 0 else q[::-1], "leaf", shade(c, 0.7))
+                    self.poly(q[::-1] if g < 0 else q, "leaf", c)
         return self
 
     def ac(self, at, turn=0.0):
@@ -542,14 +543,14 @@ class M(Kit):
         else:
             side = [(-f, 0.36), (f, 0.36), (f, 0.95), (f - cab * 0.55, 1.2), (f - cab, 1.95), (f - cab - 0.35, H), (-f + 0.1, H), (-f, H - 0.15)]
             c = col
-        top = [0.0 if z < H * 0.7 else 0.07 for _, z in side]
+        top = [0.05 if z < 0.6 else 0.0 if z < H * 0.7 else 0.16 if z > H - 0.05 else 0.05 for _, z in side]
         for s in (1, -1):
             p = [(x, s * (w - t), z) for (x, z), t in zip(side, top)]
             m.poly(p[::-1] if s > 0 else p, "matte", c)
         for i in range(len(side)):
             (x0, z0), (x1, z1) = side[i], side[(i + 1) % len(side)]
             t0, t1 = top[i], top[(i + 1) % len(side)]
-            glass = z1 > z0 and z0 > 1.05 and x0 > 0 and z1 - z0 > 0.5 and z0 < 2.0
+            glass = z1 > z0 and z0 > 1.05 and x0 > 0 and z1 - z0 > 0.5 and z0 < 1.9
             m.poly([(x0, -w + t0, z0), (x0, w - t0, z0), (x1, w - t1, z1), (x1, -w + t1, z1)], "matte", c)
             if glass:
                 e = 0.02
@@ -570,7 +571,6 @@ class M(Kit):
         elif kind == "ambulance":
             pane(f - cab - 0.45, f - cab + 0.32, 1.22, 1.85)
             pane(-f + 1.0, -f + 2.2, 1.6, 2.1)
-            m.text("AMBULANCE", (0, 0, 0), 0.01, 0xffffff) if False else None
         elif kind == "lorry":
             pane(f - 1.7, f - 0.45, 1.5, 2.3)
         else:
@@ -598,9 +598,30 @@ class M(Kit):
                 x = lerp(-f + 0.4, f - 1.6, i / (13 if self.lod == CLOSE else 6))
                 m.bar((x, -0.35, H + 0.25), (x, 0.35, H + 0.25), 0.05, 0.05, "metal", 0xc8ccd0)
         r = {"bus": 0.5, "lorry": 0.5, "fire": 0.5}.get(kind, 0.36)
+        if self.lod:
+            # Bumpers, mirrors, and the gaps round the doors.
+            m.blk(f - 0.1, -w + 0.06, 0.34, f + 0.11, w - 0.06, 0.62, "matte", 0x2a2c2e, "tfblr")
+            m.blk(-f - 0.1, -w + 0.06, 0.34 if kind != "lorry" else 0.7, -f + 0.1, w - 0.06, 0.6 if kind != "lorry" else 0.95, "matte", 0x2a2c2e, "tfblr")
+            zm = 1.95 if kind in ("bus", "fire", "lorry") else 1.3
+            xm = f - 0.15 if kind in ("bus", "fire", "lorry") else f - cab * 0.75
+            for s in (1, -1):
+                m.blk(xm - 0.08, min(s * w, s * (w + 0.24)), zm, xm + 0.04, max(s * w, s * (w + 0.24)), zm + 0.34, "matte", 0x2a2c2e, "tfblr")
+            if kind == "bus":
+                m.blk(f - 0.3, -0.85, H - 0.52, f + 0.02, 0.85, H - 0.16, "lamp", 0x8a7440, "fblrt")
+            lines = {"bus": (f - 1.35, f - 0.45), "minibus": (f - cab - 1.25, f - cab - 0.15), "ambulance": (f - cab - 0.5, f - cab + 0.45), "fire": (f - 1.38, f - 2.66), "lorry": (f - 1.75, f - 0.42)}[kind]
+            for x in lines:
+                pane(x - 0.012, x + 0.012, 0.5, min(H * 0.86, 2.5), "matte", shade(c, 0.45), 0.024)
+            if kind == "ambulance":
+                pane(-f + 2.75, -f + 3.35, 1.55, 1.75, "matte", stripe or LEAFGREEN, 0.024)
+                pane(-f + 2.95, -f + 3.15, 1.35, 1.95, "matte", stripe or LEAFGREEN, 0.024)
         for x in ((-f * 0.62, f * 0.6) if kind != "lorry" else (-f * 0.75, -f * 0.48, f * 0.78)):
             for s in (1, -1):
                 n = (6, 9, 18)[self.lod]
+                if self.lod:
+                    # The dark of the wheel arch.
+                    k = 7 if self.lod == NEAR else 12
+                    p = [(x + r * 1.28 * math.cos(q / k * math.pi), s * (w + 0.012), max(0.4, r * 0.8) + (r * 1.28) * math.sin(q / k * math.pi)) for q in range(k + 1)]
+                    m.poly(p if s < 0 else p[::-1], "matte", 0x18191a)
                 m.tube((x, s * (w - 0.28), r), (x, s * (w + 0.02), r), r, "matte", 0x1e1f20, sides=n)
                 if self.lod:
                     m.tube((x, s * (w - 0.2), r), (x, s * (w + 0.035), r), r * 0.55, "metal", 0xa8acae, sides=n)
@@ -626,6 +647,10 @@ class M(Kit):
         return self.paint(fn)
 
     def finish(self, strength=0.6, reach=2.6, rays=None):
+        # Bent squares would shade themselves.
+        self.bm.normal_update()
+        bent = [f for f in self.bm.faces if len(f.verts) == 4 and any(abs((v.co - f.verts[0].co).dot(f.normal)) > 0.002 for v in f.verts)]
+        bmesh.ops.triangulate(self.bm, faces=bent)
         return self.occlude(strength, reach, rays or (12, 20, 28)[self.lod])
 
 
@@ -656,14 +681,14 @@ def write(name, levels, smooth=35):
             if m not in used:
                 used.append(m)
             pick = np.repeat(mi == m, 3)
-            rows = np.hstack([pos[pick].round(3), no[pick].round(2), (col[pick] * 2047).round()]).astype(np.float32)
+            rows = np.hstack([pos[pick].round(3), no[pick].round(2), (col[pick] * 255).round()]).astype(np.float32)
             rows, ix = np.unique(rows, axis=0, return_inverse=True)
-            c4 = np.hstack([rows[:, 6:9] / 2047, np.ones((len(rows), 1), np.float32)])
+            c4 = np.hstack([rows[:, 6:9], np.full((len(rows), 1), 255, np.float32)])
             small = len(rows) < 65536
             prims.append({"material": used.index(m), "attributes": {
                 "POSITION": put(rows[:, :3].copy(), "VEC3", 5126, 34962, min=rows[:, :3].min(0).tolist(), max=rows[:, :3].max(0).tolist()),
                 "NORMAL": put(rows[:, 3:6].copy(), "VEC3", 5126, 34962),
-                "COLOR_0": put((c4 * 65535).round().astype(np.uint16), "VEC4", 5123, 34962, normalized=True)},
+                "COLOR_0": put(c4.astype(np.uint8), "VEC4", 5121, 34962, normalized=True)},
                 "indices": put(ix.reshape(-1).astype(np.uint16 if small else np.uint32), "SCALAR", 5123 if small else 5125, 34963)})
         meshes.append({"name": word, "primitives": prims})
         nodes.append({"name": word, "mesh": len(meshes) - 1})
