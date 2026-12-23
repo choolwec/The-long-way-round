@@ -7,7 +7,7 @@ from wood import *
 TRUNK, GREEN, DEEP, LIGHT, DEAD, FRUIT = 0x9b8a74, 0x638144, 0x3b5029, 0x9cb45e, 0x9c8050, 0xb87a30
 
 
-def bole(m, height, lean, foot, top, sides, rings, col=TRUNK):
+def bole(m, height, lean, foot, top, sides, rings, col=TRUNK, belly=0.0):
     """Rings: at each old leaf scar the trunk steps in a little, with a dark line under the step."""
     def at(t):
         return Vector((lean * t ** 1.7, lean * 0.25 * math.sin(t * 2.6), height * t - 0.15 * (1 - t)))
@@ -15,7 +15,7 @@ def bole(m, height, lean, foot, top, sides, rings, col=TRUNK):
     ps, rs, cs = [], [], []
     for i in range(rings + 1):
         t = i / rings
-        r = top + (foot - top) * (1 - t) ** 1.5 + 0.09 * math.exp(-t * height / 0.25)
+        r = top + (foot - top) * (1 - t) ** 1.5 + 0.09 * math.exp(-t * height / 0.25) + belly * math.sin(math.pi * t) ** 2
         c = shade(col, (0.75 + 0.25 * clamp(t * height / 1.0)) * (0.93 + 0.14 * (i * 7 % 5) / 4))
         if i and rings > 6:
             ps.append(at(t - 0.18 / rings)); rs.append(r * 1.07); cs.append(shade(c, 1.12))

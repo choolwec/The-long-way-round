@@ -207,9 +207,10 @@ def curve(a, b, start, sag, steps, rnd, wander=0.0):
     return out
 
 
-def grow(trunk, ends, rnd, foot, twig=0.035, sag=0.4, steps=5, wander=0.02, forks_from=0.6, power=0.5, follow=0.7):
+def grow(trunk, ends, rnd, foot, twig=0.035, sag=0.4, steps=5, wander=0.02, forks_from=0.6, power=0.5, follow=0.7, split=0.15):
     """A skeleton: the trunk, and a branch to every end, each leaving the nearest suitable place on what has grown already.
-    Gives (path, radii) for every limb, thicker the more it carries."""
+    Gives (path, radii) for every limb, thicker the more it carries.
+    `split`: how much longer a branch may be, in metres, to leave the trunk and not another branch."""
     limbs = [{"path": [Vector(p) for p in trunk], "from": None, "load": [0.0] * len(trunk)}]
     mid = Vector(trunk[-1])
     for e in sorted(ends, key=lambda e: (Vector(e) - mid).length):
@@ -221,7 +222,7 @@ def grow(trunk, ends, rnd, foot, twig=0.035, sag=0.4, steps=5, wander=0.02, fork
                     continue
                 d = e - p
                 rise = d.z / max(d.length, 0.01)
-                cost = d.length * (1 + 1.2 * max(0, 0.35 - rise)) + 0.12 * i / len(l["path"]) + (0.0 if li == 0 else 0.15)
+                cost = d.length * (1 + 1.2 * max(0, 0.35 - rise)) + 0.12 * i / len(l["path"]) + (0.0 if li == 0 else split)
                 if best is None or cost < best[0]:
                     best = (cost, li, i)
         _, li, i = best
@@ -252,6 +253,18 @@ def grow(trunk, ends, rnd, foot, twig=0.035, sag=0.4, steps=5, wander=0.02, fork
             out[0] = (a + b[1:], ra[:-1] + [max(ra[-1], rb[0])] + rb[1:])
             break
     return out
+
+
+def coarse(path, rs, skip, keep=0):
+    """Fewer places along a branch, but always both of its ends."""
+    at = sorted({*range(min(keep, len(path))), *range(keep, len(path), skip), len(path) - 1})
+    return [path[i] for i in at], [rs[i] for i in at]
+
+
+def towards(clumps, high):
+    """The way to the clump that the trunk will go on to, so that it does not lean one way and turn back."""
+    c = min(clumps, key=lambda c: (c.c - UP * high).length).c
+    return math.atan2(c.y, c.x)
 
 
 def groups(clumps, n, seed=1):
