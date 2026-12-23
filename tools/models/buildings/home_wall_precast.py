@@ -38,7 +38,8 @@ def wall(lod):
             else:
                 slab(m, (-T / 2, a, z0), (T / 2, b, z1), "concrete", c, "ulrt" if i < 2 else "ulr")
         # The top slab with openings: uprights under a rail.
-        slab(m, (-0.06, a, 1.42), (0.06, b, 1.52), "concrete", 0xbdb5a5, "lr" if lod == 0 else "lru")
+        for j in range(5):
+            slab(m, (-0.06, a + (b - a) * j / 5, 1.42), (0.06, a + (b - a) * (j + 1) / 5, 1.52), "concrete", 0xbdb5a5, "lr")
         n = 6 if lod == 0 else 3
         for j in range(n):
             y = a + (b - a) * (j + 0.5) / n
