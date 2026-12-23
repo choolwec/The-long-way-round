@@ -501,6 +501,18 @@ fn run(r: &mut Rig, a: &str) {
                 r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, n[0]), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });
                 (0..12).for_each(|_| r.frame(None));
             }
+            // Sideways, for a row of cards under the pointer (`over:words` puts it there).
+            "pan" => {
+                r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(-n[0], 0.0), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });
+                (0..30).for_each(|_| r.frame(None));
+            }
+            "over" => match r.texts.iter().find(|t| t.0 == x).map(|t| t.1.center()) {
+                Some(p) => {
+                    r.events.push(Event::PointerMoved(p));
+                    r.frame(None);
+                }
+                None => println!("NO BUTTON: {x}"),
+            },
             "cam" => {
                 let c = lwr_render::Camera { target: glam::vec3(n[0], n[1], 0.0), yaw: n[2].to_radians(), pitch: n[3].to_radians(), distance: n[4] };
                 r.app.cam.goal = c;
