@@ -1,4 +1,5 @@
-"""A clipped hedge, 1 m long from -0.5 to 0.5 along x, 0.7 m wide and 1.15 m high. Stretch it along x up to about six times;\nits leaves are narrow that way so as to bear it. The ends are closed, so it can also stand alone or in rows."""
+"""A clipped hedge, 1 m long from -0.5 to 0.5 along x, 0.7 m wide and 1.15 m high. Stretch it along x up to about six times;
+its leaves are narrow that way so as to bear it. The ends are closed, so it can also stand alone or in rows."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from wood import *

@@ -1,5 +1,5 @@
 """A feather palm: a ringed, slightly leaning trunk under arching fronds, each cut into leaflets that hang from the rib.
-The trunk is `leaf` too, painted brown, so that it sways in one piece with the crown it is only 0.3 m thick beside."""
+The trunk is `leaf` too, painted brown, so that it sways in one piece with the crown: bark stays still, and the two would come apart."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from wood import *
@@ -50,7 +50,7 @@ def frond(m, root, a, rise, long, pairs, wide, colours, rnd, rib=True, droop=1.0
     inner, outer, stalk = colours
     if rib:
         for i in range(0, len(line) - 1, 2):
-            (p, u), (q, v) = line[i], line[i + 2]
+            (p, u), (q, _) = line[i], line[i + 2]
             w0, w1 = 0.035 * (1 - i / 15), 0.035 * (1 - (i + 2) / 15)
             nn = s.cross(u) * -1
             for k in (1, -1):

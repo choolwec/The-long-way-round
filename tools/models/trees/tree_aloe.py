@@ -39,7 +39,7 @@ def leaf(m, a, rise, long, wide, steps, teeth, c, both):
                     m.poly([b - u * 0.014, b + u * 0.014, b + s * e * 0.026 + u * 0.012][::e], [TIP] * 3, n, both=0.8)
 
 
-def spike(m, foot, top, high, r, sides, rows):
+def spike(m, top, high, r, sides, rows):
     """Flowers hang round a candle, red above and opening yellow below."""
     if rows == 0:
         prof = [(0.0, 0.0, YOLK), (r, 0.12, YOLK), (r * 0.85, 0.5, RED), (0.0, 1.0, RED)]
@@ -72,13 +72,13 @@ def aloe(count, steps, teeth, both, rows, sides):
     stalk = [Vector((0, 0, 0.15)), Vector((0.02, 0.01, 0.65)), Vector((0.04, 0.0, 1.02))]
     brown = 0x8a6a4c
     m.limb(stalk, [0.022, 0.018, 0.014], brown, sides=max(3, sides - 2), mat="leaf", tip=False)
-    spike(m, None, stalk[2], 0.46, 0.05, sides, rows)
+    spike(m, stalk[2], 0.46, 0.05, sides, rows)
     for a, z in ((0.6, 0.55), (2.8, 0.66), (4.7, 0.6)):
         d = Vector((math.cos(a), math.sin(a), 0))
         p = stalk[0].lerp(stalk[2], z)
         q = p + d * 0.2 + UP * 0.22
         m.limb([p, p + d * 0.13 + UP * 0.07, q], [0.013, 0.011, 0.009], brown, sides=3, mat="leaf", tip=False)
-        spike(m, None, q, 0.32, 0.045, sides, max(0, rows - 3))
+        spike(m, q, 0.32, 0.045, sides, max(0, rows - 3))
     return m
 
 

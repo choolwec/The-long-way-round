@@ -89,11 +89,11 @@ class Tree(Kit):
         for i, (a, b) in enumerate(zip(rings, rings[1:])):
             for k in range(sides):
                 j = (k + 1) % sides
-                q = [(a[k], c[i], k), (a[j], c[i], j), (b[j], c[i + 1], j), (b[k], c[i + 1], k)]
+                q = [(a[k], c[i], k, i), (a[j], c[i], j, i), (b[j], c[i + 1], j, i + 1), (b[k], c[i + 1], k, i + 1)]
                 f = self.bm.faces.new([x[0][0] for x in q])
                 f.material_index = MATS.index(mat)
                 for l, x in zip(f.loops, q):
-                    l[self.col] = (*shade(x[1], 0.82 + 0.3 * ((x[2] * 7 % 5) / 5) if rough else 1.0), 1.0)
+                    l[self.col] = (*shade(x[1], (0.82 + 0.3 * (x[2] * 7 % 5) / 5) * (0.88 + 0.24 * ((x[3] * 3 + x[2] * 5) % 7) / 6) if rough else 1.0), 1.0)
                     l[self.nrm] = x[0][1]
         if tip:
             f = self.bm.faces.new([v[0] for v in rings[-1]])

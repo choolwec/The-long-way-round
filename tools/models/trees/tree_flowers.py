@@ -57,6 +57,6 @@ close = tuft(230, 0.24, 0.07, 8, True).occlude(0.4, reach=0.25, rays=20)
 near = tuft(48, 0.28, 0.12, 5, False).occlude(0.3, reach=0.25, rays=20)
 far = Tree()
 shell(far, near, [Clump((0, 0, 0.1), (0.46, 0.46, 0.22))], [0], 6, (60, 88), fit=0.8)
-for i, (p, h, col, k) in enumerate(spots[::3]):
+for p, h, col, k in spots[::3]:
     head(far, p + Vector((p.x * 0.18, p.y * 0.18, h * 0.72)), 0.12, col, 3, UP)
 save("trees", "tree_flowers", close=close, near=near, far=far)
