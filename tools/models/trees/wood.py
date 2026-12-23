@@ -277,29 +277,12 @@ def towards(clumps, high):
     return math.atan2(c.y, c.x)
 
 
-def groups(clumps, n, seed=1):
-    """Sorts clumps into n neighbourhoods, for the far crown."""
-    rnd = random.Random(seed)
-    best = None
-    for _ in range(60):
-        mids = [c.c.copy() for c in rnd.sample(clumps, n)]
-        for _ in range(8):
-            own = [min(range(n), key=lambda k: (c.c - mids[k]).length) for c in clumps]
-            for k in range(n):
-                mine = [c for c, o in zip(clumps, own) if o == k]
-                if mine:
-                    mids[k] = sum((c.c for c in mine), Vector()) / len(mine)
-        cost = sum((c.c - mids[o]).length ** 2 for c, o in zip(clumps, own))
-        if len(set(own)) == n and (best is None or cost < best[0]):
-            best = (cost, own)
-    return [[i for i, o in enumerate(best[1]) if o == k] for k in range(n)]
-
-
-def shell(out, near, clumps, which, sides, angles, col=1.0, size=1.0, spread=0.16, fit=0.6, soft=0.3, turn=0.0, seed=3, lid=True, drop=0.0):
+def shell(out, near, clumps, which, sides, angles, col=1.0, size=1.0, spread=0.16, fit=0.6, soft=0.3, turn=0.0, seed=3, lid=True, drop=0.0, least=0.0, mottle=0.0):
     """Part of the far crown: a skin of few faces drawn round some of the near one's clumps, in the colours found there.
     `angles`: degrees from the top for each ring of corners; the last ring is closed with one flat face,
     unless `lid` is False: a far tree is hardly ever seen from below.
-    `drop`: how far the last ring hangs down, in metres. `fit`: 0 clings to the deepest gaps, 1 to the furthest tips. The light falls as if the clumps under the skin were still there."""
+    `drop`: how far the last ring hangs down, in metres. `fit`: 0 clings to the deepest gaps, 1 to the furthest tips, and no corner is further in than `least`.
+    `mottle`: how much lighter and darker the corners are by turns. The light falls as if the clumps under the skin were still there."""
     bm, look, pts = bmesh.new(), [], []
     for f in near.bm.faces:
         if f.material_index == LEAF and f[near.of] in which:
@@ -321,11 +304,12 @@ def shell(out, near, clumps, which, sides, angles, col=1.0, size=1.0, spread=0.1
             far = hull.on(q, 2.0)
             hit = tree.ray_cast(far, (hull.c - far).normalized(), (hull.c - far).length)
             if hit[0] is not None:
-                ks.append(hull.depth(hit[0]))
+                ks.append(max(least, hull.depth(hit[0])))
                 cs.append(look[hit[2]])
         ks.sort()
+        m = 1 + rnd.uniform(-mottle, mottle)
         p = hull.on(d, ks[int((len(ks) - 1) * fit)] * size) if ks else hull.on(d, 0.6)
-        c = tuple(sum(x[i] for x in cs) / len(cs) * col for i in range(3)) if cs else (0.2, 0.25, 0.12)
+        c = tuple(sum(x[i] for x in cs) / len(cs) * col * m for i in range(3)) if cs else (0.2, 0.25, 0.12)
         k = min(mine, key=lambda c: c.depth(p))
         e = p - k.c
         n = k.out(Vector((e.x / k.r.x, e.y / k.r.y, e.z / k.r.z)).normalized())
@@ -345,20 +329,6 @@ def shell(out, near, clumps, which, sides, angles, col=1.0, size=1.0, spread=0.1
     if lid:
         put(rings[-1][::-1])
     bm.free()
-
-
-def fringe(out, count, long, wide, col, rnd, level=0.5, both=0.0):
-    """A few loose tips on the outline of a far crown, one face each, so that it does not look cut out. `level` spreads them up and down."""
-    skin = [(l.vert.co.copy(), tuple(l[out.col])[:3]) for f in out.bm.faces if f.material_index == LEAF for l in f.loops]
-    middle = sum((x[0] for x in skin), Vector()) / len(skin)
-    for i in range(count):
-        a = (i + rnd.uniform(-0.3, 0.3)) / count * math.tau
-        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.4, 0.8) * level)).normalized()
-        p, c = max(skin, key=lambda x: (x[0] - middle).dot(d))
-        s = d.cross(UP).normalized() * wide / 2
-        n = (UP * 0.8 + d * 0.6).normalized()
-        q = [p - d * long * 0.4 - s, p - d * long * 0.4 + s, p + d * long * 0.5 - UP * 0.12]
-        out.poly(q if (q[1] - q[0]).cross(q[2] - q[0]).z > 0 else q[::-1], [shade(c, col)] * 3, n, both=both)
 
 
 def leaf_mean(kit):
