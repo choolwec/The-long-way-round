@@ -55,6 +55,8 @@ pub fn business(kind: AreaType, seed: u64) -> String {
     let lead = ["", "", "New ", "Royal ", "United "][r.below(5)];
     format!("{lead}{owner} {}", r.pick(what))
 }
+/// What a tanker carries.
+pub const LIQUIDS: [&str; 5] = ["petrol", "diesel", "cooking oil", "fresh milk", "drinking water"];
 pub fn load(kind: AreaType, r: &mut Rng) -> &'static str {
     match kind {
         AreaType::Industry => r.pick(&["steel bar", "cement", "maize meal", "bricks", "machine parts", "timber"]),

@@ -58,3 +58,5 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 55. Kept strips, medians and roundabouts are always greener than open land. Open land stays a dry savannah green, with no dark patches.
 56. Fields are drawn at any distance, because they give the far land its colours. Other props end where they would cover less than 2.5 points of the picture, worn borders at about 1 km, and flat things throw no shadow.
 57. Trees over 1.1 km away use a shape made from the far one at the start, so model files need no fourth level.
+58. When roads are rebuilt, every vehicle stays where it physically stands and takes the lane now under it. Only a road that was moved or bent carries its vehicles along, by 45 m at most. Whoever has no road left, or no room in the queue within 8 m, leaves quietly and their journey counts as made. Narrowing or removing a full road can therefore make a hundred vehicles or more leave at once.
+59. The number of a road is not proof that it is the same road, because undo gives numbers out again. Vehicles, blocked lanes and counts are only carried over where the shape agrees too.

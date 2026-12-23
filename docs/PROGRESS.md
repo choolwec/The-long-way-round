@@ -55,7 +55,22 @@ Asked for on 23/12/2026: an in-depth round of testing, fixes and improvements, a
 - [x] win back speed in the main drawing pass: measured on the laptop at f475679, 60 to 64 frames a second in the busy city (see `PERFORMANCE.md`)
 - [x] version number 2.3.0, news, manual cover and `package/How to start.txt`
 - [x] installer (44 MB) and portable zip (58 MB), built on the laptop from f475679; 84 tests pass on Windows; silent install, run and removal worked, but see the next line
-- [ ] the first removal stopped with code 2, and a second one minutes later succeeded. Cause not found; perhaps the program file was still in use
-- [ ] **laptop only:** a quiet run of `--bench` on the two-year city, as other programs disturbed the last one
+- [x] the first removal stopped with code 2, and a second one minutes later succeeded: Windows holds the program file for a moment after the game closes. See 2.3.1
+- [x] a quiet run of `--bench` on the two-year city: 56 to 63 frames a second (see `PERFORMANCE.md`)
 - [ ] merge to `main`, when the owner agrees
 - [x] the honest answer, with pictures from `docs/testing/pictures`
+
+## Version 2.3.1: a full check before the owner plays
+Asked for on 23/12/2026: "completely done" before the first game, with a full check.
+- [x] cars no longer stand on the grass after a busy junction is rebuilt; test `rebuilding_a_jam_leaves_nobody_on_the_grass`
+- [x] undo and redo no longer send cars down another road, since a road that is gone may leave its number to a new one
+- [x] every layout that fits, and changing, turning, removing, bending and moving roads, at the worst junctions of two cities with their queues, each with undo, redo and undo: 380 pieces of work, nobody misplaced (`cargo run --release -p lwr-city --example rebuild -- docs/testing/saves/twenty-years-busy.lwr 7 3`)
+- [x] a new player's first minutes: new city, all eight lessons, first road, junction, bus line and brief
+- [x] every tool, window and menu
+- [x] the title is always seen over its town; it used to keep the view of the city just left, sometimes against a wall
+- [x] a tanker carries liquids, and no longer machine parts
+- [x] all five old cities open, run, save and open again; a short game and the twenty years come to their endings
+- [x] random actions over several cities
+- [x] the installer and the removal wait up to three seconds for Windows to let go of the program file; the script builds, but the wait has to be tried on Windows
+- [ ] **laptop only:** speed in both cities, tests on Windows, installer and removal, sound
+- [ ] merge to `main`, when the owner agrees

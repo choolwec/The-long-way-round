@@ -110,6 +110,7 @@ impl Game {
         let w = &self.world;
         let mut r = Rng::new(v.seed ^ 0x3d);
         let model = names::model(v.class, &mut r);
+        let model = if v.class.tanker(v.seed) && model.ends_with("Tipper") { "Copperline Tanker" } else { model };
         let colour = names::COLOURS[names::colour(v.class, v.seed)].0;
         let year = self.clock().ymd().0 - r.int(0, 18).min(r.int(0, 18));
         let age = self.clock().ymd().0 - year;
@@ -155,6 +156,7 @@ impl Game {
             ("An hour is worth", text::money(Money::from_f64(v.traits.value_of_time as f64))),
         ]);
         let load = match v.class {
+            VehClass::Lorry if v.class.tanker(v.seed) => cap(r.pick(&names::LIQUIDS)),
             VehClass::Lorry | VehClass::Van => {
                 let from = if let Place::Building(b) = v.trip.from { w.buildings.get(b).map_or(AreaType::Industry, |b| b.kind) } else { AreaType::Industry };
                 cap(names::load(from, &mut r))

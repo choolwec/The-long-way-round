@@ -90,7 +90,7 @@ impl Model {
             VehClass::Taxi => Self::Saloon,
             VehClass::Van => Self::Van,
             VehClass::Minibus => Self::Minibus,
-            VehClass::Lorry => if r < 72 { Self::Lorry } else { Self::Tanker },
+            VehClass::Lorry => if class.tanker(seed) { Self::Tanker } else { Self::Lorry },
             VehClass::Motorbike => Self::Motorbike,
             VehClass::Bus => Self::Bus,
             VehClass::Emergency => Self::Ambulance,

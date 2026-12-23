@@ -105,6 +105,10 @@ impl VehClass {
     pub fn mask(self) -> ClassMask {
         ClassMask(1 << self as u16)
     }
+    /// Whether a lorry is a tanker, which its load and its name have to agree with.
+    pub fn tanker(self, seed: u64) -> bool {
+        self == Self::Lorry && crate::rng::hash2(seed, 0xb0d) % 100 >= 72
+    }
     pub fn name(self) -> &'static str {
         ["Car", "Van", "Lorry", "Motorbike", "Bus", "Minibus", "Taxi", "Emergency vehicle", "Recovery truck"][self as usize]
     }

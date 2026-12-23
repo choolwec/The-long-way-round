@@ -46,6 +46,10 @@ pub enum Ask {
     Quit,
     Picture,
 }
+/// The view the title begins with, coming in over the town.
+fn opening() -> Rig {
+    Rig { goal: Camera { target: vec3(150.0, -50.0, 0.0), yaw: 0.5, pitch: 0.5, distance: 700.0 }, now: Camera { distance: 1200.0, ..Default::default() } }
+}
 pub struct Toast {
     pub text: String,
     pub bad: bool,
@@ -168,7 +172,7 @@ impl App {
             audio,
             files,
             screen: Screen::Title,
-            cam: Rig { goal: Camera { target: vec3(150.0, -50.0, 0.0), yaw: 0.5, pitch: 0.5, distance: 700.0 }, now: Camera { distance: 1200.0, ..Default::default() } },
+            cam: opening(),
             bench: None,
             pick: Pick::None,
             overlay: Overlay::Off,
@@ -235,6 +239,8 @@ impl App {
     /// A city to look at behind the title.
     pub fn open_title(&mut self) {
         self.screen = Screen::Title;
+        // Not from wherever the last city was left, which may have been against a wall.
+        self.cam = opening();
         let (to, from) = channel();
         std::thread::Builder::new()
             .stack_size(16 << 20)

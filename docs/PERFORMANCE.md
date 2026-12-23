@@ -219,3 +219,5 @@ At f475679 the main drawing pass takes 6.2 ms high and 6.7 ms in a street. Balan
 Two years: 56 to 61 in one full run, and 50 to 60 in the street views in a second one, where 6b82c1d gave 46 to 65. Other programs were using the processor, so these figures are not to be trusted and need a quiet run. f6407be gave 60 to 63 there earlier.
 
 Since 6b82c1d the largest cost came from the second merges of towers, trees and yards together: about 0.65 ms high and 0.4 ms in a street.
+
+**Two-year city at f475679, quiet run** (23/12/2026), frames a second: high 61, street 59, high at 4x 63, street at 4x 58, high at night 61, street at night 56, high in rain 61, street in rain 59. Three more runs of street at night gave 58 to 62, so one run can be out by about 5. In the street the near shadows take 3.1 to 4.0 ms and the main pass 6.6 to 6.7 ms. Version 2.3.1 changes nothing that is drawn, and moving vehicles over happens only when roads are rebuilt.
