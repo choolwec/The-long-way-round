@@ -30,6 +30,12 @@ SIDES = [  # Side windows, as (x, z) outlines: front door, middle, back.
 ]
 
 
+def lines_in(k, s, *a, **o):
+    s, strips = grooves(s, *a, **o)
+    k.join(strips)
+    return s
+
+
 def body(q):
     hi = q == 2
     n = 3 if hi else 1
@@ -38,12 +44,12 @@ def body(q):
     skin, k, whole = Skin(s), Kit(), s.copy()
     s = cut(s, arches(WHEELS, (0.405, R), 0.5, 26 if hi else 10))
     if hi:
-        s = grooves(s, 0, [(1.35, 0.40), (1.0, 0.40), (1.0, 1.96), (1.72, 1.96), (2.13, 1.24), (2.19, 1.02), (2.12, 0.64)], deep=0.75)
-        s = grooves(s, 1, [(0.96, 0.40), (-0.48, 0.40), (-0.48, 1.96), (0.96, 1.96), (0.96, 0.40)], deep=0.75)
-        s = grooves(s, 1, [(-0.52, 1.12), (-2.15, 1.12)], deep=0.75, wide=0.035)
-        s = grooves(s, -1, [(-2.24, 0.76), (-2.24, 0.92), (-2.42, 0.92), (-2.42, 0.76), (-2.24, 0.76)], deep=0.75, wide=0.008)
-        s = grooves(s, "front", [(-0.99, 1.02), (-0.5, 0.995), (0, 0.985), (0.5, 0.995), (0.99, 1.02)], deep=2.3)
-        s = grooves(s, "back", [(-0.785, 0.60), (-0.785, 1.95), (0, 1.99), (0.785, 1.95), (0.785, 0.60)], deep=-2.5)
+        s = lines_in(k, s, 0, [(1.35, 0.40), (1.0, 0.40), (1.0, 1.96), (1.72, 1.96), (2.13, 1.24), (2.19, 1.02), (2.12, 0.64)], deep=0.75)
+        s = lines_in(k, s, 1, [(0.96, 0.40), (-0.48, 0.40), (-0.48, 1.96), (0.96, 1.96), (0.96, 0.40)], deep=0.75)
+        s = lines_in(k, s, 1, [(-0.52, 1.12), (-2.15, 1.12)], deep=0.75, wide=0.035)
+        s = lines_in(k, s, -1, [(-2.24, 0.76), (-2.24, 0.92), (-2.42, 0.92), (-2.42, 0.76), (-2.24, 0.76)], deep=0.75, wide=0.008)
+        s = lines_in(k, s, "front", [(-0.99, 1.02), (-0.5, 0.995), (0, 0.985), (0.5, 0.995), (0.99, 1.02)], deep=2.3)
+        s = lines_in(k, s, "back", [(-0.785, 0.60), (-0.785, 1.95), (0, 1.99), (0.785, 1.95), (0.785, 0.60)], deep=-2.5)
         s, g = inlay(s, prism([(-0.80, 1.10), (0.80, 1.10), (0.79, 1.16), (-0.79, 1.16)], "x", 2.2, 3), "matte", TRIM, lambda x, y, z: (x - 0.01, y, z))
         k.join(g)
     inn = lambda x, y, z: (x, y * 0.985, z)
@@ -152,7 +158,10 @@ def cabin(k):
 
 
 def build(q):
-    k, skin, whole = body(q)
+    main, skin, whole = body(q)
+    wheels(main, WHEELS, wheel(R, 0.10, q, "steel", 0.62, 0xc9ccce, dish=0.3), 0.845, R)
+    finish(main, 0.45).occlude(0.6, reach=0.9)
+    k = Kit()  # Small parts are shaded by themselves, or they would leave smears on the large panels.
     if q == 2:
         cabin(k)
         trim(k, skin)
@@ -162,9 +171,7 @@ def build(q):
         k.box(skin.top(-0.5, 0, 0.02), (0.62, 0.6, 0.07), "body", 0xe4e4e4)
     plate(k, skin.front(0, 0.52, 0.04), False, q)
     plate(k, skin.back(0, 0.72, 0.015), True, q)
-    wheels(k, WHEELS, wheel(R, 0.10, q, "steel", 0.62, 0xc9ccce, dish=0.3), 0.845, R)
-    finish(k, 0.45)
-    return grime(k.occlude(0.6, reach=0.9))
+    return grime(main.join(finish(k).occlude(0.5, reach=0.3)))
 
 
 def far():

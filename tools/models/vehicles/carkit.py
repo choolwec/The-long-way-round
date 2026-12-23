@@ -43,7 +43,7 @@ def curve(*pts):
         h = xs[i + 1] - xs[i]
         t = (x - xs[i]) / h
         return (2 * t**3 - 3 * t**2 + 1) * ys[i] + (t**3 - 2 * t**2 + t) * h * m[i] + (3 * t**2 - 2 * t**3) * ys[i + 1] + (t**3 - t**2) * h * m[i + 1]
-    return at
+    return staticmethod(at)
 
 
 def lines(lo, hi, r, steps, inner):
@@ -123,7 +123,7 @@ def boolean(a, b, op):
     m.object, m.operation, m.solver, m.material_mode = ob, op, "MANIFOLD", "INDEX"
     bm = bmesh.new()
     bm.from_object(oa, bpy.context.evaluated_depsgraph_get())
-    if op != "UNION" and len(bm.faces) == len(a.bm.faces) and len(bm.verts) == len(a.bm.verts):
+    if op == "DIFFERENCE" and len(bm.faces) == len(a.bm.faces) and abs(bm.calc_volume() - a.bm.calc_volume()) < 1e-7:
         print("  a cut changed nothing")
     for o in (oa, ob):
         me = o.data
@@ -346,15 +346,16 @@ def seam(k, skin, pts, view, wide=0.014, step=0.1, lift=0.005, mat="matte", col=
 
 
 def grooves(solid, view, *outlines, wide=0.012, deep=None, col=0x0c0d0e):
-    """Shut lines cut into the panels. view: 1 left, -1 right, 0 both sides, "top", "front" or "back". deep: from where to cut."""
-    axis = {"top": "z", "front": "x", "back": "x"}.get(view, "y")
+    """Shut lines, as thin dark strips let into the panels. Returns (solid, strips). view: 1 left, -1 right, 0 both sides, "top", "front" or "back". deep: from where to cut."""
+    axis, out = {"top": "z", "front": "x", "back": "x"}.get(view, "y"), Kit()
     for pts in outlines:
         closed = pts[0] == pts[-1]
         ps = pts[:-1] if closed else pts
         for s in (1, -1) if view == 0 else (view,) if axis == "y" else (-1 if view == "back" else 1,):
             a, b = deep * s, 9 * s
-            solid = cut(solid, slot(ps, axis, min(a, b), max(a, b), wide, closed, "matte", col))
-    return solid
+            solid, strip = split(solid, slot(ps, axis, min(a, b), max(a, b), wide, closed))
+            out.join(tint(strip, "matte", col))
+    return solid, finish(out)
 
 
 # --- parts ---

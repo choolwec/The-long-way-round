@@ -23,12 +23,13 @@ class Car:
     open_window = 0  # this side window is wound down, on both sides
     windscreen, back_window = [], []
     windscreen_from, back_from = 0.0, -1.45
-    doors, bonnet, boot, boot_top, flap = [], None, None, None, None
+    doors, bonnet, boot, flap = [], None, None, None
+    boot_from = (-1.9, -1.35)  # the boot's lines go in to here, on the body and on the cabin
     wheels_at, tyre, tyre_half, arch = (-1.32, 1.36), 0.31, 0.10, 0.37
     wheel_style = dict(style="alloy", rim=0.66, spokes=5, col=ALLOY)
     # Lamps: outline, from which x, round glasses (y, z, r), amber part.
-    head, head_from, glasses, head_amber = [], 1.7, [], []
-    lamp, lamp_from, lamp_amber, lamp_white = [], -1.8, [], []
+    head, head_from, glasses, head_amber = [], 1.86, [], []
+    lamp, lamp_from, lamp_amber, lamp_white = [], -1.92, [], []
     grille, bars, intake, badge = [], [], [], None
     skirt = None  # height under which bumpers and sills are black plastic, or None
     bumper = 0.0  # black bumpers up to this height
@@ -38,11 +39,11 @@ class Car:
     handles, mirror = [], (0.72, 0.98)
     handle_col = "body"
     seat_col, shirt = 0x3d4046, 0xb9c4d0
-    driver_at = (0.02, -0.36, 0.47)
+    driver_at = (0.12, -0.36, 0.52)
     dirt = 0.8
-    grid_close = ([-1.95, -1.7, -1.32, -1.0, -0.5, 0.0, 0.5, 0.95, 1.36, 1.7, 1.95], 8, 6)
+    grid_close = ([-1.95, -1.7, -1.32, -0.9, -0.3, 0.4, 0.95, 1.36, 1.7, 1.95], 6, 6)
     grid_near = ([-1.75, -0.9, 0.9, 1.75], 2, 2)
-    cabin_close, cabin_near = (9, 8, 6), (3, 2, 2)
+    cabin_close, cabin_near = (8, 6, 5), (3, 2, 2)
 
     def low(self, x, y, z):
         v, t = y / self.wide, (z - self.floor) / (1 - self.floor)
@@ -80,46 +81,50 @@ class Car:
     def more(self, k, q):
         pass
 
+    def lines(self, k, solid, *a, **o):
+        solid, strips = grooves(solid, *a, **o)
+        k.join(strips)
+        return solid
+
     def body(self, q):
+        wall = ("matte", BLACK) if q == 2 else None
         hi, n, k = q == 2, 3 if q == 2 else 1, Kit()
         low, high = self.hulls(q)
         self.skin, self.top = Skin(low), Skin(high)
         lw, hw = low.copy(), high.copy()
-        low = cut(low, arches(self.wheels_at, (self.arch, self.tyre + 0.01), self.wide - 0.36, 26 if hi else 10))
+        low = cut(low, arches(self.wheels_at, (self.arch, self.tyre + 0.01), self.wide - 0.36, 20 if hi else 9))
         if hi:
             for d in self.doors:
-                low = grooves(low, 0, d, deep=0.62)
-                high = grooves(high, 0, d, deep=0.42)
+                low = self.lines(k, low, 0, d, deep=0.62)
+                high = self.lines(k, high, 0, d, deep=self.wide - 0.30)
             if self.bonnet:
-                low = grooves(low, "top", self.bonnet, deep=0.55)
-            if self.boot_top:
-                low = grooves(low, "top", self.boot_top, deep=0.6)
+                low = self.lines(k, low, "top", self.bonnet, deep=0.55)
             if self.boot:
-                low = grooves(low, "back", self.boot, deep=-1.9)
-                if not self.boot_top:
-                    high = grooves(high, "back", self.boot, deep=-1.35)
+                low = self.lines(k, low, "back", self.boot, deep=self.boot_from[0])
+                if len(self.boot_from) > 1:
+                    high = self.lines(k, high, "back", self.boot, deep=self.boot_from[1])
             if self.flap:
                 x, z = self.flap
-                low = grooves(low, 1, [(x, z), (x, z + 0.15), (x - 0.16, z + 0.15), (x - 0.16, z), (x, z)], deep=0.7, wide=0.008)
+                low = self.lines(k, low, 1, [(x, z), (x, z + 0.15), (x - 0.16, z + 0.15), (x - 0.16, z), (x, z)], deep=0.7, wide=0.008)
         low, high = self.early(k, low, high, q)
         # Glass, a little behind the paint.
         for i, w in enumerate(self.windows):
-            high, g = inlay(high, prism(rounded(w, 0.045, n), "y", -1.5, 1.5), "glass", GLASS, lambda x, y, z: (x, y * 0.985, z))
+            high, g = inlay(high, prism(rounded(w, 0.045, n), "y", -1.5, 1.5), "glass", GLASS, (lambda x, y, z: (x, y * 0.985, z)) if hi else None, wall)
             if not (hi and i == self.open_window):
                 k.join(g)
-        high, g = inlay(high, prism(rounded(self.windscreen, 0.07, n), "x", self.windscreen_from, 3), "glass", GLASS, lambda x, y, z: (x - 0.006, y, z - 0.007))
+        high, g = inlay(high, prism(rounded(self.windscreen, 0.07, n), "x", self.windscreen_from, 3), "glass", GLASS, (lambda x, y, z: (x - 0.006, y, z - 0.007)) if hi else None, wall)
         k.join(g)
         if self.back_window:
-            high, g = inlay(high, prism(rounded(self.back_window, 0.06, n), "x", -3, self.back_from), "glass", GLASS, lambda x, y, z: (x + 0.008, y, z - 0.004))
+            high, g = inlay(high, prism(rounded(self.back_window, 0.06, n), "x", -3, self.back_from), "glass", GLASS, (lambda x, y, z: (x + 0.008, y, z - 0.004)) if hi else None, wall)
             k.join(g)
         if self.frame and self.frame_black:
-            high, g = split(high, prism(self.frame, "y", -1.5, 1.5))
+            high, g = split(high, both(prism(self.frame, "y", self.wide - 0.30, 1.5)))
             k.join(tint(g, "matte", BLACK, only="body"))
         # Lamps.
         for s in (1, -1):
             m = lambda pts: [(y * s, z) for y, z in pts]
             ind = "indicatorleft" if s > 0 else "indicatorright"
-            low, g = inlay(low, prism(rounded(m(self.head), 0.025, n - 1), "x", self.head_from, 3), "headlamp", HEAD_DIM, lambda x, y, z: (x - 0.008, y * 0.992, z - 0.003))
+            low, g = inlay(low, prism(rounded(m(self.head), 0.025, n - 1), "x", self.head_from, 3), "headlamp", HEAD_DIM, (lambda x, y, z: (x - 0.008, y * 0.992, z - 0.003)) if hi else None, wall)
             g, a = split(g, prism(m(self.head_amber), "x", 1, 3))
             k.join(g).join(tint(a, ind, AMBER))
             for y, z, r in self.glasses:
@@ -128,7 +133,7 @@ class Car:
                     lens(k, p, (1, 0.25 * s, 0.25), r, "headlamp", HEAD, 14, 0.25, ("metal", CHROME))
                 elif r > 0.06:
                     k.box(p, (0.02, r * 1.9, r * 1.7), "headlamp", HEAD, turn=(0, -0.2, 0.25 * s))
-            low, g = inlay(low, prism(rounded(m(self.lamp), 0.025, n - 1), "x", -3, self.lamp_from), "taillamp", TAIL, lambda x, y, z: (x + 0.004, y * 0.995, z))
+            low, g = inlay(low, prism(rounded(m(self.lamp), 0.025, n - 1), "x", -3, self.lamp_from), "taillamp", TAIL, (lambda x, y, z: (x + 0.004, y * 0.995, z)) if hi else None, wall)
             g, a = split(g, prism(m(self.lamp_amber), "x", -3, -1))
             k.join(tint(a, ind, AMBER))
             if hi and self.lamp_white:
@@ -163,13 +168,16 @@ class Car:
 
     def build(self, q):
         hi = q == 2
-        k = self.body(q)
+        body = self.body(q)
         skin, top = self.skin, self.top
+        wheels(body, self.wheels_at, wheel(self.tyre, self.tyre_half, q, **self.wheel_style), self.wide - self.tyre_half - 0.02, self.tyre)
+        finish(body, self.floor + 0.12).occlude(0.62, reach=0.7)
+        k = Kit()  # Small parts are shaded by themselves, or they would leave smears on the large panels.
         for z, wd, mat, col in self.bars:
             if hi:
                 k.sweep([skin.front(y * wd, z, -0.008) for y in (-1, -0.5, 0, 0.5, 1)], 0.009, mat, col, sides=4)
             else:
-                k.box(skin.front(0, z, -0.02), (0.02, wd * 1.9, 0.02), mat, col)
+                k.box(skin.front(0, z, -0.02), (0.02, wd * 1.5, 0.02), mat, col)
         if self.badge and hi:
             k.lathe([(0.05, 0), (0.05, 0.01), (0.04, 0.016), (0, 0.018)], "metal", CHROME, at=skin.front(0, self.badge, -0.004), turn=(0, math.pi / 2, 0), sides=12)
         mx, mz = self.mirror
@@ -206,10 +214,8 @@ class Car:
         plate(k, skin.front(0, self.plate_front, 0.012), False, q)
         plate(k, skin.back(0, self.plate_back, 0.012), True, q)
         self.more(k, q)
-        w = wheel(self.tyre, self.tyre_half, q, **self.wheel_style)
-        wheels(k, self.wheels_at, w, self.wide - self.tyre_half - 0.02, self.tyre)
-        finish(k, self.floor + 0.12)
-        return grime(k.occlude(0.62, reach=0.7), high=0.62, amount=self.dirt, seed=sum(map(ord, type(self).__name__)))
+        body.join(finish(k).occlude(0.5, reach=0.25))
+        return grime(body, high=0.62, amount=self.dirt, seed=sum(map(ord, type(self).__name__)))
 
     def far(self):
         """Under 200 triangles: two plain boxes bent to the same lines, with flat lamps."""
@@ -219,16 +225,18 @@ class Car:
         self.grid_near, self.cabin_near = keep
         skin, self.skin, self.top = Skin(low), Skin(low), Skin(high)
         k = finish(low, self.floor + 0.1)
-        zones(high, lambda c, n: ("body", 0xffffff) if n.z > 0.8 or c.z > self.roof - 0.05 else ("glass", GLASS))
+        zones(high, lambda c, n: ("body", 0xffffff) if c.z > self.base + 0.8 * (self.roof - self.base) else ("glass", GLASS))
         k.join(finish(high, self.base + 0.05))
         self.far_more(k)
         h, a, t, b = [(min(y for y, z in o), max(y for y, z in o), min(z for y, z in o), max(z for y, z in o)) for o in (self.head, self.head_amber, self.lamp, self.lamp_amber)]
         c = lambda o, big: (max(0.1, o[0]), min(o[1], big), o[2], o[3])
-        w = self.wide * 0.88
+        w = self.wide * 0.82
+        lim = lambda o, x: (o[0], o[1], min(o[2], self.deck(x) - 0.17), min(o[3], self.deck(x) - 0.03))
+        h, t, b = lim(h, 2.15), lim(t, -2.15), lim(b, -2.15)
         lamps_far(k, skin, c(h, w), (w - 0.1, w, h[2], h[3]), c(t, w), (max(b[0], w - 0.25), w, max(b[2], t[2]), min(b[3], t[3])))
         wheels(k, self.wheels_at, wheel(self.tyre, self.tyre_half, 0), self.wide - self.tyre_half - 0.01, self.tyre)
         return k.occlude(0.4, reach=0.7)
-    far_grid = ([0.95], 1, 1)
+    far_grid = ([0.95], 2, 1)
 
     def far_more(self, k):
         pass
