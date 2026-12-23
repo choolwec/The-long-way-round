@@ -25,6 +25,8 @@ const CHUNK: f32 = 500.0;
 const CHUNKS: usize = 12;
 /// Holds the past pictures, which need the finer steps to blend cleanly.
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
+/// The picture kept from frame to frame. Ten bits a colour, which the shaders squeeze: half the traffic of `HDR`.
+const PAST: TextureFormat = TextureFormat::Rgb10a2Unorm;
 /// Cards that can draw to it get the scene in half the memory. Nothing reads its alpha.
 fn scene_format(d: &Device) -> TextureFormat {
     if d.features().contains(Features::RG11B10UFLOAT_RENDERABLE) { TextureFormat::Rg11b10Ufloat } else { HDR }
@@ -414,7 +416,7 @@ impl Renderer {
             sh_facade: pipe(&l_shadow, &m_sh_facade, "vs", None, &[vert, part], None, None, cast, None),
             ao: pipe(&l_post, &m_post, "vs_full", Some("fs_ao"), &[], Some(TextureFormat::R8Unorm), None, None, None),
             shade: pipe(&l_post, &m_post, "vs_full", Some("fs_shade"), &[], hdr, Some(mul), None, None),
-            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], Some(HDR), None, None, None),
+            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], Some(PAST), None, None, None),
             last: pipe(&l_post, &m_post, "vs_full", Some("fs_final"), &[], Some(out), None, None, None),
         };
         let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
@@ -469,7 +471,7 @@ impl Renderer {
         let scene = target(d, size.0, size.1, scene_format(d));
         let depth = target(d, size.0, size.1, DEPTH);
         let ao = target(d, size.0 / 2, size.1 / 2, TextureFormat::R8Unorm);
-        let history = [target(d, w, h, HDR), target(d, w, h, HDR)];
+        let history = [target(d, w, h, PAST), target(d, w, h, PAST)];
         let bind = |a: &TextureView, c: &TextureView| d.create_bind_group(&BindGroupDescriptor { label: None, layout: &self.post_layout, entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureView(a) }, BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&depth) }, BindGroupEntry { binding: 2, resource: BindingResource::TextureView(c) }] });
         self.targets = Some(Targets {
             ao_bind: bind(&self.noise, &self.noise),

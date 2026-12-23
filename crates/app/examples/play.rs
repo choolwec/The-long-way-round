@@ -99,7 +99,7 @@ fn main() {
     app.fixed_dt = Some(1.0 / 30.0);
     app.set.tutorial_done = std::env::var("TUTOR").is_err();
     let mut paint = Painter::new(dev, queue, fmt);
-    paint.city.quality.scale = 1.0;
+    paint.city.quality.scale = std::env::var("SCALE").map_or(1.0, |s| s.parse().unwrap());
     let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE };
     for a in args {
         if a == "stdin" {

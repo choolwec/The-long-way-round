@@ -34,7 +34,7 @@ fn clouds(sky_col: vec3f, d: vec3f) -> vec3f {
             c = mix(c, lit, k * mix(0.94, 0.80, cover));
         }
     }
-    if (night > 0.0) { c += vec3f(0.5) * step(0.9975, hash21(floor(d.xy / (d.z + 0.4) * 260.0))) * night * night * (1.0 - k); }
+    if (night > 0.0) { c += vec3f(0.5) * step(0.9975, hash21(floor(d.xy / (d.z + 0.4) * 260.0))) * night * night * (1.0 - k) * (1.0 - cover); }
     return c;
 }
 @fragment fn fs_sky(i: SkyOut) -> @location(0) vec4f {
@@ -57,7 +57,7 @@ fn clouds(sky_col: vec3f, d: vec3f) -> vec3f {
         let lit = mix(G.horizon.rgb * 1.05, G.sun_col.rgb * 0.5 + G.zenith.rgb * 0.7, 0.5 - G.zenith.w * 0.25);
         c = mix(c, lit, k * 0.8);
         let star = step(0.9975, hash21(floor(d.xy / (d.z + 0.4) * 260.0)));
-        c += vec3f(0.5) * star * night * night * (1.0 - k);
+        c += vec3f(0.5) * star * night * night * (1.0 - k) * (1.0 - G.zenith.w);
     }
     return vec4f(c, 1.0);
 }
