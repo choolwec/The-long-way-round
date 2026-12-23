@@ -118,7 +118,7 @@ def palm(name, seed, height=6.5, lean=0.45, count=19, long=3.35):
     near = level(13, 12, 0.88, 5, 4, False, False)
     far = Tree()
     top = bole(far, height, lean, 0.2, 0.14, 3, 1)
-    far_crown(far, near, 52, size=0.8, low=height - 1.6, bright=1.14, fleck=0.25)
+    far_crown(far, near, 52, size=0.8, low=height - 1.6, bright=1.24, fleck=0.2)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 

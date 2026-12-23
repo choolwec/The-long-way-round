@@ -175,13 +175,13 @@ class Tree(Kit):
             side = (side + n * rnd.uniform(-0.45, 0.45)).normalized()
             away = p - middle
             soft = (n * 0.55 + (away.normalized() if away.length > 0.1 else UP) * 0.35 + UP * up).normalized()
-            k = rnd.uniform(0.62, 1.35) if small else rnd.uniform(0.8, 1.2)
+            k = rnd.uniform(0.7, 1.22) if small else rnd.uniform(0.8, 1.2)
             inner, outer = [shade(x, tint(self.now)) for x in col(p, n, rnd)]
             if small:
                 hue, foot = rnd.uniform(0.86, 1.14), p - axis * long * k
                 for i in range(fan):
                     t = (i + rnd.uniform(0.2, 0.8)) / fan
-                    a, m = (1.15 - 0.95 * t) * (1 if i % 2 else -1) + rnd.uniform(-0.3, 0.3), rnd.uniform(0.6, 1.35) * k
+                    a, m = (1.15 - 0.95 * t) * (1 if i % 2 else -1) + rnd.uniform(-0.3, 0.3), rnd.uniform(0.6, 1.25) * k
                     ax = (axis * math.cos(a) + side * math.sin(a) + n * rnd.uniform(-0.35, 0.45)).normalized()
                     sd = (side * math.cos(a) - axis * math.sin(a)).normalized() * rnd.choice((1, -1))
                     b, c = foot + axis * long * k * 1.7 * t, hue * rnd.uniform(0.85, 1.15)
@@ -195,10 +195,11 @@ class Tree(Kit):
                 sd = (side * math.cos(a) - axis * math.sin(a)).normalized()
                 m = k * rnd.uniform(0.82, 1.1) * (1 - 0.12 * abs(i - (fan - 1) / 2))
                 if plain:
+                    m *= rnd.uniform(0.66, 1.3)
                     here = [near[i][1] for _, i, _ in skin.find_n(p, 4)]
                     here = shade([sum(x) / 4 for x in zip(*here)], rnd.uniform(0.8, 1.2))
-                    a, b = p - ax * long * m * 0.4, p + ax * long * m * 0.6
-                    self.poly([a + sd * wide * m * 0.5, b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [shade(here, 1.06), mix(here, outer, plain), here], soft, both=both)
+                    a, b = p - ax * long * m * 0.4, p + ax * long * m * 0.6 + sd * wide * m * rnd.uniform(-0.45, 0.45)
+                    self.poly([a + sd * wide * m * 0.5 + ax * long * m * rnd.uniform(0, 0.35), b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [shade(here, 1.06), mix(here, outer, plain), here], soft, both=both)
                     continue
                 self.leaflet(p - axis * long * k * 0.4, ax, sd, long * m, wide * m, soft, inner, outer, fold=fold, bend=bend * rnd.uniform(0, 1.6), both=both)
         return self

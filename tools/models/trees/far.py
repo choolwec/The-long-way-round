@@ -7,7 +7,7 @@ PITCH = ((8, 7), (25, 8), (46, 6), (72, 3))  # degrees down, and how many ways r
 WIDE, STEP = 44, 0.2  # the pictures: points across, and metres for each
 COLOUR, LIGHT = 5.0, 0.3  # what a wrong colour and a wrong slope count, against 1 for a wrong outline
 
-LONG, THICK, OFF = 2.5, 0.3, 0.3  # no longer side, no thinner triangle, and no corner further from the near leaves, in metres
+LONG, THICK, OFF = 2.2, 0.3, 0.3  # no longer side, no thinner triangle, and no corner further from the near leaves, in metres
 
 
 class Eyes:
@@ -84,7 +84,7 @@ def scatter(tris, count, size, rnd):
     return out
 
 
-def far_crown(out, near, count, size=0.9, rounds=40000, seed=1, bright=1.0, contrast=1.6, fleck=0.5, low=0.0):
+def far_crown(out, near, count, size=0.9, rounds=40000, seed=1, bright=1.0, contrast=1.5, fleck=0.38, low=0.0):
     """Adds `count` triangles of leaf to `out`, which has its trunk already. `low`: the crown begins at this height, if the trunk is of leaf too."""
     rnd, gen = random.Random(seed), np.random.default_rng(seed)
     want = faces(near)
