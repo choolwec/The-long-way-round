@@ -34,8 +34,23 @@ def build(fine):
     return m
 
 
+def middle():
+    m = Kit()
+    c = 0xa4aaad
+    for x in (0.25, 1.25):
+        strip(m, (x, -2, 0), (x, -2, 3.2), 0.09, "metal", c)
+    strip(m, (1.25, -2, 1.05), (1.25, 2, 1.05), 0.07, "metal", 0xb8862e)
+    strip(m, (1.27, -2, 0.1), (1.27, 2, 2.95), 0.07, "metal", c)
+    slab(m, (0.25, 1.3), (-2, 2), (3.0, 3.12), "matte", 0xa8845a, "klr")
+    flat(m, (1.31, -2, 3.17), (1.31, 2, 3.17), 0.2, (1, 0, 0), "matte", 0x9a7850)
+    pts = [(-2, 1.9), (0, 1.72), (2, 1.9)]
+    for (a, za), (b, zb) in zip(pts, pts[1:]):
+        m.face([(1.34, a, 0.05), (1.34, b, 0.05), (1.33, b, zb), (1.33, a, za)], "matte", shade(0x4a6b52, 0.9 + 0.2 * ((a * 0.37) % 1)), both=True)
+    return m
+
+
 far = Kit()
-far.box((0.75, 0, 3.1), (1.1, 4, 0.14), "matte", 0x98774f)
-far.face([(1.32, -2.06, 0), (1.32, -1.94, 0), (1.32, -1.94, 3.2), (1.32, -2.06, 3.2)], "metal", 0xa4aaad, both=True)
+slab(far, (0.25, 1.3), (-2, 2), (3.0, 3.2), "matte", 0x98774f, "klr")
+strip(far, (1.3, -2, 0), (1.3, -2, 3.2), 0.12, "metal", 0xa4aaad)
 far.face([(1.31, -2, 0.05), (1.31, 2, 0.05), (1.31, 2, 1.8), (1.31, -2, 1.8)], "matte", 0x4f6f57, both=True)
-save("buildings", "centre_scaffold", close=build(True), near=build(False), far=far)
+save("buildings", "centre_scaffold", close=build(True), near=middle(), far=far)

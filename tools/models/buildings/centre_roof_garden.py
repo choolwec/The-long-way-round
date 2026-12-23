@@ -87,61 +87,57 @@ def build(fine):
 
 def middle():
     m = Kit()
-    slab(m, (-2.8, 2.8), (0.3, 4.4), (0, 0.2), "roof", 0x58653a, "b")
-    for i in range(5):
-        x = -2.8 + i * 1.12
-        slab(m, (x, x + 1.1), (-4.35, 0.25), (0, 0.15), "matte", shade(WOOD, 0.88 + 0.24 * ((i * 0.618) % 1)), "bfkl")
-    for x, y in ((-1.5, 1.2), (-0.7, 1.75), (0.1, 2.2), (0.9, 2.7)):
-        m.face([(x - 0.35, y - 0.25, 0.22), (x + 0.3, y - 0.35, 0.22), (x + 0.35, y + 0.25, 0.22), (x - 0.3, y + 0.35, 0.22)], "concrete", 0xc3bcae)
-    for x0, x1, y0, y1, n, seed in ((2.4, 3.1, -4.3, 1.9, 4, 1), (-3.1, -2.4, 0.9, 4.3, 2, 2), (-2.0, 2.6, 3.85, 4.55, 3, 3)):
+    slab(m, (-2.8, 2.8), (0.3, 4.4), (0, 0.2), "roof", 0x58653a, "br")
+    for i in range(3):
+        x = -2.8 + i * 1.75
+        m.face([(x, -4.35, 0.15), (x + 1.72, -4.35, 0.15), (x + 1.72, 0.3, 0.15), (x, 0.3, 0.15)], "matte", shade(WOOD, 0.88 + 0.24 * ((i * 0.618) % 1)))
+    m.face([(-2.8, -4.35, 0), (2.8, -4.35, 0), (2.8, -4.35, 0.15), (-2.8, -4.35, 0.15)], "matte", WOOD)
+    for x, y in ((-1.4, 1.2), (-0.3, 1.95), (0.8, 2.7)):
+        m.face([(x - 0.4, y - 0.3, 0.22), (x + 0.35, y - 0.4, 0.22), (x + 0.4, y + 0.3, 0.22), (x - 0.35, y + 0.4, 0.22)], "concrete", 0xc3bcae)
+    for x0, x1, y0, y1, n, seed in ((2.4, 3.1, -4.3, 1.9, 3, 1), (-3.1, -2.4, 0.9, 4.3, 2, 2), (-2.0, 2.6, 3.85, 4.55, 2, 3)):
         slab(m, (x0, x1), (y0, y1), (0, 0.55), "concrete", WALL, "b", {"t": 0x5c4632})
         for i in range(n):
             t = (i + 0.5) / n
             tall = y1 - y0 > 1
-            c = ((x0 + x1) / 2 if tall else x0 + (x1 - x0) * t, y0 + (y1 - y0) * t if tall else (y0 + y1) / 2, 0.8)
-            r = 0.5 * max(x1 - x0, y1 - y0) / n
-            bush(m, c, (0.36 if tall else r, r if tall else 0.36, 0.34 + 0.2 * ((seed + i * 0.38) % 1)), seed * 7 + i, 3, 5, col=GREENS[(seed + i) % 4])
-    m.tube((1.35, 2.9, 0.2), (1.28, 2.95, 1.9), 0.08, "bark", 0x6d5a48, sides=4, caps=False)
-    for i, (x, y, z, r) in enumerate(((1.2, 2.85, 2.45, 0.98), (1.8, 3.2, 2.1, 0.68))):
-        bush(m, (x, y, z), (r, r, r * 0.72), 11 + i, 3, 6, col=0x4c5a32)
+            c = ((x0 + x1) / 2 if tall else x0 + (x1 - x0) * t, y0 + (y1 - y0) * t if tall else (y0 + y1) / 2, 0.62)
+            r = 0.56 * max(x1 - x0, y1 - y0) / n
+            shrub(m, c, (0.42 if tall else r, r if tall else 0.42, 0.5 + 0.2 * ((seed + i * 0.38) % 1)), seed * 7 + i, 5, GREENS[(seed + i) % 4])
+    m.tube((1.35, 2.9, 0.2), (1.28, 2.95, 1.9), 0.09, "bark", 0x6d5a48, sides=3, caps=False)
+    bush(m, (1.25, 2.85, 2.4), (1.05, 1.05, 0.75), 11, 3, 6, col=0x4c5a32)
+    shrub(m, (1.9, 3.3, 1.85), (0.6, 0.6, 0.7), 12, 5, 0x55643a)
     for x in (-2.3, 0.1):
         for y in (-4.0, -0.4):
             m.tube((x, y, 0.1), (x, y, 2.6), 0.1, "matte", 0x7a5a3e, sides=3, caps=False)
-        slab(m, (x - 0.05, x + 0.05), (-4.4, 0.0), (2.52, 2.72), "matte", 0x7a5a3e, "bt")
-    for i in range(6):
-        y = -4.25 + i * 0.82
-        slab(m, (-2.65, 0.45), (y - 0.05, y + 0.05), (2.71, 2.84), "matte", 0x8a684a, "bfkl")
-    bush(m, (-1.1, -3.3, 2.86), (1.0, 0.8, 0.16), 3, 3, 6, col=0x4a5830)
+        slab(m, (x - 0.05, x + 0.05), (-4.4, 0.0), (2.52, 2.72), "matte", 0x7a5a3e, "btlr")
+    for i in range(5):
+        y = -4.25 + i * 1.02
+        slab(m, (-2.65, 0.45), (y - 0.07, y + 0.07), (2.71, 2.84), "matte", 0x8a684a, "bfkl")
+    shrub(m, (-1.1, -3.3, 2.78), (1.0, 0.8, 0.22), 3, 5, 0x4a5830)
     for x, back in ((-2.0, -1), (-0.2, 1)):
-        slab(m, (x - 0.28, x + 0.28), (-3.3, -1.1), (0.45, 0.56), "matte", 0xa07a52, "b")
-        slab(m, (x + back * 0.3 - 0.04, x + back * 0.3 + 0.04), (-3.3, -1.1), (0.55, 1.0), "matte", 0xa07a52, "b")
-    slab(m, (-1.4, -0.8), (-2.8, -1.6), (0.42, 0.49), "matte", 0x7d5c40, "b")
-    m.tube((1.5, -3.2, 0.15), (1.5, -3.2, 2.5), 0.035, "metal", 0xc8c4b8, sides=3, caps=False)
-    m.lathe([(1.35, 2.15), (0, 2.6)], "matte", 0xd8cdb4, at=(1.5, -3.2, 0), sides=8)
-    m.lathe([(0, 2.52), (1.35, 2.14)], "matte", 0xa79d86, at=(1.5, -3.2, 0), sides=8)
-    disc(m, (1.5, -3.2, 0.86), 0.44, "matte", 0xd8d4ca, 7)
+        slab(m, (x - 0.28, x + 0.28), (-3.3, -1.1), (0.3, 0.56), "matte", 0xa07a52, "blr")
+        slab(m, (x + back * 0.3 - 0.04, x + back * 0.3 + 0.04), (-3.3, -1.1), (0.55, 1.0), "matte", 0xa07a52, "blrt")
+    m.face([(-1.4, -2.8, 0.49), (-0.8, -2.8, 0.49), (-0.8, -1.6, 0.49), (-1.4, -1.6, 0.49)], "matte", 0x7d5c40)
+    m.tube((1.5, -3.2, 0.15), (1.5, -3.2, 2.5), 0.05, "metal", 0xc8c4b8, sides=3, caps=False)
+    m.lathe([(0, 2.45), (1.35, 2.12), (0, 2.6)], "matte", 0xd8cdb4, at=(1.5, -3.2, 0), sides=6)
+    disc(m, (1.5, -3.2, 0.86), 0.44, "matte", 0xd8d4ca, 5)
     for i in range(3):
         a = i / 3 * math.tau + 0.4
         disc(m, (1.5 + 0.75 * math.cos(a), -3.2 + 0.75 * math.sin(a), 0.6), 0.28, "matte", 0x4f7a80, 4)
-    m.occlude(reach=1.4, strength=0.55)
-    for i in range(3):
-        for x in (-2.38, 0.18):
-            m.lathe([(0, 2.33), (0.07, 2.42), (0, 2.5)], "lamp", 0xffd890, at=(x, -4.0 + i * 1.8, 0), sides=3)
+    m.occlude(reach=1.0, strength=0.45)
+    for y in (-3.8, -2.0, -0.2):
+        m.face([(0.2, y - 0.07, 2.34), (0.2, y + 0.07, 2.34), (0.2, y + 0.07, 2.48), (0.2, y - 0.07, 2.48)], "lamp", 0xffd890, both=True)
     return m
 
 
 far = Kit()
-slab(far, (-2.8, 2.8), (0.3, 4.4), (0, 0.2), "roof", 0x586538, "b")
-slab(far, (-2.8, 2.8), (-4.35, 0.25), (0, 0.15), "matte", 0x8a6646, "bl")
-slab(far, (2.4, 3.1), (-4.3, 1.9), (0, 0.95), "roof", 0x8a8a6a, "b", {"t": 0x4c5a32})
-slab(far, (-3.1, -2.4), (0.9, 4.3), (0, 0.95), "roof", 0x8a8a6a, "b", {"t": 0x4c5a32})
-slab(far, (-2.0, 2.6), (3.85, 4.55), (0, 1.0), "roof", 0x8a8a6a, "b", {"t": 0x556238})
-for i in range(3):
-    slab(far, (-2.65, 0.45), (-4.3 + i * 1.5, -3.6 + i * 1.5), (2.62, 2.8), "matte", 0x7a5a3e, "bfk")
-for x in (-2.3, 0.1):
-    slab(far, (x - 0.07, x + 0.07), (-4.4, 0), (2.5, 2.7), "matte", 0x6d5038, "btlr")
-for x, y in ((-2.3, -4), (0.1, -4), (0.1, -0.4)):
-    far.tube((x, y, 0.1), (x, y, 2.6), 0.1, "matte", 0x7a5a3e, sides=3, caps=False)
-bush(far, (1.35, 2.9, 2.3), (1.1, 1.1, 0.8), 11, 3, 5, col=0x4c5a32)
-far.lathe([(1.35, 2.15), (0, 2.6)], "matte", 0xd8cdb4, at=(1.5, -3.2, 0), sides=5)
+top = lambda x0, x1, y0, y1, z, mat, col: far.face([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], mat, col)
+top(-2.8, 2.8, 0.3, 4.4, 0.2, "roof", 0x586538)
+top(-2.8, 2.8, -4.35, 0.3, 0.15, "matte", 0x8a6646)
+slab(far, (2.4, 3.1), (-4.3, 1.9), (0, 0.95), "roof", 0x7c7c60, "blr", {"t": 0x4c5a32})
+slab(far, (-3.1, -2.4), (0.9, 4.3), (0, 0.95), "roof", 0x7c7c60, "blr", {"t": 0x4c5a32})
+slab(far, (-2.0, 2.6), (3.85, 4.55), (0, 1.0), "roof", 0x7c7c60, "bfk", {"t": 0x556238})
+for y in (-4.2, -2.1):
+    top(-2.65, 0.45, y, y + 1.1, 2.8, "matte", 0x7a5a3e)
+shrub(far, (1.35, 2.9, 1.4), (1.15, 1.15, 1.6), 11, 4, 0x4c5a32)
+far.lathe([(1.4, 2.1), (0, 2.6)], "matte", 0xd8cdb4, at=(1.5, -3.2, 0), sides=4)
 save("buildings", "centre_roof_garden", close=build(True), near=middle(), far=far)

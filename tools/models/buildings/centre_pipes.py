@@ -43,29 +43,26 @@ def middle():
     m = Kit()
     for x in (-2.0, 2.0):
         for y in (-0.95, 0.95):
-            slab(m, (x - 0.07, x + 0.07), (y - 0.07, y + 0.07), (0, 3.4), "metal", 0x6f767a, "bt")
-        slab(m, (x - 0.08, x + 0.08), (-1.05, 1.05), (2.66, 2.82), "metal", 0x6f767a, "lr")
-        m.tube((x, -0.9, 1.5), (x, 0.9, 2.7), 0.04, "metal", 0x6f767a, sides=3, caps=False)
+            m.tube((x, y, 0), (x, y, 3.4), 0.12, "metal", 0x6f767a, sides=3, caps=False)
+        slab(m, (x - 0.08, x + 0.08), (-1.05, 1.05), (2.6, 2.78), "metal", 0x6f767a, "blr")
+        strip(m, (x, -0.9, 1.3), (x, 0.9, 2.6), 0.1, "metal", 0x6f767a)
     for y in (-0.95, 0.95):
-        slab(m, (-3, 3), (y - 0.04, y + 0.04), (3.29, 3.41), "metal", 0x6f767a, "fk")
+        slab(m, (-3, 3), (y - 0.04, y + 0.04), (3.29, 3.41), "metal", 0x6f767a, "fkb")
     for y, z, r, c in RUNS:
-        m.tube((-3.0, y, z), (3.0, y, z), r, "metal" if r > 0.2 else "matte", c, sides=6, caps=False)
-        m.lathe([(r, -0.05), (r * 1.35, -0.04), (r * 1.35, 0.04), (r, 0.05)], "metal", 0x8d9396, at=(-1.0, y, z), turn=(0, math.pi / 2, 0), sides=6)
-    m.tube((0.6, 0.05, 0.4), (0.6, 0, 2.9), 0.14, "matte", 0x4f7f62, sides=5, caps=False)
-    m.box((0.6, 0.05, 1.35), (0.36, 0.36, 0.36), "metal", 0x5a6266)
-    disc(m, (0, 0, 0), 0.01, "metal", 0x5a6266, 3)
-    m.lathe([(0.22, 0), (0, 0.03)], "matte", RED, at=(0.6, 0.45, 1.35), turn=(-math.pi / 2, 0, 0), sides=7)
+        m.tube((-3.0, y, z), (3.0, y, z), r, "metal" if r > 0.2 else "matte", c, sides=6 if r > 0.15 else 4, caps=False)
+    m.lathe([(0.33, -0.06), (0.33, 0.06)], "metal", 0x8d9396, at=(-1.0, -0.62, 3.05), turn=(0, math.pi / 2, 0), sides=6)
+    m.tube((0.6, 0.05, 0.4), (0.6, 0, 2.9), 0.15, "matte", 0x4f7f62, sides=4, caps=False)
+    m.lathe([(0.24, 0), (0, 0.05)], "matte", RED, at=(0.6, 0.45, 1.35), turn=(-math.pi / 2, 0, 0), sides=6)
     slab(m, (-0.25, 1.25), (-0.35, 0.45), (0, 0.24), "concrete", 0x9c958a, "b")
-    m.tube((0.3, 0.05, 0.5), (1.1, 0.05, 0.5), 0.24, "matte", 0x3f6f8a, sides=6)
-    m.occlude(reach=1.2, strength=0.5)
+    m.tube((0.2, 0.05, 0.5), (1.1, 0.05, 0.5), 0.24, "matte", 0x3f6f8a, sides=5)
+    m.occlude(reach=0.9, strength=0.4)
     return grime(m, foot=0.2, high=0.8)
 
 
 far = Kit()
 for x in (-2.0, 2.0):
     for y in (-0.95, 0.95):
-        far.face([(x + 0.1, y - 0.08, 0), (x + 0.1, y + 0.08, 0), (x + 0.1, y + 0.08, 3.4), (x + 0.1, y - 0.08, 3.4)], "metal", 0x6f767a, both=True)
-        far.face([(x + 0.08, y, 0), (x - 0.08, y, 0), (x - 0.08, y, 3.4), (x + 0.08, y, 3.4)], "metal", 0x6f767a, both=True)
+        far.face([(x - 0.08, y - 0.08, 0), (x + 0.08, y + 0.08, 0), (x + 0.08, y + 0.08, 3.4), (x - 0.08, y - 0.08, 3.4)], "metal", 0x6f767a, both=True)
 for y, z, r, c in RUNS:
-    far.tube((-3, y, z), (3, y, z), r, "matte", c, sides=5, caps=False)
+    far.tube((-3, y, z), (3, y, z), r * 1.1, "matte", c, sides=3, caps=False)
 save("buildings", "centre_pipes", close=build(True), near=middle(), far=far)

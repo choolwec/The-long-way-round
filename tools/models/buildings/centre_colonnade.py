@@ -53,10 +53,23 @@ def build(sides, fine):
     return grime(m, foot=0.2, high=0.8)
 
 
+def middle():
+    m = Kit()
+    slab(m, (0, 1.9), (-2, 2), (0, 0.14), "concrete", 0xb0a89b, "bklr")
+    m.lathe([(0.42, 0.14), (0.27, 0.6), (0.24, 3.45), (0.44, 3.84)], "body", 0xf4f2ee, at=(1.4, 0, 0), sides=7)
+    prof = [(0.0, 3.98), (1.12, 3.98), (1.12, 3.82), (1.70, 3.82), (1.70, 4.42), (1.92, 4.56), (1.92, 4.70), (0.0, 4.78)]
+    for (x0, z0), (x1, z1) in zip(prof, prof[1:]):
+        m.face([(x0, 2, z0), (x0, -2, z0), (x1, -2, z1), (x1, 2, z1)][::-1], "body", 0x9c9a94 if z0 > 4.65 else 0xf0eee8)
+    for s in (-1, 1):
+        ring = [(0, s * 2.0, 3.98), (1.70, s * 2.0, 3.82), (1.92, s * 2.0, 4.56), (1.92, s * 2.0, 4.70), (0, s * 2.0, 4.78)]
+        m.face(ring if s < 0 else ring[::-1], "body", 0xe4e1da)
+        m.face([(0.4, s + 0.2, 3.96), (0.8, s + 0.2, 3.96), (0.8, s - 0.2, 3.96), (0.4, s - 0.2, 3.96)], "lamp", 0xffe0a8)
+    m.occlude(reach=1.2, strength=0.45)
+    return grime(m, foot=0.2, high=0.8)
+
+
 far = Kit()
-for i in range(6):
-    a, b = i / 6 * math.tau, (i + 1) / 6 * math.tau
-    far.face([(1.4 + 0.28 * math.cos(a), 0.28 * math.sin(a), 0), (1.4 + 0.28 * math.cos(b), 0.28 * math.sin(b), 0), (1.4 + 0.28 * math.cos(b), 0.28 * math.sin(b), 3.9), (1.4 + 0.28 * math.cos(a), 0.28 * math.sin(a), 3.9)], "body", 0xdcd9d2)
+far.lathe([(0.3, 0), (0.3, 3.9)], "body", 0xdcd9d2, at=(1.4, 0, 0), sides=4)
 slab(far, (0, 1.9), (-2, 2), (3.85, 4.74), "body", 0xe8e5de, "k", {"b": 0x6a6862, "t": 0x9c9a94})
-slab(far, (0, 1.9), (-2, 2), (0, 0.14), "concrete", 0xa59d91, "bk")
-save("buildings", "centre_colonnade", close=build(20, True), near=build(8, False), far=far)
+slab(far, (0, 1.9), (-2, 2), (0, 0.14), "concrete", 0xa59d91, "bklr")
+save("buildings", "centre_colonnade", close=build(20, True), near=middle(), far=far)

@@ -17,6 +17,6 @@ def build(prof, ends=False):
 
 U, V, T = 0x86837d, 0xf2f0ea, 0xffffff
 fine = [(0, 0, U), (0.10, 0.0, V), (0.10, 0.10, U), (0.17, 0.12, 0xc8c5be), (0.26, 0.20, 0xd8d5ce), (0.28, 0.24, U), (0.40, 0.25, T), (0.40, 0.38, T), (0.37, 0.41, 0xdcdad4), (0, 0.45, None)]
-near = [(0, 0, U), (0.10, 0.0, V), (0.10, 0.11, 0xb5b2ab), (0.28, 0.23, U), (0.40, 0.25, T), (0.40, 0.40, 0xe2e0da), (0, 0.45, None)]
-far = [(0, 0.05, 0x9a9791), (0.40, 0.2, T), (0.40, 0.40, 0xe2e0da), (0, 0.45, None)]
+near = [(0, 0, U), (0.40, 0.24, T), (0.40, 0.40, 0xe2e0da), (0, 0.45, None)]
+far = [(0, 0.05, 0xe6e4de), (0.40, 0.40, 0xe2e0da), (0, 0.45, None)]
 save("buildings", "centre_ledge", close=build(fine, True), near=build(near), far=build(far))

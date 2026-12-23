@@ -56,4 +56,4 @@ if __name__ == "__main__":
     put(0.03, [(-2.4, 4.9), (-1.8, 4.9), (-0.9, 6.0), (-1.8, 5.8)], GREEN)
     put(0.04, [(1.2, 2.0), (2.6, 2.0), (2.95, 5.1), (0.85, 5.1)], 0xe89a2c)
     put(0.05, [(-W, Z0), (W, Z0), (W, 2.0), (-W, 2.0)], 0xf0e6cf)
-    save("buildings", "centre_billboard_2", close=build(True, picture), near=build(False, picture), far=far)
+    save("buildings", "centre_billboard_2", close=build(True, picture), near=middle(picture), far=far)

@@ -51,18 +51,48 @@ def build(fine):
     return grime(m, foot=0, blot=0.2, size=2.5)
 
 
+def middle():
+    m = Kit()
+    ya, yb = -Y + 0.25, Y - 0.5
+    slope = lambda y: Z1 + (Z0 - Z1) * (y + Y - 0.25) / (2 * Y - 0.75)
+    m.face([(-X, ya - 0.05, 0), (X, ya - 0.05, 0), (X, ya, 0.8), (-X, ya, 0.8)], "body", 0xd8d8d4)
+    n = 7
+    for i in range(n):
+        a, b = -X + i * 2 * X / n, -X + (i + 1) * 2 * X / n
+        lit = i % 3 == 1
+        m.face([(a, ya, 0.8), (b, ya, 0.8), (b, ya + 0.1, Z1 - 0.06), (a, ya + 0.1, Z1 - 0.06)], "lamp" if lit else "glass", 0x465058 if lit else shade(0x2b3d45, 0.8 + 0.5 * ((i * 0.618) % 1)))
+        if i:
+            flat(m, (a, ya - 0.04, 0.8), (a, ya + 0.02, Z1 - 0.06), 0.14, (0, -1, 0), "metal", 0xaab0b2)
+    # Sheet in four tones, with a few seams; ridge cap; gutter with its upstand.
+    k = 4
+    for i in range(2 * k):
+        a, b = -X + i * X / k, -X + (i + 1) * X / k
+        if i % 2 == 0:
+            m.face([(a, ya + 0.05, slope(ya)), (a + 2 * X / k, ya + 0.05, slope(ya)), (a + 2 * X / k, yb, slope(yb)), (a, yb, slope(yb))], "body", shade(0xeeeeea, 0.92 + 0.12 * ((i * 0.309) % 1)))
+        m.face([(a, ya, slope(ya) + 0.09), (a + 0.2, ya, slope(ya)), (a + 0.2, yb, slope(yb)), (a, yb, slope(yb) + 0.09)], "body", 0xc4c4c0)
+    slab(m, (-X, X), (ya - 0.14, ya + 0.24), (Z1 - 0.08, Z1 + 0.1), "metal", 0xc6cacb, "bfkl")
+    m.face([(-X, yb, 0.18), (X, yb, 0.18), (X, Y - 0.2, 0.18), (-X, Y - 0.2, 0.18)], "metal", 0x6d7477)
+    slab(m, (-X, X), (Y - 0.2, Y), (0, 0.55), "metal", 0xa4aaad, "bfk")
+    for s in (-1, 1):
+        ring = [(s * X, ya, 0), (s * X, Y, 0), (s * X, Y, 0.5), (s * X, ya, Z1)]
+        m.face(ring if s > 0 else ring[::-1], "body", 0xd4d4d0)
+    for x in (-5, 4.2):
+        z = slope(-1.5)
+        m.lathe([(0.27, z - 0.2), (0.42, z + 0.7), (0, z + 0.98)], "metal", 0xc4c8c9, at=(x, -1.5, 0), sides=6)
+    m.occlude(reach=1.2, strength=0.35)
+    return grime(m, foot=0, blot=0.2, size=2.5)
+
+
 far = Kit()
 ya, yb = -Y + 0.25, Y - 0.1
-far.face([(-X, ya, Z1), (X, ya, Z1), (X, yb, Z0), (-X, yb, Z0)], "body", 0xe2e2de)
-slab(far, (-X, X), (ya - 0.05, ya), (0, 0.75), "body", 0xc4c4c0, "tbl")
+far.face([(-X, ya, Z1), (X, ya, Z1), (X, yb, Z0), (-X, yb, Z0)], "body", 0xdededa)
+far.face([(-X, ya - 0.05, 0), (X, ya - 0.05, 0), (X, ya, 0.75), (-X, ya, 0.75)], "body", 0xc4c4c0)
 for i in range(5):
     a = -X + i * 2 * X / 5
-    far.face([(a, ya, 0.75), (a + 4, ya, 0.75), (a + 4, ya, Z1 - 0.2), (a, ya, Z1 - 0.2)], "lamp" if i in (1, 3) else "glass", 0x465058 if i in (1, 3) else 0x33464e)
-    if i:
-        far.face([(a - 0.1, -2.9, Z1 - 0.25), (a + 0.1, -2.9, Z1 - 0.25), (a + 0.1, yb, Z0 + 0.03), (a - 0.1, yb, Z0 + 0.03)], "body", 0xb4b4b0)
-slab(far, (-X, X), (ya - 0.12, ya + 0.2), (Z1 - 0.2, Z1 + 0.08), "metal", 0xc6cacb, "b")
-slab(far, (-X, X), (yb - 0.1, Y), (0, Z0 + 0.1), "metal", 0x8d9396, "bfk")
+    far.face([(a, ya, 0.75), (a + 4, ya, 0.75), (a + 4, ya, Z1 - 0.1), (a, ya, Z1 - 0.1)], "lamp" if i in (1, 3) else "glass", 0x465058 if i in (1, 3) else 0x33464e)
+slab(far, (-X, X), (ya - 0.12, ya + 0.2), (Z1 - 0.15, Z1 + 0.08), "metal", 0xc6cacb, "bfkl")
+slab(far, (-X, X), (yb - 0.1, Y), (0, Z0 + 0.1), "metal", 0x8d9396, "bfkr")
 for s in (-1, 1):
     ring = [(s * X, ya, 0), (s * X, Y, 0), (s * X, Y, Z0), (s * X, ya, Z1)]
     far.face(ring if s > 0 else ring[::-1], "body", 0xd0d0cc)
-save("buildings", "centre_sawtooth_roof", close=build(True), near=build(False), far=far)
+save("buildings", "centre_sawtooth_roof", close=build(True), near=middle(), far=far)

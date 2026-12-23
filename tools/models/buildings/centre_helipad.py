@@ -77,18 +77,47 @@ def build(fine):
     return m
 
 
+def middle():
+    m = Kit()
+    o, o2, u = octa(R, Z), octa(R, Z - 0.35), octa(R + 1.0, Z - 0.05)
+    q = octa(R - 0.35, Z)
+    m.face(q, "matte", GREEN)
+    marks(m, Z + 0.03, 14)
+    for i in range(8):
+        j = (i + 1) % 8
+        m.face([q[i], o[i], o[j], q[j]], "concrete", 0xa8a59c)
+        m.face([o2[i], o2[j], o[j], o[i]], "metal", 0xc9ccca)
+        strip(m, o2[i], u[i], 0.09, "metal", 0xb0b5b7)
+        strip(m, u[i], u[j], 0.1, "metal", 0xc9a23a)
+        p = octa(R - 1.0, 0)[i]
+        m.tube(p, p + Vector((0, 0, Z - 0.3)), 0.17, "metal", 0x8d9396, sides=3, caps=False)
+    m.face(o2[::-1], "metal", 0x6b7073)
+    m.face([(-6.0, 1.45, Z), (-8.0, 1.45, 0), (-8.0, 2.35, 0), (-6.0, 2.35, Z)][::-1], "metal", STEEL, both=True)
+    for s in (-1, 1):
+        y = 1.9 + s * 0.45
+        strip(m, (-6.1, y, Z + 0.95), (-8.0, y, 0.95), 0.07, "metal", 0xc9a23a)
+        strip(m, (-8.0, y, 0), (-8.0, y, 0.95), 0.07, "metal", 0xc9a23a)
+    m.tube((5.6, 5.2, 0), (5.6, 5.2, 4.2), 0.06, "metal", 0xd8d8d2, sides=3, caps=False)
+    for x, r, c in ((0, 0.27, 0xd9622a), (0.84, 0.2, 0xe8e4da)):
+        m.tube((5.6 + x, 5.2, 4.1 - x * 0.12), (6.44 + x, 5.2, 4.0 - x * 0.12), r, "matte", c, sides=5, r2=r - 0.06, caps=False)
+    m.occlude(reach=1.1, strength=0.35)
+    grime(m, foot=0, blot=0.22, size=2.4)
+    for i in range(8):
+        t = (i + 0.5) / 8 * math.tau
+        m.lathe([(0.17, Z + 0.01), (0, Z + 0.17)], "lamp", 0x9cf0a0, at=((R - 0.7) * math.cos(t), (R - 0.7) * math.sin(t), 0), sides=3)
+    return m
+
+
 far = Kit()
-o, b, u = octa(R, Z), octa(R, Z - 0.35), octa(R + 1.0, Z - 0.05)
+o, b = octa(R, Z), octa(R, Z - 0.35)
 far.face(o, "matte", 0x55695d)
 far.lathe([(R - 1.5, 0), (R - 1.2, Z - 0.3)], "metal", 0x4a4f54, sides=3)
 for i in range(8):
     j = (i + 1) % 8
     far.face([b[i], b[j], o[j], o[i]], "metal", 0xc9ccca)
-    far.face([u[i].lerp(b[i], 0.12), u[i], u[j], u[j].lerp(b[j], 0.12)][::-1], "metal", 0xb39a55, both=True)
-    q = octa(R - 0.7, Z + 0.05)[i]
-    far.face([q + Vector(v) for v in ((-0.2, -0.2, 0), (0.2, -0.2, 0), (0.2, 0.2, 0), (-0.2, 0.2, 0))], "lamp", 0x9cf0a0)
-far.face([(-6.0, 1.45, Z), (-8.0, 1.45, 0), (-8.0, 2.35, 0), (-6.0, 2.35, Z)][::-1], "metal", STEEL, both=True)
-far.tube((5.6, 5.2, 0), (5.6, 5.2, 4.2), 0.06, "metal", 0xd8d8d2, sides=3, caps=False)
-far.tube((5.6, 5.2, 4.1), (7.2, 5.2, 3.95), 0.24, "matte", 0xdd8a5a, sides=3, r2=0.14)
-marks(far, Z + 0.04, 9)
-save("buildings", "centre_helipad", close=build(True), near=build(False), far=far)
+    disc(far, octa(R - 0.7, Z + 0.05)[i], 0.24, "lamp", 0x9cf0a0, 3)
+flat(far, (5.6, 5.2, 0), (5.6, 5.2, 4.2), 0.12, (0, -1, 0), "metal", 0xd8d8d2)
+far.tube((5.6, 5.2, 4.1), (7.2, 5.2, 3.95), 0.24, "matte", 0xdd8a5a, sides=3, r2=0.14, caps=False)
+far.face([(-6.0, 1.45, Z), (-8.0, 1.45, 0), (-8.0, 2.35, 0), (-6.0, 2.35, Z)][::-1], "metal", STEEL)
+marks(far, Z + 0.04, 7)
+save("buildings", "centre_helipad", close=build(True), near=middle(), far=far)

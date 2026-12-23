@@ -97,6 +97,17 @@ def bush(m, at, r, seed, rings=4, sides=7, col=0x46602a):
     return m._take(bm, "roof", shade(col, 0.85 + 0.3 * ((seed * 0.37) % 1)), at)
 
 
+def shrub(m, at, r, seed, sides, col):
+    """The lightest shrub: a point above, a point below and an uneven waist nearer the ground. Two triangles for each side."""
+    k = [0.85 + 0.3 * ((seed * 0.37 + i * 0.618) % 1) for i in range(sides)]
+    p = [(at[0] + r[0] * k[i] * math.cos(i / sides * math.tau), at[1] + r[1] * k[i] * math.sin(i / sides * math.tau), at[2] + r[2] * 0.3 * k[i]) for i in range(sides)]
+    for i in range(sides):
+        j = (i + 1) % sides
+        m.face([p[i], p[j], (at[0], at[1], at[2] + r[2])], "roof", shade(col, 0.8 + 0.2 * k[i]))
+        m.face([p[j], p[i], (at[0], at[1], at[2] - r[2] * 0.4)], "roof", shade(col, 0.7))
+    return m
+
+
 def lean(m, a, b, w, t, mat, col):
     """A flat bar between two points, lying as flat as it can: `w` across, `t` thick."""
     a, b = Vector(a), Vector(b)
@@ -117,6 +128,13 @@ def strip(m, a, b, w, mat, col):
     if abs(d.z) < 0.5:
         s = d.cross(s)
     return m.face([a - s, a + s, b + s, b - s], mat, col, both=True)
+
+
+def flat(m, a, b, w, out, mat, col):
+    """A bar for the middle distance that is only ever seen from the side `out`: two triangles."""
+    a, b, out = Vector(a), Vector(b), Vector(out)
+    s = out.cross(b - a).normalized() * w / 2
+    return m.face([a - s, b - s, b + s, a + s], mat, col)
 
 
 def rail(m, pts, h=1.0, r=0.022, mat="metal", col=STEEL, sides=6, mid=True, posts=True):

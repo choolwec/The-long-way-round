@@ -42,25 +42,23 @@ def build(fine):
 
 def middle():
     m = Kit()
-    p = Kit()
-    slab(p, (-0.98, 0.98), (-3, 3), (-0.03, 0.022), "metal", 0xa4a9ac, "")
+    c, s = math.cos(T), math.sin(T)
+    q = lambda x, y, z=0: (x * c + z * s, y, 0.56 - x * s + z * c)
+    m.face([q(-0.98, -3), q(0.98, -3), q(0.98, 3), q(-0.98, 3)], "metal", 0xa4a9ac)
     for i in range(6):
-        y = -3 + i + 0.5
-        tone = shade(0x15223a, 0.9 + 0.3 * ((i * 0.618) % 1))
-        p.face([(-0.94, y - 0.45, 0.026), (0.94, y - 0.45, 0.026), (0.94, y + 0.45, 0.026), (-0.94, y + 0.45, 0.026)], "glass", tone)
-    m.join(p, at=(0, 0, 0.55), turn=(0, T, 0))
-    for y in (-2.5, 0, 2.5):
-        m.face([(-0.85, y, 0), (0.85, y, 0), (0.6, y, 0.4), (-0.6, y, 0.66)], "metal", 0x7d8386, both=True)
-    return m.occlude(reach=0.8, strength=0.5)
+        y = -3 + i
+        m.face([q(-0.93, y + 0.06, 0.02), q(0.93, y + 0.06, 0.02), q(0.93, y + 0.94, 0.02), q(-0.93, y + 0.94, 0.02)], "glass", shade(0x15223a, 0.9 + 0.3 * ((i * 0.618) % 1)))
+    # What is under it lies in the dark.
+    m.face([q(-0.98, -3), q(-0.98, 3), (-0.9, 3, 0), (-0.9, -3, 0)][::-1], "matte", 0x3a3d40)
+    m.face([q(0.98, -3), (0.9, -3, 0), (0.9, 3, 0), q(0.98, 3)], "matte", 0x5a5d60)
+    return m
 
 
 far = Kit()
 c, s = math.cos(T), math.sin(T)
 q = lambda x, y, z=0: (x * c + z * s, y, 0.56 - x * s + z * c)
 far.face([q(-0.98, -3), q(0.98, -3), q(0.98, 3), q(-0.98, 3)], "metal", 0x9aa0a4)
-for i in range(3):
-    y = -3 + 2 * i
-    far.face([q(-0.92, y + 0.08, 0.02), q(0.92, y + 0.08, 0.02), q(0.92, y + 1.92, 0.02), q(-0.92, y + 1.92, 0.02)], "glass", shade(0x13233e, 0.9 + 0.12 * i))
+far.face([q(-0.88, -2.9, 0.02), q(0.88, -2.9, 0.02), q(0.88, 2.9, 0.02), q(-0.88, 2.9, 0.02)], "glass", 0x15223a)
 far.face([q(-0.98, -3), q(-0.98, 3), (-0.96, 3, 0), (-0.96, -3, 0)][::-1], "matte", 0x3a3d40)
 far.face([q(0.98, -3), (0.96, -3, 0), (0.96, 3, 0), q(0.98, 3)], "matte", 0x5a5d60)
 save("buildings", "centre_solar_row", close=build(True), near=middle(), far=far)

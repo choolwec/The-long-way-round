@@ -80,13 +80,33 @@ def build(fine, picture=picture):
     return m
 
 
+def middle(picture=picture):
+    """The same frame in flat pieces; the picture lies on its front."""
+    m = Kit()
+    slab(m, (0.05, X - 0.005), (-W - 0.18, W + 0.18), (Z0 - 0.16, Z1 + 0.16), "metal", 0xd8dad8, "", {"k": 0x8d9396, "b": 0x8d9396})
+    for y in (-3.8, 0, 3.8):
+        slab(m, (-0.14, 0.04), (y - 0.1, y + 0.1), (0, Z1), "metal", 0x6f767a, "tb")
+        m.tube((-0.1, y, Z1 - 0.8), (-2.3, y, 0.1), 0.08, "metal", 0x6f767a, sides=3, caps=False)
+        slab(m, (-2.55, 0.35), (y - 0.15, y + 0.15), (0, 0.16), "concrete", 0x9c968c, "bfk")
+    for y0, y1 in ((-3.8, 0), (0, 3.8)):
+        flat(m, (0.03, y0, 1.8), (0.03, y1, 6.0), 0.08, (-1, 0, 0), "metal", 0x6f767a)
+        flat(m, (0.02, y1, 1.8), (0.02, y0, 6.0), 0.08, (-1, 0, 0), "metal", 0x6f767a)
+    slab(m, (0.38, 1.12), (-W, W), (1.32, 1.38), "metal", 0x868c90, "klr")
+    m.occlude(reach=0.9, strength=0.35)
+    picture(m, False)
+    for y in (-3.75, -1.25, 1.25, 3.75):
+        slab(m, (1.12, 1.38), (y - 0.35, y + 0.35), (1.38, 1.62), "metal", DARK, "bt")
+        m.face([(1.12, y - 0.31, 1.6), (1.38, y - 0.31, 1.66), (1.38, y + 0.31, 1.66), (1.12, y + 0.31, 1.6)], "lamp", 0xffe8bc)
+    return m
+
+
 def far_frame():
     m = Kit()
-    slab(m, (0.05, 0.28), (-W - 0.15, W + 0.15), (Z0 - 0.15, Z1 + 0.15), "metal", 0xb0b4b4, "bt")
+    slab(m, (0.05, 0.28), (-W - 0.15, W + 0.15), (Z0 - 0.15, Z1 + 0.15), "metal", 0xb0b4b4, "b")
     for y in (-3.8, 0, 3.8):
-        m.face([(-0.05, y - 0.1, 0), (-0.05, y + 0.1, 0), (-0.05, y + 0.1, Z0), (-0.05, y - 0.1, Z0)], "metal", 0x6f767a, both=True)
-        m.tube((-0.1, y, Z1 - 0.8), (-2.3, y, 0.1), 0.08, "metal", 0x6f767a, sides=3, caps=False)
-    slab(m, (0.4, 1.3), (-W, W), (1.4, 1.62), "metal", 0x868c90, "bk")
+        strip(m, (-0.05, y, 0), (-0.05, y, Z0), 0.2, "metal", 0x6f767a)
+        flat(m, (0.0, y, Z1 - 0.8), (-2.3, y, 0.1), 0.18, (-1, 0, 0.4), "metal", 0x6f767a)
+    slab(m, (0.4, 1.3), (-W, W), (1.4, 1.62), "metal", 0x868c90, "bklr")
     return m
 
 
@@ -97,4 +117,4 @@ if __name__ == "__main__":
     far.face([(X + 0.03, y, z) for y, z in oval(1.5, 3.5, 1.1, 1.1, 8)], "lamp", 0xc83a20)
     for p in ([(-W, Z0), (W, Z0), (W, 1.95), (-2.4, 2.5), (-W, 2.75)], [(-3.4, 2.4), (-3.0, 2.4), (-3.0, 4.6), (-3.4, 4.6)], oval(-3.1, 4.75, 1.6, 0.42, 7)):
         far.face([(X + 0.05, y, z) for y, z in p], "matte", 0x2c2430)
-    save("buildings", "centre_billboard", close=build(True), near=build(False), far=far)
+    save("buildings", "centre_billboard", close=build(True), near=middle(), far=far)
