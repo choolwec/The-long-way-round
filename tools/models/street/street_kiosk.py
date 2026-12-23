@@ -51,6 +51,15 @@ def kiosk(close):
         for i in range(5):
             m.box((0.622, -0.52 + i * 0.26, 0.62), (0.02, 0.2, 0.27), "matte", [0xe9e2cf, 0xd8c9a0, 0xcfd6d8, 0xe6d3bd, 0xe9e2cf][i], turn=(0, 0.12, 0))
             m.box((0.636, -0.52 + i * 0.26, 0.68), (0.012, 0.16, 0.05), "matte", goods[i], turn=(0, 0.12, 0))
+    # The back is seen as often as the front: a door, a vent and a painted sun.
+    m.box((-0.605, -0.42, 1.08), (0.02, 0.72, 1.86), "body", 0xc4c4c4, bevel=0.006 if close else 0, steps=1)
+    n2 = 20 if close else 9
+    m.face([(-0.6025, 0.42 - 0.27 * math.cos(i / n2 * math.tau), 1.45 + 0.27 * math.sin(i / n2 * math.tau)) for i in range(n2)][:: 1], "matte", 0xf0c65a)
+    m.face([(-0.604, 0.86, 0.95), (-0.604, 0.0, 0.95), (-0.604, 0.0, 1.3), (-0.604, 0.42, 1.42), (-0.604, 0.86, 1.25)], "matte", 0xf0ead8)
+    if close:
+        m.box((-0.622, -0.14, 1.05), (0.03, 0.03, 0.14), "metal", 0x55534e)
+        for i in range(5):
+            m.box((-0.61, 0.42, 1.95 + i * 0.045), (0.02, 0.5, 0.018), "matte", 0x4a4743)
     # Roof: a sheet that leans back, with a board above the hatch.
     m.box((-0.03, 0, 2.3), (1.42, 2.02, 0.06), "roof", 0xb9b2a5, turn=(0, 0.07 * -1, 0), bevel=0.01 if close else 0, steps=1)
     m.box((0.66, 0, 2.46), (0.06, 1.9, 0.36), "body", 0xffffff, bevel=b, steps=1)
