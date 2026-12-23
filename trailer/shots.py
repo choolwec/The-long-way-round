@@ -27,9 +27,9 @@ SHOTS = {
  '14-turn': dict(city=B, until=9, before=['sky:8,0'], film=['ease:0', 'ride:@1000,630;4;0,0,1.5,30,18,16,50;0,0,1.5,10,14,14,50']),
  '15-lost': dict(city=B, until=9, before=['sky:12,0', 'key:F3', 'wait:40'], film=['ease:0', 'fly:5;250,-150,0,10,55,1900,45;250,-150,0,25,50,1500,45']),
  # The joke lands: total gridlock from above, horns
- '16-jam': dict(city=B, until=7.6, before=['sky:7.6,0'], film=['ease:0', 'fly:4;1060,592,0,90,62,75,45;1040,592,0,96,62,90,45']),
+ '16-jam': dict(city=B, until=7.6, before=['sky:7.0,0'], film=['ease:0', 'fly:4;500,599,1,91,12,40,32;470,600,0,90,17,85,34;430,602,0,88,25,170,37']),
  # In the queue with Mulenga. The second letter.
- '17-inside': dict(city=B, until=7.0, before=['sky:7.2,0'], film=['ease:0', 'ride:@1085,592;8;0,0,1.3,150,6,9,45;0,0,1.3,130,5,8,45']),
+ '17-inside': dict(city=B, until=7.0, before=['sky:6.8,0'], film=['ease:0', 'ride:@1085,592;8;0,0.4,1.2,97,2.5,5.2,42;0,0,1.3,130,4,6.8,42;0,-1.5,1.5,156,8,9.5,38;0,-4,1.8,168,13,13,36']),
  # The city pushes back
  '18-still': dict(city=B, until=7.5, before=['sky:7.6,3'], film=['pace:7', 'ease:0', 'fly:4;1000,592,0,70,24,190,45;1000,592,0,80,20,160,45']),
  '19-works': dict(city=B, until=9, before=['sky:16.8,1'], film=['ease:0', 'fly:3.5;1750,-900,0,40,16,330,45;1700,-860,0,55,13,270,45']),
@@ -37,12 +37,12 @@ SHOTS = {
  '21-mayor': dict(city=B, ui=1, text=1.7, until=9, before=['sky:16,1', 'key:1', 'view:250,-50,20,150,10,200,45,0,0,0,-0.5,0,0', 'press:Office', 'wait:4', 'press:Rules of the council', 'wait:6'], film=['hold:4']),
  '22-cup': dict(city=B, until=17, before=['sky:19,0'], film=['ease:0', 'fly:5.6;850,-450,5,40,24,230,45;850,-450,5,70,30,170,45']),
  # Two half-second blows before the silence: red brake lights, and the whole network in trouble
- '23-quick': dict(city=B, until=7.6, before=['sky:19.6,2'], film=['ease:0', 'fly:2;1085,591,1,270,4,14,40;1085,591,1,270,4,10,40']),
- '24-quick': dict(city=B, until=7.6, before=['sky:19.8,2'], film=['ease:0', 'fly:2;1000,592,0,40,70,200,45;1000,592,0,60,70,160,45']),
+ '23-quick': dict(city=B, until=7.6, before=['sky:20.5,2'], film=['ease:0', 'ride:@1084,592;0.6;0,0,1.2,1,4,22,22;0.78,-2.2,0.58,1,3.5,17,3.8', 'ride:@1084,592;1.4;0.78,-2.2,0.58,1,3.5,17,3.8;0.78,-2.2,0.58,1,3.5,17,3']),
+ '24-quick': dict(city=B, until=7.6, before=['sky:20.5,2', 'key:F3', 'wait:40'], film=['ease:0', 'fly:0.7;720,600,0,60,62,260,45;560,560,0,38,60,1250,45', 'fly:1.3;560,560,0,38,60,1250,45;560,560,0,30,60,1500,45']),
  # Night, rain, brake lights, almost still. The third letter: the quiet heart of the film.
  '25-night': dict(city=B, until=6.0, before=['sky:20.2,2'], film=['ease:0', 'fly:10.5;1078,590.6,1.4,91,3.5,24,40;1072,590.6,1.4,87,3.5,23,40']),
  # First light at the same kind of crossroads: it is torn up and rebuilt as a roundabout. Hopeful.
- '26-again': dict(city=T, ui=1, until=6, before=['sky:6.1,0', 'key:1', 'view:1011,590,0,35,30,170,45,0,0,0,4,0,-4', 'key:J', 'press:Roundabouts', 'wait:3'], film=['hold:0.4', 'aim:1011,594,1.2', 'tap', 'hold:1', 'key:Escape', 'hold:3.4']),
+ '26-again': dict(city=B, ui=1, until=7.6, before=['sky:6.6,0', 'key:1', 'view:628,592,0,66,42,180,45,0,0,0,4,-1.2,-7', 'key:J', 'press:Roundabouts', 'press:Turbo roundabout', 'wait:3'], film=['hold:0.4', 'aim:604,598,0.95', 'hold:0.1', 'tap', 'hold:0.15', 'key:Escape', 'hide:1', 'pace:2', 'hold:4.85']),
  # The payoff. The same pale car as in 05, in golden morning light, road open ahead. The biggest moment.
  '27-open': dict(city=T, until=4.6, before=['sky:6.2,0', 'hours:6.2,6.6'], film=['ease:0', 'ride:@-83,2813;8;0,6,2,-150,6,14,45;0,4,1.4,-100,5,13,45;0,3,1.6,-40,6,14,45']),
  '28-flow': dict(city=T, until=7.5, before=['sky:6.8,0'], film=['ease:0', 'fly:3.5;1011,650,0,0,16,90,45;1011,560,0,0,14,80,45']),
