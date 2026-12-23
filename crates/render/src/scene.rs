@@ -131,7 +131,60 @@ impl Scene {
         }
     }
 
+    /// A detailed prop that is not part of the standing city.
+    fn prop(&mut self, name: &str, near: bool, at: Vec3, dir: Vec2, flags: u32) {
+        let Some(p) = crate::assets::prop(name) else { return };
+        let m = Model::COUNT + p as usize;
+        if self.models.len() <= m {
+            self.models.resize_with(m + 1, Default::default);
+        }
+        self.models[m][!near as usize].push(Inst { pos: at.to_array(), scale: 1.0, dir: dir.to_array(), pitch: 0.0, flags, col: [255; 4] });
+    }
+    /// Speed limit signs after junctions. They are looked up for every picture, because a limit can change while the road stays.
+    fn limits(&mut self, w: &World, g: &LaneGraph, eye: Vec3) {
+        use lwr_world::RoadClass;
+        const REACH: f32 = 230.0;
+        if eye.z > REACH || crate::assets::prop("street_speed").is_none() {
+            return;
+        }
+        for id in g.grid.query(&lwr_core::grid::Aabb::around(eye.truncate(), REACH)) {
+            let (rt, seg) = (w.net.road(id), w.net.seg(id));
+            let Some(q) = g.seg(id) else { continue };
+            // Side streets keep to the general limit: only some of them have a sign.
+            if matches!(rt.class, RoadClass::Path | RoadClass::Ring) || matches!(seg.structure, Structure::Tunnel | Structure::Bridge) || rt.class == RoadClass::Local && seg.curve.at(0.5).x as i32 % 5 != 0 {
+                continue;
+            }
+            let body = q.centre.len() - q.trim[0] - q.trim[1];
+            if body < 70.0 {
+                continue;
+            }
+            for (end, link) in q.links.iter().enumerate().filter(|l| *l.1 != NO_IX) {
+                let ahead = end == 0;
+                if w.net.node(if ahead { seg.a } else { seg.b }).segs().len() < 3 || g.links[*link as usize].lanes.is_empty() {
+                    continue;
+                }
+                let s = if ahead { q.trim[0] + 24.5 } else { q.centre.len() - q.trim[1] - 24.5 };
+                let (p, d) = (q.centre.at(s), q.centre.dir(s) * if ahead { 1.0 } else { -1.0 });
+                let (l, r) = rt.carriageway();
+                let kerb = if ahead { l } else { r };
+                let walk = rt.has_pavement();
+                let off = if rt.half() - kerb > 0.5 { kerb + 0.4 } else { rt.half() + 0.4 };
+                let at = p + (left_of(d) * off).extend(if walk { crate::roads::KERB } else { -0.05 });
+                let far = at.distance(eye);
+                if far > REACH {
+                    continue;
+                }
+                let v = w.net.limit(id).round() as u32;
+                let name = match v {
+                    20 | 30 | 40 | 50 | 60 | 70 | 80 | 100 | 120 => format!("street_speed_{v}"),
+                    _ => "street_speed".into(),
+                };
+                self.prop(&name, far < 150.0, at, d, 0);
+            }
+        }
+    }
     pub fn signals(&mut self, w: &World, g: &LaneGraph, f: &Flow, eye: Vec3) {
+        self.limits(w, g, eye);
         for (n, l) in &f.lights {
             let node = w.net.node(*n);
             let Control::Signals(_) = &node.control else { continue };
@@ -186,6 +239,7 @@ impl Scene {
             let dir = if left { -d } else { d };
             let at = p + (l * (half - 0.2)).extend(0.13);
             self.add(Model::Shelter, true, Inst { pos: at.to_array(), scale: 1.0, dir: dir.to_array(), pitch: 0.0, flags: 0, col: [47, 127, 143, 255] });
+            self.prop("litter_bin", at.distance(eye) < 150.0, at - (dir * 2.75 + l * 0.1).extend(0.0), dir, 0);
             // Those who wait.
             for k in 0..s.waiting.len().min(14) {
                 let h = hash2(at.x.to_bits() as u64, k as u64);

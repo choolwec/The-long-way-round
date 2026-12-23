@@ -371,6 +371,8 @@ impl Maker<'_> {
         let town = (self.urban)(mid);
         let seed = hash2(q.centre.start().x.to_bits() as u64, q.centre.start().y.to_bits() as u64);
         let bridge = seg.structure == Structure::Bridge;
+        // Where along the road something stands already, and how far to the left.
+        let mut taken: Vec<(f32, f32)> = vec![];
         // Lamps.
         let lit = town && rt.surface != Surface::Dirt || matches!(rt.class, RoadClass::Ring | RoadClass::Motorway) || half > 9.0;
         if lit && len > 12.0 && rt.class != RoadClass::Path {
@@ -380,6 +382,7 @@ impl Maker<'_> {
             for k in 0..n {
                 let s = (k as f32 + 0.5) * len / n as f32;
                 for side in if both { vec![1.0, -1.0] } else { vec![if k % 2 == 0 { 1.0f32 } else { -1.0 }] } {
+                    taken.push((s, (half - 0.35) * side));
                     let (p, d) = (body.at(s), body.dir(s));
                     let off = half - 0.35;
                     let foot = p + (left_of(d) * off * side).extend(KERB);
@@ -399,6 +402,7 @@ impl Maker<'_> {
                     let h = hash3(seed, k, (c * 10.0) as i64 as u64);
                     if rng::unit(h) < 0.62 {
                         let p = body.at(d) + (left_of(body.dir(d)) * c).extend(KERB);
+                        taken.push((d, c));
                         out.trees.push(TreeSpot { pos: p, kind: if s.kind == StripKind::Median { 2 } else { (seed % 2) as u8 }, size: 0.55 + 0.25 * rng::unit(hash2(h, 1)), seed: h });
                     }
                     d += 13.0 + 8.0 * rng::unit(hash2(h, 2));
@@ -410,6 +414,9 @@ impl Maker<'_> {
         if matches!(rt.class, RoadClass::Motorway) && !bridge {
             let rail = |x: f32| [span((x + 0.03, 0.42), (x + 0.03, 0.78), Mat::Metal, rgb(0xa9adb1)), span((x - 0.03, 0.78), (x - 0.03, 0.42), Mat::Metal, rgb(0xa9adb1))];
             for (_, c) in rt.placed().filter(|s| s.0.kind == StripKind::Median) {
+                if self.rails(body, c, KERB, 0.0, len, out) {
+                    continue;
+                }
                 loft(&mut out.detail, body, &rail(c), 0.0);
                 let mut d = 2.0;
                 while d < len {
@@ -418,6 +425,9 @@ impl Maker<'_> {
                     d += 6.0;
                 }
             }
+        }
+        if !bridge {
+            self.verges(seg, body, half, &mut taken, out);
         }
         // Signs, gantries, tolls.
         for (k, l) in q.links.iter().enumerate().filter(|l| *l.1 != NO_IX) {
@@ -439,19 +449,110 @@ impl Maker<'_> {
                 self.sign(foot, d, stop, out);
             }
             if let Some(t) = &seg.toll {
-                self.toll(link, t.booths, out);
+                self.toll(link, t.booths, k == 1 && !rt.has_median(), out);
             }
         }
     }
     /// Places a detailed prop with its forward side towards `dir`. Returns false when there is no such prop, so that the
     /// caller can draw it the old way.
-    #[allow(dead_code)]
     fn prop(&self, out: &mut RoadMesh, always: bool, name: &str, at: Vec3, dir: Vec2, size: Vec3, col: [u8; 4]) -> bool {
         let Some(prop) = crate::assets::prop(name) else { return false };
         out.props.push(crate::assets::Placed { prop, always, inst: crate::models::Inst::sized(at, dir, size, col) });
         true
     }
+    /// A prop laid between two places, one of them higher perhaps. `long` is its length in the file.
+    fn between(&self, out: &mut RoadMesh, name: &str, a: Vec3, b: Vec3, long: f32) -> bool {
+        let Some(prop) = crate::assets::prop(name) else { return false };
+        let run = (b - a).truncate();
+        let inst = crate::models::Inst { pos: ((a + b) * 0.5).to_array(), scale: a.distance(b) / long, dir: run.normalize_or(Vec2::X).to_array(), pitch: (b.z - a.z).atan2(run.length()), flags: crate::models::STRETCH, col: [255; 4] };
+        out.props.push(crate::assets::Placed { prop, always: false, inst });
+        true
+    }
+    /// Lengths of crash barrier, `off` metres left of the middle and `up` metres above the road.
+    fn rails(&self, body: &Path, off: f32, up: f32, from: f32, to: f32, out: &mut RoadMesh) -> bool {
+        let n = ((to - from) / 6.0).round().max(1.0) as usize;
+        let at = |i: usize| {
+            let s = from + (to - from) * i as f32 / n as f32;
+            body.at(s) + (left_of(body.dir(s)) * off).extend(up)
+        };
+        (0..n).all(|i| self.between(out, "street_guardrail", at(i), at(i + 1), 6.0))
+    }
+    /// What only detailed models show beside the road: crash barriers on banks and bends, marker posts, railings and keep-left signs.
+    fn verges(&self, seg: &Segment, body: &Path, half: f32, taken: &mut Vec<(f32, f32)>, out: &mut RoadMesh) {
+        let rt = self.net.lib.get(seg.road);
+        let len = body.len();
+        let strips: Vec<_> = rt.placed().collect();
+        let open = matches!(rt.class, RoadClass::Motorway | RoadClass::Rural | RoadClass::Ramp) && rt.surface != Surface::Dirt && !rt.has_pavement();
+        if open {
+            for side in [1.0f32, -1.0] {
+                let edge = if side > 0.0 { strips[0].0 } else { strips[strips.len() - 1].0 };
+                let off = side * if edge.kind == StripKind::Verge { half - 0.45 } else { half + 0.25 };
+                // Banks and the outside of bends, well away from slip roads.
+                let near = if rt.class == RoadClass::Motorway { 48.0 } else { 26.0 };
+                let steep = |s: f32| {
+                    let (p, d) = (body.at(s), body.dir(s));
+                    let l = left_of(d) * side;
+                    let bend = (body.dir((s + 12.0).min(len)) - body.dir((s - 12.0).max(0.0))).dot(l);
+                    bend < -0.075 || self.terrain.height(p.truncate() + l * (half + 13.0)) < p.z - 2.2
+                };
+                let mut s = near;
+                let mut run: Option<f32> = None;
+                let mut free = 0.0f32;
+                while s < len {
+                    let want = s < len - near && steep(s);
+                    match (want, run) {
+                        (true, None) => run = Some(s),
+                        (false, Some(a)) => {
+                            if s - a > 20.0 {
+                                self.rails(body, off, 0.0, a, s, out);
+                                free = s;
+                            }
+                            run = None;
+                        }
+                        _ => {}
+                    }
+                    if run.is_none() && s - free > 47.0 && s < len - 14.0 {
+                        let (p, d) = (body.at(s), body.dir(s));
+                        self.prop(out, false, "street_kerb_post", p + (left_of(d) * off).extend(-0.02), d * side, Vec3::ONE, [255; 4]);
+                        free = s;
+                    }
+                    s += 12.0;
+                }
+            }
+        }
+        for (end, node) in [(0, seg.a), (1, seg.b)] {
+            let node = self.net.node(node);
+            if node.segs().len() < 3 || len < 34.0 {
+                continue;
+            }
+            // Metres from the junction, and the way the road leaves it.
+            let at = |s: f32| if end == 0 { (body.at(s), body.dir(s)) } else { (body.at(len - s), -body.dir(len - s)) };
+            let turn = if end == 0 { 1.0f32 } else { -1.0 };
+            for w in strips.windows(3).filter(|w| w[0].0.kind == StripKind::Forward && w[1].0.kind == StripKind::Median && w[2].0.kind == StripKind::Back && w[1].0.width >= 1.4) {
+                let (p, d) = at(1.3);
+                self.prop(out, false, "street_keep_left", p + (left_of(d) * w[1].1 * turn).extend(KERB), d, Vec3::ONE, [255; 4]);
+            }
+            if rt.has_pavement() && matches!(rt.class, RoadClass::Arterial | RoadClass::Collector) && matches!(node.control, Control::Signals(_)) {
+                let (l, r) = rt.carriageway();
+                for off in [l + 0.22, -r - 0.22] {
+                    for k in 0..3 {
+                        let place = |s: f32| {
+                            let (p, d) = at(s);
+                            p + (left_of(d) * off * turn).extend(KERB)
+                        };
+                        self.between(out, "street_railing", place(3.4 + k as f32 * 2.0), place(5.4 + k as f32 * 2.0), 2.0);
+                    }
+                    let s = if end == 0 { 6.4 } else { len - 6.4 };
+                    taken.push((s, off));
+                }
+            }
+        }
+    }
     fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
+        if self.prop(out, true, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
+            out.lamps.push(foot + (arm * 1.5).extend(h));
+            return;
+        }
         let c = rgb(0x6d7378);
         out.detail.drum(foot, 0.09, 0.05, h, 5, Mat::Metal, c);
         let head = foot + (arm * 1.5).extend(h);
@@ -460,6 +561,9 @@ impl Maker<'_> {
         out.lamps.push(head);
     }
     fn sign(&self, foot: Vec3, d: Vec2, stop: bool, out: &mut RoadMesh) {
+        if self.prop(out, false, if stop { "street_stop" } else { "street_give_way" }, foot, d, Vec3::ONE, [255; 4]) {
+            return;
+        }
         let o = &mut out.detail;
         o.drum(foot, 0.035, 0.035, 2.3, 4, Mat::Metal, rgb(0x9a9ea2));
         let c = foot + Vec3::Z * 2.35 - (d * 0.05).extend(0.0);
@@ -493,17 +597,25 @@ impl Maker<'_> {
         let l = left_of(d);
         let a = first.path.at(s) + (l * (first.width * 0.5 + 1.1)).extend(0.0);
         let b = last.path.at(s) - (l * (last.width * 0.5 + 0.8)).extend(0.0);
-        let o = &mut out.detail;
-        let grey = rgb(0x7c8287);
-        for p in [a, b] {
-            o.block(p, d, vec3(0.16, 0.16, 3.3), Mat::Metal, grey);
+        let made = self.portal(a, b, d, out);
+        if !made {
+            let grey = rgb(0x7c8287);
+            for p in [a, b] {
+                out.detail.block(p, d, vec3(0.16, 0.16, 3.3), Mat::Metal, grey);
+            }
+            let m = (a + b) * 0.5;
+            out.detail.block(m + Vec3::Z * 6.4, l, vec3(a.distance(b) * 0.5, 0.18, 0.18), Mat::Metal, grey);
         }
-        let m = (a + b) * 0.5;
-        o.block(m + Vec3::Z * 6.4, l, vec3(a.distance(b) * 0.5, 0.18, 0.18), Mat::Metal, grey);
         for lane in &lanes {
-            let p = lane.path.at(s) + Vec3::Z * 5.5;
+            let mut p = lane.path.at(s) + Vec3::Z * 5.5;
             let w = lane.width * 0.42;
-            o.block(p, d, vec3(0.06, w, 0.85), Mat::Matte, rgb(0x1d6b3c));
+            // The detailed board hangs in front of the beam.
+            if made && self.prop(out, false, "street_gantry_panel", p - (d * 0.43).extend(0.0), d, vec3(1.0, w * 2.0 / 2.9, 1.0), [255; 4]) {
+                p -= (d * 0.425).extend(0.0);
+            } else {
+                out.detail.block(p, d, vec3(0.06, w, 0.85), Mat::Matte, rgb(0x1d6b3c));
+            }
+            let o = &mut out.detail;
             // Arrow on the board.
             let turns = lane.conns.iter().fold(0, |a, c| a | self.g.conns[*c as usize].turn.bit());
             let front = p - (d * 0.075).extend(-0.85);
@@ -527,15 +639,51 @@ impl Maker<'_> {
             }
         }
     }
-    fn toll(&self, link: &lwr_world::Link, booths: bool, out: &mut RoadMesh) {
+    /// Two posts and a beam across the road, at 6.1 to 6.8 m.
+    fn portal(&self, a: Vec3, b: Vec3, d: Vec2, out: &mut RoadMesh) -> bool {
+        if !["street_gantry_post", "street_gantry_beam"].iter().all(|n| crate::assets::prop(n).is_some()) {
+            return false;
+        }
+        for p in [a, b] {
+            self.prop(out, false, "street_gantry_post", p, d, Vec3::ONE, [255; 4]);
+        }
+        let n = (a.distance(b) / 1.5).round().max(1.0);
+        for k in 0..n as usize {
+            self.prop(out, false, "street_gantry_beam", a.lerp(b, (k as f32 + 0.5) / n) + Vec3::Z * 6.1, d, vec3(1.0, a.distance(b) / n / 1.5, 1.0), [255; 4]);
+        }
+        true
+    }
+    /// `shared`: the last island stands on the line between the two directions, and the other one has built it.
+    fn toll(&self, link: &lwr_world::Link, booths: bool, shared: bool, out: &mut RoadMesh) {
         let s = link.len * 0.5;
-        let o = &mut out.detail;
         let lanes: Vec<_> = link.lanes.clone().map(|x| &self.g.lanes[x as usize]).collect();
         let (Some(a), Some(b)) = (lanes.first(), lanes.last()) else { return };
         let d = a.path.dir(s);
         let l = left_of(d);
         let mid = (a.path.at(s) + b.path.at(s)) * 0.5;
         let wide = a.path.at(s).distance(b.path.at(s)) * 0.5 + a.width;
+        if booths && ["street_toll_booth", "street_toll_island", "street_toll_canopy", "street_barrier_arm"].iter().all(|n| crate::assets::prop(n).is_some()) {
+            self.prop(out, true, "street_toll_canopy", mid + Vec3::Z * 5.0, d, vec3(1.0, (wide + 0.8) / 4.0, 1.0), [255; 4]);
+            self.prop(out, false, "street_toll_island", a.path.at(s) + (l * (a.width * 0.5 + 0.1)).extend(0.0), d, Vec3::ONE, [255; 4]);
+            for (k, lane) in lanes.iter().enumerate() {
+                let p = lane.path.at(s) - (l * lane.width * 0.5).extend(0.0);
+                if !(shared && k + 1 == lanes.len()) {
+                    self.prop(out, false, "street_toll_booth", p, d, Vec3::ONE, [255; 4]);
+                }
+                self.prop(out, false, "street_barrier_arm", p + (d * 1.7).extend(0.2), d, Vec3::ONE, [255; 4]);
+            }
+            return;
+        }
+        if !booths {
+            let foot = |lane: &lwr_world::Lane, y: f32| lane.path.at(s) + (l * y * (lane.width * 0.5 + 0.7)).extend(0.0);
+            if crate::assets::prop("street_toll_reader").is_some() && self.portal(foot(a, 1.0), foot(b, -1.0), d, out) {
+                for lane in &lanes {
+                    self.prop(out, false, "street_toll_reader", lane.path.at(s) + Vec3::Z * 5.52, d, Vec3::ONE, [255; 4]);
+                }
+                return;
+            }
+        }
+        let o = &mut out.detail;
         if booths {
             o.block(mid + Vec3::Z * 5.0, d, vec3(4.5, wide + 0.8, 0.3), Mat::Roof, rgb(0x2f6f8f));
             for k in 0..=lanes.len() {
@@ -792,6 +940,9 @@ impl Maker<'_> {
         }
         for i in 0..(w / 1.8) as i32 {
             let p = e.outer_right + (l * (0.9 + i as f32 * 1.8)).extend(0.0) + (e.dir * 0.4).extend(0.0);
+            if self.prop(out, false, "street_bollard", p, e.dir, Vec3::ONE, if i % 2 == 0 { rgb(0xc7372f) } else { rgb(0xe8e6de) }) {
+                continue;
+            }
             out.detail.drum(p, 0.1, 0.08, 0.8, 5, Mat::Matte, if i % 2 == 0 { rgb(0xc7372f) } else { rgb(0xe8e6de) });
         }
     }
