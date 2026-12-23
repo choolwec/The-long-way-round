@@ -19,7 +19,7 @@ for i, (n, bar, skip) in enumerate(CUTS):
     if n in GLOW:
         f += f',split[a{i}][g{i}];[g{i}]scale={w//4}:{h//4},lutyuv=y=\'clip((val-105)*1.7+16,16,235)\',gblur=sigma={w/210:.1f},scale={size}[h{i}];[a{i}][h{i}]blend=c0_mode=screen:c0_opacity=.34:c1_mode=normal:c1_opacity=1:c2_mode=normal:c2_opacity=1'
         # Blending limited to brightness keeps the colours
-    if n[0].isdigit() and n not in UI: f += ',vignette=angle=PI/7'
+    if n[0].isdigit() and n not in UI: f += ',vignette=angle=PI/11'
     if n == '01-car': f += ',fade=t=in:st=0.3:d=2.2'
     if n == '10-again': f += ',fade=t=in:st=0:d=0.7'
     if n == '12-name':

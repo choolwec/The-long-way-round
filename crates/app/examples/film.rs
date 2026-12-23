@@ -530,7 +530,7 @@ fn run(r: &mut Rig, a: &str) {
             // Money for trying things out.
             "cash" => {
                 if let Some(g) = r.app.shared.lock().as_mut() {
-                    g.money.balance = lwr_core::Money::from_f64(1e9);
+                    g.money.balance = lwr_core::Money::from_f64(n.first().map_or(1e9, |v| *v as f64));
                 }
             }
             "texts" => r.texts.iter().for_each(|t| println!("{:?} {:?}", t.1.center(), t.0)),
