@@ -82,7 +82,12 @@ fn fine_ground(i: VOut, dist: f32) -> Surf {
     let mid = 1.0 - smoothstep(180.0, 420.0, dist);
     // Seen from far off this pattern is one even tone.
     var a = vec4f(0.5);
-    if (foot < 5.0) { a = broad(p, 9.0, foot); }
+    if (i.mat == 3u) {
+        // Wide and turned, because grass covers so much ground that a small pattern would show.
+        if (foot < 20.0) { a = broad(vec2f(p.x * 0.92 + p.y * 0.39, p.y * 0.92 - p.x * 0.39), 57.0, foot); }
+    } else if (foot < 5.0) {
+        a = broad(p, 23.0, foot);
+    }
     let b = nz(p, 97.0);
     switch (i.mat) {
         case 0u: {
@@ -177,13 +182,17 @@ fn fine_ground(i: VOut, dist: f32) -> Surf {
     }
     return s;
 }
-// Smooth noise worked out exactly: a texture would show its steps when it is stretched this far.
-fn hills(p: vec2f) -> f32 {
+// Smooth noise worked out exactly: a texture would show its steps when it is stretched this far. The slope comes after the height.
+fn hills(p: vec2f) -> vec3f {
     let c = floor(p);
     let f = p - c;
     let t = f * f * (3.0 - 2.0 * f);
     let k = vec2f(1.0, 0.0);
-    return mix(mix(hash21(c), hash21(c + k), t.x), mix(hash21(c + k.yx), hash21(c + 1.0), t.x), t.y);
+    let o = hash21(c);
+    let x = hash21(c + k) - o;
+    let y = hash21(c + k.yx) - o;
+    let xy = hash21(c + 1.0) - o - x - y;
+    return vec3f(o + x * t.x + y * t.y + xy * t.x * t.y, 6.0 * f * (1.0 - f) * (vec2f(x, y) + xy * t.yx));
 }
 fn grit_run(q: vec2f, foot: f32) -> f32 { return textureSampleLevel(grit_tex, wrap, vec2f(q.x / 11.0, q.y / 38.0), log2(foot * 512.0 / 11.0)).b; }
 // Grass, soil, fields and the open ground of a town; alpha says how built up it is.
@@ -191,7 +200,6 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
     var s = base;
     let wet = G.ground.w;
     let p = i.p.xy;
-    let wide = max(length(dpdx(p)), length(dpdy(p)));
     let town = i.col.a * step(i.col.a, 0.995);
     // Turned and at another size, so that the pattern never lines up with itself.
     let far = nz(vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8), 613.0);
@@ -204,6 +212,8 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
     let dry = far.g * 0.5 + b.r * 0.3 + a.b * 0.2;
     s.albedo = mix(s.albedo * vec3f(0.50, 0.68, 0.55), s.albedo * vec3f(1.06, 0.92, 0.94), smoothstep(0.32, 0.66, dry));
 
+    s.albedo = mix(vec3f(dot(s.albedo, vec3f(0.35, 0.50, 0.15))) * vec3f(1.05, 1.0, 0.8), s.albedo, 0.84);
+
     // Fields: each its own shade, in rows, with a rough strip around it.
     let crop = smoothstep(0.55, 0.95, i.uv.x / 8.0) * (1.0 - verge);
     if (crop > 0.0) {
@@ -214,7 +224,7 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
         let e = (0.5 - abs(fract(c) - 0.5)) * vec2f(210.0, 130.0);
         let rim = min(e.x, e.y) + (a.r - 0.5) * 5.0;
         let ran = select(q.x, q.y, h > 0.5);
-        let rows = sin(ran * 3.9 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.25, 0.8, foot));
+        let rows = sin(ran * 3.9 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.12, 0.45, foot));
         let passes = smoothstep(0.42, 0.5, abs(fract(ran / 14.0) - 0.5)) * (1.0 - smoothstep(1.5, 5.0, foot));
         let field = s.albedo * (0.80 + 0.36 * fract(h * 7.0)) * (1.0 + 0.24 * rows - 0.10 * passes);
         s.albedo = mix(s.albedo, field, crop * smoothstep(2.0, 4.0, rim));
@@ -228,7 +238,7 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
     var grain = 0.5;
     if (mid > 0.0) {
         // Clumps as wide as a stride, then stalks between them.
-        let g = grit(p, 27.0, foot);
+        let g = grit(vec2f(p.x * 0.6 - p.y * 0.8, p.x * 0.8 + p.y * 0.6), 41.0, foot);
         let clump = smoothstep(0.10, 0.90, g.a * 0.42 + (g.r - 0.5) * 0.5 + a.b * 0.62 - 0.05);
         tuft = mix(0.5, clump, mid);
         bare = clamp(bare + (0.5 - clump) * 1.3 * mid * bare, 0.0, 1.0);
@@ -241,9 +251,11 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
     // Footpaths follow a level line of a slow pattern: they wind, part and never repeat.
     var path = 0.0;
     if (town < 0.7 && foot < 3.0) {
-        let m = hills(p / 118.0) + 0.45 * hills(p.yx / 47.0 + 7.3);
+        let one = hills(p / 118.0);
+        let two = hills(p.yx / 47.0 + 7.3);
+        let m = one.x + 0.45 * two.x;
         // Metres to the line: how far off it is, by how fast the pattern climbs here.
-        let climb = clamp(length(vec2f(dpdx(m), dpdy(m))) / wide, 0.0045, 0.05);
+        let climb = clamp(length(one.yz / 118.0 + two.zy * 0.45 / 47.0), 0.0045, 0.05);
         let off = min(abs(m - 0.52), abs(m - 0.88)) / climb + (a.r - 0.5) * 1.6;
         path = (1.0 - smoothstep(0.45, 0.95 + foot, off + (tuft - 0.5) * 0.5)) * (1.0 - smoothstep(1.2, 3.0, foot)) * (1.0 - verge) * step(1.2, i.p.z);
     }
@@ -264,14 +276,14 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
         var stone = srgb(vec3f(0.49, 0.475, 0.45)) * (0.80 + a.r * 0.34) * (1.0 + (hash21(floor(p * 0.2)) - 0.5) * 0.14) * (1.0 - seam * 0.35) * (1.0 + (grain - 0.5) * 0.4);
         stone = mix(stone, srgb(vec3f(0.30, 0.34, 0.20)), seam * smoothstep(0.5, 0.75, a.b) * mid * 0.6);
         stone = mix(stone, red * 0.95, 0.24 * smoothstep(0.5, 0.75, a.b * 0.5 + b.g * 0.5));
-        let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * (0.8 + 0.4 * grain), clamp(soil * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5, 0.0, 1.0));
+        let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * vec3f(0.78, 0.80, 0.88) * (0.8 + 0.4 * grain), clamp(soil * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5, 0.0, 1.0));
         s.albedo = mix(s.albedo, mix(weeds, stone, paved), core * 0.94);
         s.gloss = wet * 0.7 * core * paved * smoothstep(0.52, 0.60, a.b * 0.6 + a.g * 0.4);
     }
     // Rock on steep banks, wet sand at the water's edge.
     let steep = smoothstep(0.90, 0.80, s.n.z) * country;
     if (steep > 0.0) {
-        let strata = broad(vec2f(p.x + p.y, i.p.z * 9.0), 37.0, foot).g;
+        let strata = broad(vec2f((p.x + p.y) * 0.3, i.p.z * 3.0 + a.r * 2.0), 29.0, foot * 2.2).g;
         s.albedo = mix(s.albedo, vec3f(0.27, 0.18, 0.12) * (0.55 + 0.9 * strata), steep * 0.75);
     }
     let shore = 1.0 - smoothstep(0.05, 0.75, i.p.z + (a.r - 0.5) * 0.5);
