@@ -110,10 +110,23 @@ fn light_fine(to: vec3f, dist: f32, s: Surf) -> vec3f {
     }
     return air_over(to, dist, c + s.glow);
 }
+// The colours of `sky` for mirrors, with products in place of its powers.
+fn near_sky(d: vec3f) -> vec3f {
+    let low = exp(max(d.z, 0.0) * -3.6);
+    let s = max(dot(d, G.sun.xyz), 0.0);
+    let s2 = s * s;
+    let s4 = s2 * s2;
+    let s8 = s4 * s4;
+    let s16 = s8 * s8;
+    let s32 = s16 * s16;
+    var c = mix(G.zenith.rgb, G.horizon.rgb, low) + G.sun_col.rgb * (s4 * s2 * 0.05 + s32 * s32 * 0.12) * (1.0 - G.sun_col.w * 0.8);
+    if (G.fine.z > 0.0) { c *= 1.0 + vec3f(0.45, -0.12, -0.58) * (G.fine.z * (0.25 + 0.75 * s2 * s) * low * 0.9); }
+    return c;
+}
 // What a shiny thing mirrors: the sky, or the street below it.
 fn mirror(r: vec3f) -> vec3f {
     let street = G.ground.rgb * 0.16 + G.horizon.rgb * 0.24 + G.zenith.rgb * 0.08;
-    return mix(street, sky(vec3f(r.xy, max(r.z, 0.0))), smoothstep(-0.16, 0.10, r.z));
+    return mix(street, near_sky(vec3f(r.xy, max(r.z, 0.0))), smoothstep(-0.16, 0.10, r.z));
 }
 // Patterns repeating every `s` metres. `lod` is log2 of how much ground a pixel covers. Safe inside any branch.
 fn grit(p: vec2f, s: f32, lod: f32) -> vec4f { return textureSampleLevel(grit_tex, wrap, p / s, lod + log2(512.0 / s)); }

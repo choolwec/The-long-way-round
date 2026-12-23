@@ -31,14 +31,14 @@ Mesa can compile shaders for a Radeon that is not there. These are its estimates
 | Grass | 1,256 | 2,911 | 1,202 | 1,744 |
 | Open ground in the middle of town | 1,256 | 3,761 | 1,276 | 1,494 |
 | Wall of a house, away from a window | 2,062 | 4,946 | 1,889 | 1,103 |
-| Window of a house, at most | 2,062 | 4,946 | 1,889 | 3,097 |
-| Window of an office, at most | 1,826 | 3,573 | 1,804 | 2,511 |
-| Glass tower, at most | 1,695 | 3,862 | 1,672 | 2,332 |
+| Window of a house, at most | 2,062 | 4,946 | 1,889 | 3,058 |
+| Window of an office, at most | 1,826 | 3,573 | 1,804 | 2,472 |
+| Glass tower, at most | 1,695 | 3,862 | 1,633 | 2,293 |
 | Tiled roof | 870 | 1,832 | 1,064 | 1,363 |
 | Flat roof | 765 | 2,390 | 875 to 1,260 | 1,447 to 1,829 |
-| Vehicle | 1,175 | 1,592 | 1,193 | |
+| Vehicle | 1,175 | 1,592 | 1,113 | |
 | Leaves | 888 | 1,152 | 823 | |
-| Water | 1,344 | 2,140 | 1,845 | |
+| Water | 1,344 | 2,140 | 1,733 | |
 | Sky | 549 | 890 | 806 | |
 | Wear on a road, on top of the tar | none | 1,458 | none | 925 |
 
@@ -51,7 +51,7 @@ How many points the chip can work on at once depends on the registers that a sha
 | Buildings: registers, groups at once | 48, 5 | 84, 3 | 64, 4 | 48, 5 |
 | Ground: registers, groups at once | 40, 6 | 64, 4 | 40, 6 | 40, 6 |
 
-The steps are at 40, 48, 64 and 84. Buildings now need 61 and 46, so **a few more values kept alive in `fine_front` push it over**. That is why `Open` is packed into whole numbers and why the order in `fine_front` is as it is.
+The steps are at 40, 48, 64 and 84. Buildings now need 60 and 46, so **a few more values kept alive in `fine_front` push it over**. That is why `Open` is packed into whole numbers and why the order in `fine_front` is as it is.
 
 To repeat this: a small Vulkan program that makes the pipelines and asks for `VK_KHR_pipeline_executable_properties`, run with `RADV_FORCE_FAMILY=RENOIR` and `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json`. `ACO_DEBUG=liveinfo RADV_DEBUG=shaders` shows where registers run out.
 

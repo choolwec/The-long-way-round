@@ -82,7 +82,7 @@ fn fine_water(i: WaterOut) -> vec4f {
     // Wind lies on the water in patches.
     let wind = broad(vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) + t * 0.32, 540.0, lod).rgb;
     let ruffled = smoothstep(0.36, 0.62, wind.r * 0.65 + wind.b * 0.35);
-    let calm = clamp(v.z * 1.4, 0.15, 1.0) / (1.0 + pow(dist / 520.0, 2.0)) * mix(0.30, 1.15, ruffled);
+    let calm = clamp(v.z * 1.4, 0.15, 1.0) / (1.0 + dist * dist / 270400.0) * mix(0.30, 1.15, ruffled);
     var tilt = (a.rg - 0.5) * 0.24;
     let near = 1.0 - smoothstep(80.0, 180.0, dist);
     if (near > 0.0) {
@@ -91,26 +91,31 @@ fn fine_water(i: WaterOut) -> vec4f {
     }
     tilt *= calm;
     let n = normalize(vec3f(tilt, 1.0));
-    let f = 0.03 + 0.97 * pow(1.0 - max(dot(v, n), 0.0), 5.0);
+    let away = 1.0 - max(dot(v, n), 0.0);
+    let f = 0.03 + 0.97 * away * away * away * away * away;
     let r = reflect(-v, n);
     // The bed is uneven, so the edge wanders.
-    let depth = i.depth + (a.r - 0.5) * 0.9 * exp(-max(i.depth, 0.0) * 0.7);
+    var depth = i.depth;
+    if (i.depth < 6.0) { depth += (a.r - 0.5) * 0.9 * exp(-max(i.depth, 0.0) * 0.7); }
     let bed = srgb(vec3f(0.52, 0.47, 0.33));
     let silt = mix(srgb(vec3f(0.33, 0.43, 0.34)), srgb(vec3f(0.08, 0.215, 0.27)), smoothstep(0.6, 6.0, depth + (wind.g - 0.5) * 2.0));
     let deep = mix(bed, silt, smoothstep(0.0, 1.3, depth));
     let sh = shadow_at(i.p, vec3f(0.0, 0.0, 1.0), dist);
     let day = G.zenith.rgb * 0.6 + G.horizon.rgb * 0.3 + G.sun_col.rgb * G.sun.w * max(G.sun.z, 0.0) * 0.6 * sh;
     var c = deep * day * (1.0 + (a.g + a.b - 1.0) * 0.35 * (1.0 - smoothstep(200.0, 900.0, dist)));
-    c = mix(c, sky(vec3f(r.xy, abs(r.z))), f);
+    c = mix(c, near_sky(vec3f(r.xy, abs(r.z))), f);
     let h = normalize(v + G.sun.xyz);
     // Glitter: wide and broken where the wind is, one clean mark where it is not.
     let facing = max(dot(n, h), 0.0);
     let wide = pow(facing, 60.0);
     let w2 = wide * wide;
     c += G.sun_col.rgb * G.sun.w * sh * (w2 * w2 * wide * 1.3 + wide * 0.10 * ruffled);
-    let lap = 0.5 + 0.5 * sin(t * 0.7 + p.x * 0.05 + a.r * 9.0);
-    let foam = smoothstep(0.16 + 0.10 * lap, 0.02, abs(depth - 0.10 - 0.06 * lap)) * smoothstep(0.40, 0.62, a.b) * step(0.0, i.depth + 0.4);
-    c = mix(c, vec3f(0.62) * (G.zenith.rgb + G.sun_col.rgb * G.sun.w * 0.55), foam * 0.42);
+    var foam = 0.0;
+    if (depth < 0.5) {
+        let lap = 0.5 + 0.5 * sin(t * 0.7 + p.x * 0.05 + a.r * 9.0);
+        foam = smoothstep(0.16 + 0.10 * lap, 0.02, abs(depth - 0.10 - 0.06 * lap)) * smoothstep(0.40, 0.62, a.b) * step(0.0, i.depth + 0.4);
+        c = mix(c, vec3f(0.62) * (G.zenith.rgb + G.sun_col.rgb * G.sun.w * 0.55), foam * 0.42);
+    }
     let alpha = clamp(0.10 + depth * 0.62, 0.0, 0.98);
     return vec4f(air_over(to, dist, c), max(max(alpha, foam * 0.4) * step(-0.5, i.depth), f * smoothstep(-0.2, 0.3, depth)));
 }
