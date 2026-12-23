@@ -10,7 +10,7 @@ from mathutils import noise
 
 RUBBER, BLACK, TRIM, GLASS = 0x232325, 0x101112, 0x2a2b2d, 0x1a2329
 CHROME, STEEL, ALLOY = 0xcfd3d6, 0x9a9ea2, 0xb9bdc1
-HEAD, HEAD_DIM, TAIL, TAIL_DIM, AMBER = 0xfffaf0, 0xb8bec2, 0xb81412, 0x7a0d0c, 0xe8861a
+HEAD, HEAD_DIM, TAIL, TAIL_DIM, AMBER = 0xfffaf0, 0x9da5ab, 0xb81412, 0x7a0d0c, 0xe8861a
 PLATE_FRONT, PLATE_BACK = 0xe9e7df, 0xe8c53a
 DUST = 0xa07a5a
 LAMPS = ("lamp", "headlamp", "taillamp", "signal", "siren", "indicatorleft", "indicatorright")
