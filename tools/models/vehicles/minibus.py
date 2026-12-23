@@ -7,6 +7,7 @@ FRONT = curve((0.27, 2.66), (0.42, 2.72), (0.7, 2.75), (0.92, 2.72), (1.06, 2.66
 BACK = curve((0.27, -2.68), (0.5, -2.73), (1.2, -2.73), (1.9, -2.67), (2.24, -2.56))
 SIDE = curve((0.27, 0.90), (0.5, 0.94), (0.9, 0.955), (1.15, 0.945), (1.9, 0.865), (2.24, 0.81))
 ROOF = curve((-2.7, -0.03), (-1.6, 0.0), (0.4, 0.0), (1.4, -0.03), (2.7, -0.05))
+BOW = 0.17  # how far the nose curves in plan
 WHEELS, R = (-1.7, 1.7), 0.335
 
 
@@ -14,7 +15,7 @@ def shape(x, y, z):
     v, up = y / W, (z - Z0) / (Z1 - Z0)
     if x > 0.1:
         x = 0.1 + (x - 0.1) * (FRONT(z) - 0.1) / (L - 0.1)
-        x -= 0.17 * v * v * smooth(0.6, 2.4, x)
+        x -= BOW * v * v * smooth(0.6, 2.4, x)
     else:
         x = x * BACK(z) / -L
         x += 0.05 * v * v * smooth(-1.8, -2.7, x)
@@ -55,7 +56,7 @@ def body(q):
     inn = lambda x, y, z: (x, y * 0.985, z)
     # Glass. The front door windows are wound down in the close version: the driver is seen through them.
     for i, w in enumerate(SIDES):
-        s, g = inlay(s, prism(rounded(w, 0.07, n), "y", -1.5, 1.5), "glass", GLASS, inn)
+        s, g = inlay(s, prism(rounded(w, 0.07, n if hi else 0), "y", -1.5, 1.5), "glass", GLASS, inn)
         if i or not hi:
             k.join(g)
     screen = rounded([(-0.79, 1.17), (0.79, 1.17), (0.715, 1.97), (-0.715, 1.97)], 0.09, n)
@@ -176,6 +177,8 @@ def build(q):
 
 
 def far():
+    global BOW
+    BOW = 0.04  # Only two corners across: keep them where the middle of the nose is.
     s = hull(((-L, L), (-W, W), (Z0, Z1)), ([1.8, 2.5], 1, [0.95, 1.2, 1.9]), 0.1, 0, shape)
 
     def look(c, n):

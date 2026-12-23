@@ -182,13 +182,19 @@ def rider(k, q):
         k.lathe([(0.134, -0.028), (0.136, -0.012)], "matte", 0xe6e2d6, at=c + Vector((-0.004, 0, 0)), sides=18)
     else:
         k.lathe([(0.10, -0.115), (0.135, -0.01), (0.10, 0.10), (0, 0.145)], "body", 0xffffff, at=c, sides=8)
-        k.box(c + Vector((0.080, 0, 0.0)), (0.12, 0.17, 0.09), "glass", 0x15191c)
+        k.box(c + Vector((0.068, 0, 0.005)), (0.14, 0.15, 0.09), "glass", 0x15191c)
+
+
+def spread(x, y, z):
+    """Sets the wheels further apart, to the 2.2 m the game expects, and leaves them round."""
+    return x + 0.075 * (smooth(0.06, 0.38, x) - smooth(-0.04, -0.37, x)), y, z
 
 
 def build(q):
     k = Kit()
     machine(k, q)
     rider(k, q)
+    bend(k, spread)
     k.occlude(0.55, reach=0.45)
     return grime(k, high=0.45, low=0.05, amount=0.9)
 
@@ -208,6 +214,7 @@ def far():
         k.box((-0.02, 0.19 * s, 0.60), (0.40, 0.12, 0.50), "matte", JEANS)
         k.box((0.10, 0.29 * s, 1.18), (0.42, 0.09, 0.10), "matte", JACKET, turn=(0, 0.55, 0))
     k.box((0, 0, 1.60), (0.27, 0.26, 0.28), "body", 0xffffff, top=(0.75, 0.75))
+    bend(k, spread)
     return finish(k, 0.2).occlude(0.4, reach=0.4)
 
 

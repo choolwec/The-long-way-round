@@ -133,6 +133,7 @@ def place(cab, q, at, size=1.0):
 
 
 def far_cab(cab, k, x, size=1.0):
+    cab.corner *= 0.25  # Only two corners across: keep them where the middle of the nose is.
     s = hull(((-cab.deep, 0), (-cab.wide, cab.wide), (cab.z0, cab.z1)), ([-0.5], 1, [cab.glass_low, cab.glass_high]), 0.1, 0, cab.shape)
     zones(s, lambda c, n: ("glass", GLASS) if cab.glass_low < c.z < cab.glass_high and (n.x > 0.4 or abs(n.y) > 0.8 and c.x > -cab.deep) else ("body", 0xffffff))
     skin = Skin(s)

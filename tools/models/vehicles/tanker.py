@@ -89,7 +89,7 @@ def far_tank():
         k.face(p if s < 0 else p[::-1], "body", 0xffffff)
     k.box((-1.05, 0, ZT + RZ + 0.04), (8.2, 0.6, 0.12), "matte", 0x55595c)
     k.box((-0.9, 0, 0.90), (9.4, 1.7, 0.6), "matte", FRAME)
-    k.box((X0 - 0.16, 0.32, 1.75), (0.03, 0.5, 0.36), "matte", ORANGE)
+    k.face([(X0 - 0.12, 0.57, 1.57), (X0 - 0.12, 0.07, 1.57), (X0 - 0.12, 0.07, 1.93), (X0 - 0.12, 0.57, 1.93)], "matte", ORANGE)
     back_lamps(k, -5.66, 0.86, 0.88, 1)
     far_cab(LorryCab(), k, L)
     truck_wheels(k, 0, (-3.75, 4.6))

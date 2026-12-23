@@ -230,11 +230,11 @@ class Car:
         k.join(finish(high, self.base + 0.05))
         self.far_more(k)
         h, a, t, b = [(min(y for y, z in o), max(y for y, z in o), min(z for y, z in o), max(z for y, z in o)) for o in (self.head, self.head_amber, self.lamp, self.lamp_amber)]
-        c = lambda o, big: (max(0.1, o[0]), min(o[1], big), o[2], o[3])
+        c = lambda o, big: (max(0.1, min(o[0], big - 0.2)), min(o[1], big), o[2], o[3])
         w = self.wide * 0.82
         lim = lambda o, x: (o[0], o[1], min(o[2], self.deck(x) - 0.17), min(o[3], self.deck(x) - 0.03))
         h, t, b = lim(h, 2.15), lim(t, -2.15), lim(b, -2.15)
-        lamps_far(k, skin, c(h, w), (w - 0.1, w, h[2], h[3]), c(t, w), (max(b[0], w - 0.25), w, max(b[2], t[2]), min(b[3], t[3])))
+        lamps_far(k, skin, c(h, w), (w - 0.1, w, h[2], h[3]), c(t, w), (w - 0.12, w, max(b[2], t[2]), min(b[3], t[3])))
         wheels(k, self.wheels_at, wheel(self.tyre, self.tyre_half, 0), self.wide - self.tyre_half - 0.01, self.tyre)
         return k.occlude(0.4, reach=0.7)
     far_grid = ([0.95], 2, 1)

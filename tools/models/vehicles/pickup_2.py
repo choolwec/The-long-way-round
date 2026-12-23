@@ -49,7 +49,7 @@ class DoubleCab(Car):
     def early(self, k, low, high, q):
         low = cut(low, Kit().box((-1.04, 0, 1.5), (0.03, 3, 1.75), "matte", BLACK))
         # The canopy, with glass on three sides.
-        hi, n = q == 2, 3 if q == 2 else 1
+        hi, n = q == 2, 3 if q == 2 else 0
 
         def bend_(x, y, z):
             t = (z - 1.06) / 0.72

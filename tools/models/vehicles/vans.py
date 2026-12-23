@@ -194,13 +194,14 @@ class Van:
         pass
 
     def far(self):
+        self.round_front *= 0.25  # Only two corners across: keep them where the middle of the nose is.
         s = hull(((-self.long, self.long), (-self.wide, self.wide), (self.z0, self.z1)), self.far_grid, 0.1, 0, self.shape)
         skin = Skin(s)
         k = finish(zones(s, self.far_look), self.z0 + 0.12)
         lamps_far(k, skin, (0.44, 0.84, *self.far_lamp), (0.78, 0.88, *self.far_lamp), (0.74, 0.94, 0.8, 1.36), (0.74, 0.94, 1.05, 1.2))
         self.far_more(k, skin)
         wheels(k, self.wheels_at, wheel(self.tyre, self.tyre_half, 0), self.wide - self.tyre_half - 0.01, self.tyre)
-        return k.occlude(0.4, reach=0.9)
+        return finish(k, 9.0).occlude(0.4, reach=0.9)
 
     def save(self, name):
         save("vehicles", name, close=self.build(2), near=self.build(1), far=self.far(), smooth=40)
