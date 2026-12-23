@@ -148,13 +148,14 @@ def trim(k, skin):
     k.sweep([skin.top(1.15, -0.55), skin.top(1.15, -0.55) + Vector((-0.12, -0.02, 0.3)), skin.top(1.15, -0.55) + Vector((-0.30, -0.03, 0.55))], [0.008, 0.005, 0.003], "matte", BLACK, sides=4)
 
 
-def cabin(k):
+def cabin(k, skin):
     """What is seen through the open front windows."""
     for y in (-0.42, 0.42):
         seat(k, (1.18, y, 1.02), 0x3b4a63)
     steering(k, (1.62, -0.42, 1.24), tilt=-0.9)
     driver(k, (1.24, -0.42, 1.03), 0xd8d2c4, wheel_at=(1.62, -0.42, 1.24))
     k.box((1.75, 0, 1.2), (0.2, 1.5, 0.1), "matte", 0x2f3236, bevel=0.03, steps=1)
+    riders(k, skin, [(0.60, 1, 1.25, 0xc8553a), (0.02, 1, 1.28, 0xe6dcc0), (-0.95, 1, 1.25, 0x7a9a52), (-1.42, 1, 1.27, 0xd9a13a), (0.55, -1, 1.27, 0x3f78a8), (-0.10, -1, 1.25, 0xf0f0ea), (-1.10, -1, 1.26, 0x8a4a7a), (-1.50, -1, 1.24, 0xe6dcc0)], inset=0.985)
 
 
 def build(q):
@@ -163,7 +164,7 @@ def build(q):
     finish(main, 0.45).occlude(0.6, reach=0.9)
     k = Kit()  # Small parts are shaded by themselves, or they would leave smears on the large panels.
     if q == 2:
-        cabin(k)
+        cabin(k, skin)
         trim(k, skin)
     else:
         for s in (1, -1):

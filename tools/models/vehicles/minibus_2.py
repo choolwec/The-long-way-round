@@ -47,7 +47,7 @@ class Taxi(Van):
             riders(k, self.skin, [(0.20, 1, 1.24, 0xe6dcc0), (-0.28, 1, 1.27, 0x3f78a8), (-1.0, 1, 1.24, 0xc8553a), (-1.42, 1, 1.26, 0xd9a13a), (-2.1, 1, 1.25, 0x7a9a52), (0.15, -1, 1.25, 0xd9a13a), (-0.35, -1, 1.24, 0xf0f0ea), (-1.15, -1, 1.26, 0x7a9a52), (-2.0, -1, 1.24, 0x8a4a7a)], inset=0.986)
         else:
             for s in (1, -1):
-                k.box((-1.0, 0.68 * s, z + 0.03), (2.6, 0.03, 0.14), "metal", 0x8d9194)
+                k.box((-1.0, 0.68 * s, z - 0.02), (2.6, 0.03, 0.24), "metal", 0x8d9194)
         # Bundles, a mattress rolled up, a case and a basket.
         def bundle(x, y, sx, sy, sz, col, a=0.0):
             if hi:
