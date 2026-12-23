@@ -41,7 +41,8 @@ class Suv(Car):
     bars = [(0.815, 0.37, "metal", 0x9ea2a5), (0.867, 0.37, "metal", 0x9ea2a5), (0.92, 0.37, "metal", 0x9ea2a5)]
     badge = 0.867
     intake = [(-0.50, 0.50), (0.50, 0.50), (0.54, 0.62), (-0.54, 0.62)]
-    plate_front, plate_back = 0.70, 0.57
+    plate_front, plate_back = 0.70, 0.60
+    plate_back_y = 0.5
     handles = [(0.10, 0.99), (-0.84, 0.99)]
     mirror = (0.90, 1.21)
     seat_col = 0x5a5046

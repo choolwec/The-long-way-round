@@ -47,7 +47,7 @@ class Pickup(Car):
     handle_col = TRIM
     mirror = (0.90, 1.16)
     dirt = 1.1
-    grid_close = ([-1.36, -0.9, 0.0, 0.95, 1.36, 1.7, 1.95], 6, 6)
+    grid_close = ([-1.36, -0.9, 0.0, 0.95, 1.36, 1.8], 6, 6)
     grid_near = ([-0.8, 0.9, 1.8], 2, 2)
     BED = (-2.10, -0.88, 0.74, 0.73)  # from, to, half width, floor
 

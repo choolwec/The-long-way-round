@@ -36,6 +36,7 @@ class Car:
     cladding = 0.0  # width of black plastic round the arches
     strip = None  # rubbing strip along the doors: (x0, x1, z)
     plate_front, plate_back = 0.36, 0.62
+    plate_back_y = 0.0
     handles, mirror = [], (0.72, 0.98)
     handle_col = "body"
     seat_col, shirt = 0x3d4046, 0xb9c4d0
@@ -95,7 +96,7 @@ class Car:
         low = cut(low, arches(self.wheels_at, (self.arch, self.tyre + 0.01), self.wide - 0.36, 20 if hi else 9))
         if hi:
             for d in self.doors:
-                low = self.lines(k, low, 0, d, deep=0.62)
+                low = self.lines(k, low, 0, d, deep=self.wide - 0.11)
                 high = self.lines(k, high, 0, d, deep=self.wide - 0.30)
             if self.bonnet:
                 low = self.lines(k, low, "top", self.bonnet, deep=0.55)
@@ -212,7 +213,7 @@ class Car:
             for y in (-0.5, 0.08):
                 wiper(k, top, (y, z0 + 0.012), (y + 0.24, z0 + 0.085), (0.23, 0.045))
         plate(k, skin.front(0, self.plate_front, 0.012), False, q)
-        plate(k, skin.back(0, self.plate_back, 0.012), True, q)
+        plate(k, skin.back(self.plate_back_y, self.plate_back, 0.012), True, q)
         self.more(k, q)
         body.join(finish(k).occlude(0.5, reach=0.25))
         return grime(body, high=0.62, amount=self.dirt, seed=sum(map(ord, type(self).__name__)))

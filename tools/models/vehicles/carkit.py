@@ -304,6 +304,7 @@ class Skin:
     """Finds places on a surface, to put handles, lamps and wipers on it."""
 
     def __init__(self, k):
+        k.bm.normal_update()
         self.tree = BVHTree.FromBMesh(k.bm)
 
     def hit(self, o, d, off=0.0):
@@ -548,6 +549,18 @@ def steering(k, at, r=0.19, tilt=-0.5):
     ring = [Vector(at) + q @ Vector((0, r * math.cos(i / n * math.tau), r * math.sin(i / n * math.tau))) for i in range(n + 1)]
     k.sweep(ring, 0.014, "matte", BLACK, sides=5)
     k.box(at, (0.03, r * 1.8, 0.05), "matte", TRIM, turn=(0, tilt, 0))
+    return k
+
+
+def riders(k, skin, places, inset=0.99, off=0.004):
+    """People behind the glass, as faint shapes on it: (x, side, height of the shoulders, shirt)."""
+    for x, s, h, shirt in places:
+        body = [(-0.17, 0), (0.17, 0), (0.17, 0.10), (0.08, 0.17), (-0.08, 0.17), (-0.17, 0.10)]
+        head = [(0.085 * math.cos(i / 7 * math.tau), 0.275 + 0.105 * math.sin(i / 7 * math.tau)) for i in range(7)]
+        for pts, col in ((body, mix(GLASS, shirt, 0.32)), (head, mix(GLASS, 0x54382a, 0.7))):
+            p = [skin.side(x + a, h + b, s) for a, b in pts]
+            p = [Vector((q.x, q.y * inset + off * s, q.z)) for q in p]
+            k.face(p if s < 0 else p[::-1], "glass", col)
     return k
 
 
