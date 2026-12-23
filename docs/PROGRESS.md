@@ -51,6 +51,7 @@ Asked for on 23/12/2026: an in-depth round of testing, fixes and improvements, a
 - [ ] river turns purple at dusk; check it against the sky
 - [ ] Settings says 10,000 vehicles "is an estimate": it has been measured since, so change the wording (`crates/app/src/ui/windows.rs`)
 - [ ] random actions again on the merged version
-- [ ] **laptop only:** speed of the merged version, both cities; then choose the default size of picture (720 lines now; 810 measured 61 frames a second before the merge)
+- [x] speed of the merged version, both cities: 54 to 79 frames a second, about 4 lower than 2.2.0. The default stays at 720 lines
+- [ ] win back about 1 ms in the main drawing pass (see `PERFORMANCE.md`), then **on the laptop** measure again
 - [ ] version number, news, manual cover, `package/How to start.txt`, installer and portable zip. Files that carry the number: `Cargo.toml`, `Cargo.lock`, `package/installer/game.nsi`, `docs/manual/manual.html`
 - [ ] the honest answer, with pictures from `docs/testing/pictures`
