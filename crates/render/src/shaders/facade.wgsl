@@ -330,7 +330,7 @@ fn goods(q: vec2f, d: vec2f, size: vec2f, h: f32, foot: f32) -> vec3f {
         if (soft < 0.5 || (f.y < 0.35 + e * 0.5 && abs(f.x - 0.5) < 0.34 + 0.13 * more(e, 7.0) && e > 0.2 && id.y < tall - step(0.6, kind))) {
             return cloth(kind) * (0.65 + 0.5 * f.y) * (0.75 + 0.5 * more(e, 19.0));
         }
-        if (k == 1 && f.y > 0.94) { return vec3f(0.33, 0.24, 0.16); }
+        if (f.y > 0.94 && id.y < tall - 1.0) { return vec3f(0.33, 0.24, 0.16); }
     }
     return room(q, d, size, 4.5, h);
 }
