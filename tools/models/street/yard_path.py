@@ -5,16 +5,11 @@ from yard_common import *
 def build(q):
     m = Kit()
     if q < 2:
-        # Long points at the ends, which the next piece covers.
-        z = 0.075 if q else 0.05
-        a, b, w = (-2.7, 0, -0.02), (2.7, 0, -0.02), 0.66
-        for s in (1, -1):
-            if q:
-                e = [(-1.7, s * w, -0.03), (1.7, s * w, -0.03), (1.7, 0, z), (-1.7, 0, z)]
-                for f in (e, [a, e[0], e[3]], [b, e[2], e[1]]):
-                    m.face(f if s < 0 else f[::-1], "leaf", 0x808080)
-        if not q:
-            m.face([a, (-1.7, -w, z), (1.7, -w, z), b, (1.7, w, z), (-1.7, w, z)], "leaf", 0x808080)
+        # Rounded ends, which the next piece covers.
+        a = [(-1.9, -0.64), (1.9, -0.64), (2.5, -0.3), (2.5, 0.3), (1.9, 0.64), (-1.9, 0.64), (-2.5, 0.3), (-2.5, -0.3)]
+        if q == 0:
+            a = [(-1.8, -0.62), (1.8, -0.62), (2.6, 0), (1.8, 0.62), (-1.8, 0.62), (-2.6, 0)]
+        m.face([(x, y, 0.05) for x, y in a], "leaf", 0x808080)
     else:
         rows = []
         for i in range(17):

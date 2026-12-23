@@ -128,7 +128,8 @@ pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: 
         first || dirty.iter().any(|b| b.grow(130.0).contains(mid))
     };
     let mut homes: Vec<Vec<BuildingId>> = vec![vec![]; n * n];
-    if assets::prop("yard_path").is_some() {
+    let detail = assets::prop("yard_path").is_some();
+    if detail {
         for (k, b) in w.buildings.iter() {
             let q = ((b.obb.c + Vec2::splat(HALF)) / STEP).clamp(Vec2::ZERO, Vec2::splat(n as f32 - 1.0));
             homes[q.y as usize * n + q.x as usize].push(k);
@@ -136,7 +137,7 @@ pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: 
     }
     let (first, second) = plots.split_at_mut(n * n);
     first.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = one(w, g, ground, k, n).map(Arc::new));
-    second.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = around(w, g, ground, k, n, &homes[k]).map(Arc::new));
+    second.par_iter_mut().enumerate().filter(|(k, _)| detail && stale(*k)).for_each(|(k, p)| *p = around(w, g, ground, k, n, &homes[k]).map(Arc::new));
     let mut v = plots[..n * n].to_vec();
     // A large yard may lean over into the next squares: the first one keeps the ground.
     for k in 0..n * n {
@@ -422,12 +423,17 @@ fn around(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize, homes: 
         }
     }
     // The open ground between: shrubs, trees and a seat in the shade.
-    for _ in 0..if town { 5 } else { 0 } {
+    for _ in 0..if paved { 3 } else if town { 5 } else { 0 } {
         let p = mid + vec2(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * STEP;
         let dir = Vec2::from_angle(r.range(0.0, 6.28));
         if paved {
-            let name = ["yard_shrub_bed", "yard_shrub_bed", "yard_bench"][r.below(3)];
-            put(parts, &mut used, name, p, dir, 2.2, Vec3::ONE, rgb([0xd8456a, 0xe8b52f, 0x8a4fb0, 0xf0ece0][r.below(4)]));
+            // Beds and seats in a line, square to the nearest building.
+            let near = houses.iter().min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+            let dir = near.map_or(dir, |b| if r.chance(0.5) { b.dir } else { lwr_core::geom::left_of(b.dir) });
+            let bloom = rgb([0xd8456a, 0xe8b52f, 0x8a4fb0, 0xf0ece0][r.below(4)]);
+            for (name, t) in [("yard_shrub_bed", -3.4f32), ("yard_bench", 0.0), ("yard_shrub_bed", 3.4)] {
+                put(parts, &mut used, name, p + lwr_core::geom::left_of(dir) * t, dir, if t == 0.0 { 1.4 } else { 1.9 }, Vec3::ONE, bloom);
+            }
         } else if !r.chance(0.04) {
             put(parts, &mut used, "yard_verge", p, dir, 1.8, vec3(r.range(1.4, 2.1), r.range(0.4, 0.6), r.range(0.9, 1.5)), tint);
         } else if clear(p, 2.6) && !used.iter().any(|(q, r)| q.distance(p) < r + 2.0) {

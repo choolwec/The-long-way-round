@@ -45,5 +45,5 @@ def build(q):
     return m
 
 
-kits = [build(q).occlude(0.5, reach=0.5, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.75 + 0.9 * p.z)) for q in (2, 1, 0)]
+kits = [build(q).occlude(0.5, reach=0.5, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.66 + 0.8 * p.z)) for q in (2, 1, 0)]
 save("street", "yard_crop", close=kits[0], near=kits[1], far=kits[2])
