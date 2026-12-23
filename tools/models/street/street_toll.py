@@ -77,6 +77,7 @@ def canopy(close):
     for s in (1, -1):
         m.box((4.5 * s, 0, 0.28), (0.12, 8.0, 0.56), "matte", TEAL)
         m.box((4.57 * s, 0, 0.13), (0.03, 8.0, 0.07), "lamp", 0xffe6b8)
+        m.box((0, 3.95 * s, 0.28), (8.9, 0.1, 0.55), "matte", TEAL)
     if close:
         for i in range(8):
             m.box((0, -3.5 + i, 0.535), (8.8, 0.07, 0.05), "roof", 0xa8a397)
@@ -91,8 +92,8 @@ def canopy(close):
 
 def reader(close):
     m = Kit()
-    m.box((0, 0, 0.36), (0.1, 0.1, 0.5), "metal", 0xa39d92)
-    m.box((0, 0, 0.16), (0.55, 0.36, 0.22), "matte", 0xdad4c6, bevel=0.03 if close else 0)
+    m.box((0, 0, 0.44), (0.5, 0.2, 0.36), "metal", 0xa39d92)
+    m.box((0, 0, 0.16), (0.62, 0.42, 0.24), "matte", 0xdad4c6, bevel=0.03 if close else 0)
     m.box((0, 0, 0.03), (0.42, 0.26, 0.05), "lamp", 0x5ac8ff)
     if close:
         for y in (-0.32, 0.32):

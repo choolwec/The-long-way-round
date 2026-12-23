@@ -23,7 +23,7 @@ def lamp(close):
     # The head: a flat housing over a glowing panel that is a little wider, so that it is seen from above at night.
     m.box((1.17, 0, H - 0.01), (0.16, 0.12, 0.09), "metal", 0x7f796f, bevel=0.012 if close else 0, steps=1)
     m.box((1.55, 0, H - 0.005), (0.7, 0.34, 0.07), "metal", 0xaaa498, bevel=0.022 if close else 0, top=(0.96, 0.9))
-    m.box((1.56, 0, H - 0.062), (0.7, 0.37, 0.045), "lamp", 0xffdca6, bevel=0.01 if close else 0, steps=1)
+    m.box((1.56, 0, H - 0.062), (0.76, 0.42, 0.045) if close else (0.84, 0.5, 0.05), "lamp", 0xffdca6, bevel=0.01 if close else 0, steps=1)
     if close:
         for i in range(9):
             m.box((1.36 + i * 0.05, 0, H + 0.045), (0.012, 0.27, 0.035), "metal", 0x948e84)

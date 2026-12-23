@@ -5,7 +5,7 @@ from street_common import *
 H = 7.0
 
 
-def head(m, sides, n):
+def head(m, sides, n, rim):
     """A rounded housing over a glowing bowl. The bowl is a little wider than the housing, so that it is seen from above at night."""
     st = [(1.10, 0.045, 0.045), (1.17, 0.08, 0.065), (1.3, 0.125, 0.09), (1.5, 0.15, 0.10), (1.7, 0.135, 0.085), (1.82, 0.09, 0.055), (1.86, 0.04, 0.03)]
     if n < len(st):
@@ -20,7 +20,7 @@ def head(m, sides, n):
         rings.append(r)
     m.loft(rings, "metal", 0xb2aca0)
     bowl = lambda k, z: [(1.52 + 0.25 * k * math.cos(i / sides * math.tau), 0.155 * k * math.sin(i / sides * math.tau), z) for i in range(sides)]
-    m.loft([bowl(0.45, H - 0.155), bowl(0.85, H - 0.12), bowl(1.06, H - 0.055), bowl(1.06, H - 0.035)], "lamp", 0xffd696)
+    m.loft([bowl(0.45, H - 0.165), bowl(0.9, H - 0.13), bowl(rim, H - 0.06), bowl(rim * 0.98, H - 0.035), bowl(0.7, H - 0.02)], "lamp", 0xffd696)
 
 
 def lamp(close):
@@ -38,7 +38,8 @@ def lamp(close):
     if close:
         m.lathe([(0.062, 6.06), (0.07, 6.08), (0.07, 6.16), (0.058, 6.18)], "metal", shade(STEEL, 0.8), sides=12)
         m.lathe([(0.03, 7.05), (0.03, 7.12), (0.02, 7.14), (0, 7.14)], "matte", 0x35506a, at=(1.4, 0, 0), sides=8)
-    head(m, 14 if close else 8, 7 if close else 4)
+    # Wider in the lighter copy, which is seen from far away, where the rim would be lost.
+    head(m, 14 if close else 8, 7 if close else 4, 1.2 if close else 1.42)
     return finish(m)
 
 

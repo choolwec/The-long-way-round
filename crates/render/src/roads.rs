@@ -413,8 +413,9 @@ impl Maker<'_> {
         // Barriers on fast roads.
         if matches!(rt.class, RoadClass::Motorway) && !bridge {
             let rail = |x: f32| [span((x + 0.03, 0.42), (x + 0.03, 0.78), Mat::Metal, rgb(0xa9adb1)), span((x - 0.03, 0.78), (x - 0.03, 0.42), Mat::Metal, rgb(0xa9adb1))];
-            for (_, c) in rt.placed().filter(|s| s.0.kind == StripKind::Median) {
-                if self.rails(body, c, KERB, 0.0, len, out) {
+            for (s, c) in rt.placed().filter(|s| s.0.kind == StripKind::Median) {
+                // Beside the trees, not through them.
+                if self.rails(body, c + if s.width > 3.0 { 0.75 } else { 0.0 }, KERB, 0.0, len, out) {
                     continue;
                 }
                 loft(&mut out.detail, body, &rail(c), 0.0);

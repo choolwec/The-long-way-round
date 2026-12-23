@@ -79,5 +79,5 @@ far = Kit()
 for y in YS:
     p = [(-20 + 40 * i / 4, y, -0.95 * (1 - (i / 2 - 1) ** 2)) for i in range(5)]
     for a, b in zip(p, p[1:]):
-        far.face([(a[0], y, a[2] - 0.022), (b[0], y, b[2] - 0.022), (b[0], y, b[2] + 0.022), (a[0], y, a[2] + 0.022)], "matte", 0x3a3b3d, both=True)
-save("street", "street_wire", close=wire(16, 0.014), near=wire(10, 0.017), far=far)
+        far.face([(a[0], y, a[2] - 0.045), (b[0], y, b[2] - 0.045), (b[0], y, b[2] + 0.045), (a[0], y, a[2] + 0.045)], "matte", 0x3a3b3d, both=True)
+save("street", "street_wire", close=wire(16, 0.014), near=wire(10, 0.026), far=far)
