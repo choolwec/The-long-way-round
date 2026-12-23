@@ -1,7 +1,7 @@
 """A dugout canoe with a man paddling, a basket of fish and a net. The water is at height 0; the shirt has the colour of the game."""
 from people import *
 
-WOOD, WET, RIM, TONE, SHORTS, NET, FISH = 0x7a5638, 0x3d2c20, 0x9a7450, 0x6f452e, 0x55503f, 0x5d8a86, 0xb4bcc0
+WOOD, WET, RIM, TONE, SHORTS, NET, FISH = 0x7a5638, 0x3d2c20, 0x9a7450, 0x80523a, 0x55503f, 0x5d8a86, 0xb4bcc0
 H = (0.024, 1.624)
 SEAT = Vector((-1.35, 0, -0.52))
 

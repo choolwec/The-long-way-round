@@ -1,12 +1,12 @@
 """A man in a short-sleeved shirt and trousers. Replaces the built-in person, with person_2, person_3 and person_4."""
 from people import *
 
-TONE, TROUSERS, SHOES = 0x89593d, 0x4a4f5c, 0x2a1d16
+TONE, TROUSERS, SHOES = 0x986446, 0x4a4f5c, 0x2a1d16
 H = (0.024, 1.624)
 
 
 def man(full):
-    m, p = Kit(), Pose(stride=0.9, arms=0.9)
+    m, p = Kit(), Pose(stride=0.8, arms=0.9)
     head(m, H, TONE, 860 if full else 96, full, hide=grown(crop(H, 0.006 if full else 0.012), -0.004))
     short_hair(m, H, 300 if full else 44, full, TONE, thick=0.006 if full else 0.012)
 

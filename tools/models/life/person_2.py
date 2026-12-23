@@ -1,7 +1,7 @@
 """A woman in a blouse, a long printed wrap skirt and a headwrap."""
 from people import *
 
-TONE, GROUND, MOTIF, LIGHT, SOLE = 0x7a4c35, 0x1d4470, 0xd57a26, 0xe8d9b4, 0x3a2418
+TONE, GROUND, MOTIF, LIGHT, SOLE = 0x8a573d, 0x1d4470, 0xd57a26, 0xe8d9b4, 0x3a2418
 H = (0.024, 1.624)
 
 
