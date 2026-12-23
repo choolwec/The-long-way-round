@@ -10,11 +10,11 @@ def bird(full):
     m = Kit()
     # Body from tail to shoulders, then the neck folded back and the head.
     if full:
-        rows = [(-0.40, 0.012, 0.065, 0.008), (-0.24, 0.005, 0.060, 0.036), (-0.04, -0.012, 0.082, 0.066), (0.14, 0.0, 0.060, 0.062), (0.245, 0.028, 0.030, 0.040), (0.33, 0.035, 0.034, 0.034)]
+        rows = [(-0.42, 0.012, 0.100, 0.006), (-0.27, 0.006, 0.058, 0.036), (-0.06, -0.012, 0.102, 0.078), (0.12, 0.0, 0.082, 0.072), (0.225, 0.030, 0.046, 0.054), (0.33, 0.036, 0.036, 0.036)]
         k = 5
         a0 = math.pi / 2
     else:
-        rows, k, a0 = [(-0.40, 0.01, 0.065, 0.01), (-0.04, -0.01, 0.085, 0.07), (0.33, 0.035, 0.03, 0.035)], 4, 0.0
+        rows, k, a0 = [(-0.42, 0.01, 0.085, 0.01), (-0.04, -0.01, 0.100, 0.075), (0.33, 0.035, 0.036, 0.036)], 4, 0.0
     ring = lambda x, z, b, h: [(x, b * math.cos(a0 + i / k * math.tau), z + h * math.sin(a0 + i / k * math.tau)) for i in range(k)]
     for i, (a, b) in enumerate(zip(rows, rows[1:])):
         m.loft([ring(*a), ring(*b)], "matte", CREAM if full and i == 2 else WHITE, caps=False)

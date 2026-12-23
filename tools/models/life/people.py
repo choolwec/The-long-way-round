@@ -274,3 +274,37 @@ def above(z):
 def bust(pose, at=(0.066, 0.068, 1.268), r=0.066):
     return mirrored(ball(at, r))
 
+
+
+def bend(a, c, way, upper=0.265, fore=0.250):
+    """Where the elbow is when the shoulder is at `a`, the wrist at `c` and the elbow points roughly `way`. Also the wrist, no further than the arm is long."""
+    a, c = Vector(a), Vector(c)
+    d = c - a
+    l = min(d.length, (upper + fore) * 0.985)
+    d.normalize()
+    t = (l * l + upper * upper - fore * fore) / (2 * l)
+    side = Vector(way) - d * Vector(way).dot(d)
+    return a + d * t + side.normalized() * math.sqrt(max(0.0, upper * upper - t * t)), a + d * l
+
+
+def straw_hat(kit, at, full, col=0xc6a468, band=0x6a3326):
+    x, z = at
+    n = 16 if full else 8
+    prof = [(0.085, z + 0.075), (0.215, z + 0.050), (0.218, z + 0.058), (0.098, z + 0.092), (0.092, z + 0.150), (0.070, z + 0.176), (0.0, z + 0.180)]
+    was = len(kit.bm.faces)
+    kit.lathe([(r, h) for r, h in (prof if full else [prof[0], prof[1], prof[3], prof[5], prof[6]])], "matte", col, at=(x - 0.012, 0, 0), sides=n)
+    tint(kit, was, lambda p, nn: band if full and z + 0.090 < p.z < z + 0.095 else shade(col, 0.85 + 0.25 * grain(p, 0.03)))
+    if not full:
+        return kit
+    kit.lathe([(0.0995, z + 0.090), (0.0965, z + 0.112)], "matte", band, at=(x - 0.012, 0, 0), sides=n)
+    return kit
+
+
+def dressed(kit, shirt):
+    """A figure whose shirt has a colour of its own, for standing in a boat or by a cart that is painted by the game."""
+    for f in kit.bm.faces:
+        if MATS[f.material_index] == "body":
+            f.material_index = MATS.index("matte")
+            for l in f.loops:
+                l[kit.col] = (*(a * b for a, b in zip(rgb(tuple(l[kit.col])[:3]), rgb(shirt))), 1.0)
+    return kit
