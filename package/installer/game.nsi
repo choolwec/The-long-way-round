@@ -59,10 +59,17 @@ VIAddVersionKey "LegalCopyright" "Made for private use"
 ; The program file cannot be replaced or removed while the game runs.
 !macro CLOSED
   ${If} ${FileExists} "$INSTDIR\${NAME}.exe"
+    ; Windows may hold the file for a moment after the game has closed, so a few tries go by before anything is said.
+    StrCpy $1 0
     again:
     ClearErrors
     FileOpen $0 "$INSTDIR\${NAME}.exe" a
     ${If} ${Errors}
+      ${If} $1 < 10
+        IntOp $1 $1 + 1
+        Sleep 300
+        Goto again
+      ${EndIf}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still running. Close it, then choose Retry." /SD IDCANCEL IDRETRY again
       Abort
     ${EndIf}

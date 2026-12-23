@@ -390,10 +390,8 @@ fn rebuilding_a_jam_leaves_nobody_on_the_grass() {
     while !(6.95..7.3).contains(&g.hour_now()) {
         g.step();
     }
-    let middle = vec2(403.0, 607.0);
-    let (n, at) = g.world.net.nodes().iter().map(|(id, n)| (id, n.pos)).min_by(|a, b| a.1.distance(middle).total_cmp(&b.1.distance(middle))).unwrap();
     let stand = |g: &Game| g.traffic.flow.veh.iter().filter(|(_, v)| v.track != lwr_traffic::vehicle::TRACK_NONE).map(|(id, v)| (id, g.traffic.flow.pos(&g.graph, v).0.truncate())).collect::<std::collections::BTreeMap<_, _>>();
-    let check = |g: &Game, before: &std::collections::BTreeMap<VehId, Vec2>| {
+    let check = |g: &Game, before: &std::collections::BTreeMap<VehId, Vec2>, at: Vec2| {
         let lanes = g.graph.lanes.len() as u32;
         let now = stand(g);
 // Driving itself puts a car a little before the start of a lane now and then; such a car has not moved.
@@ -407,19 +405,23 @@ fn rebuilding_a_jam_leaves_nobody_on_the_grass() {
         }
         assert!(now.len() + 100 > before.len(), "{} of {} left", now.len(), before.len());
     };
-    let before = stand(&g);
-    assert!(before.values().filter(|p| p.distance(at) < 130.0).count() > 60, "no jam to test with");
     let tuning = g.tuning.clone();
-    let t = lwr_world::template::find("r_turbo").unwrap();
-    g.build("Turbo roundabout", |net, land| lwr_world::shape::place_joined(net, land, &tuning, t, &Default::default(), at, Some(n))).unwrap();
-    check(&g, &before);
-    for _ in 0..300 {
-        g.step();
-    }
-    let before = stand(&g);
-    g.undo().unwrap().unwrap();
-    check(&g, &before);
-    for _ in 0..100 {
-        g.step();
+    // The second one gives roads new numbers when it is taken back, which once sent cars down another road.
+    for (id, middle) in [("r_turbo", vec2(403.0, 607.0)), ("p_pocket", vec2(-1407.0, -410.0))] {
+        let (n, at) = g.world.net.nodes().iter().map(|(id, n)| (id, n.pos)).min_by(|a, b| a.1.distance(middle).total_cmp(&b.1.distance(middle))).unwrap();
+        let before = stand(&g);
+        assert!(before.values().filter(|p| p.distance(at) < 130.0).count() > 60, "no jam to test with");
+        let t = lwr_world::template::find(id).unwrap();
+        g.build(&t.name, |net, land| lwr_world::shape::place_joined(net, land, &tuning, t, &Default::default(), at, Some(n))).unwrap();
+        check(&g, &before, at);
+        for _ in 0..300 {
+            g.step();
+        }
+        let before = stand(&g);
+        g.undo().unwrap().unwrap();
+        check(&g, &before, at);
+        for _ in 0..100 {
+            g.step();
+        }
     }
 }

@@ -182,9 +182,24 @@ fn eta(d: f32, v: f32, vmax: f32, a: f32) -> f32 {
     if d < da { (-v + (v * v + 2.0 * a * d).sqrt()) / a } else { ta + (d - da) / vmax }
 }
 
+/// The farthest that work on a road may carry somebody along, in metres.
+const REACH: f32 = 45.0;
 /// Whether a path runs just as it did.
 fn same(a: &Path, b: &Path) -> bool {
     (a.len() - b.len()).abs() < 0.05 && a.start().distance(b.start()) < 0.05 && a.end().distance(b.end()) < 0.05 && a.at(a.len() * 0.5).distance(b.at(b.len() * 0.5)) < 0.05
+}
+/// Whether a lane can be what became of another: cut short it keeps one end, and moved or bent it does not go far. A road that is
+/// gone may leave its number to one somewhere else.
+fn kin(a: &Path, b: &Path) -> bool {
+    let (d, e) = (a.end().truncate() - a.start().truncate(), b.end().truncate() - b.start().truncate());
+    let met = |x: Vec3, y: Vec3| x.distance(y) < 1.0;
+    d.dot(e) > 0.0 && (met(a.start(), b.start()) || met(a.end(), b.end()) || a.at(a.len() * 0.5).distance(b.at(b.len() * 0.5)) < REACH)
+}
+/// The way across a junction that runs just as this one did.
+fn turn(g: &LaneGraph, was: &Path) -> Option<ConnIx> {
+    let mut segs = g.grid.query(&Aabb::around(was.start().truncate(), 3.0));
+    segs.sort_unstable();
+    segs.into_iter().filter_map(|s| g.seg(s)).flat_map(|q| q.links).filter(|l| *l != NO_IX).flat_map(|l| g.links[l as usize].lanes.clone()).flat_map(|l| g.lanes[l as usize].conns.iter().copied()).find(|c| same(was, &g.conns[*c as usize].path))
 }
 /// The lane of a rebuilt network that runs under a vehicle where it stands, and how far along it is. `own` is the lane its road has
 /// become, which may lie further to the side than another road may.
@@ -308,7 +323,11 @@ impl Flow {
     /// Moves everything to a rebuilt graph. Vehicles whose road has gone are returned so their trips can be re-planned.
     pub fn migrate(&mut self, old: &LaneGraph, new: &LaneGraph, net: &Network) -> Vec<VehId> {
         let nl = old.lanes.len() as u32;
-        let link_to: Vec<Option<LinkIx>> = old.links.iter().map(|l| new.link_of(l.seg, l.forward)).collect();
+        let link_to: Vec<Option<LinkIx>> = old
+            .links
+            .iter()
+            .map(|l| new.link_of(l.seg, l.forward).filter(|k| kin(&old.lanes[l.lanes.start as usize].path, &new.lanes[new.links[*k as usize].lanes.start as usize].path)))
+            .collect();
         let lane_to = |l: LaneIx, s: f32| -> Option<(LaneIx, f32)> {
             let o = &old.lanes[l as usize];
             let k = &new.links[link_to[o.link as usize]? as usize];
@@ -337,7 +356,13 @@ impl Flow {
         keep(|s| &mut s.failed, &mut self.stats, &old_stats);
         keep(|s| &mut s.crowded_out, &mut self.stats, &old_stats);
         (self.stats.vehicle_metres, self.stats.delay_seconds, self.stats.drive_seconds) = (old_stats.vehicle_metres, old_stats.delay_seconds, old_stats.drive_seconds);
-        self.blocks = std::mem::take(&mut self.blocks).into_iter().filter_map(|b| lane_to(b.lane, b.from).map(|(lane, from)| Block { lane, from, to: from + b.to - b.from, ..b })).collect();
+        self.blocks = std::mem::take(&mut self.blocks)
+            .into_iter()
+            .filter_map(|b| {
+                let was = &old.lanes[b.lane as usize].path;
+                settle(new, was.at(b.from), was.dir(b.from), lane_to(b.lane, b.from).map(|x| x.0)).map(|(lane, from)| Block { lane, from, to: from + b.to - b.from, ..b })
+            })
+            .collect();
         self.attach(new, net);
 
         let mut lost = vec![];
@@ -361,17 +386,16 @@ impl Flow {
                     }
                     _ => settle(new, o.path.at(v.s), o.path.dir(v.s), moved.map(|m| m.0)).or_else(|| {
                         // The road itself was shifted or bent, so everybody on it goes along. Where it was only cut short they cannot.
-                        moved.filter(|(t, _)| new.lanes[*t as usize].len > o.len * 0.7 && new.lanes[*t as usize].path.nearest(o.path.pos(o.len * 0.5)).1 > 3.0)
+                        moved.filter(|(t, s)| new.lanes[*t as usize].len > o.len * 0.7 && new.lanes[*t as usize].path.nearest(o.path.pos(o.len * 0.5)).1 > 3.0 && new.lanes[*t as usize].path.at(*s).distance(o.path.at(v.s)) < REACH)
                     }),
                 }
             } else {
                 let c = &old.conns[(v.track - nl) as usize];
-                let (from, to) = (lane_to(c.from, 0.0), lane_to(c.to, 0.0));
-                let still = from.zip(to).and_then(|(a, b)| new.lanes[a.0 as usize].conns.iter().copied().find(|k| new.conns[*k as usize].to == b.0 && same(&c.path, &new.conns[*k as usize].path)));
-                match still {
+                let to = lane_to(c.to, 0.0);
+                match turn(new, &c.path) {
                     // Another junction was changed, not this one.
                     Some(k) => Some((new.lanes.len() as u32 + k, v.s)),
-                    None => settle(new, c.path.at(v.s), c.path.dir(v.s), None).or_else(|| to.map(|(l, _)| (l, 0.0)).inspect(|_| v.at += 1)),
+                    None => settle(new, c.path.at(v.s), c.path.dir(v.s), None).or_else(|| to.filter(|(l, _)| new.lanes[*l as usize].path.start().distance(c.path.at(v.s)) < REACH).map(|(l, _)| (l, 0.0)).inspect(|_| v.at += 1)),
                 }
             };
             let links: Option<Vec<LinkIx>> = v.route.links.iter().skip(v.at as usize).map(|l| link_to[*l as usize]).collect();
@@ -399,8 +423,8 @@ impl Flow {
                 _ => lost.push(id),
             }
         }
-        // Put each queue back in order and push apart anything the new shape squeezed together. Whoever would then stand before
-        // the start of the road has no place left: behind it lie the junction and its grass.
+        // Put each queue back in order and push apart anything the new shape squeezed together. Whoever would have to be pushed far,
+        // or to before the start of the road, has no place left: behind it lie the junction and its grass.
         for t in 0..self.on.len() {
             let mut list = std::mem::take(&mut self.on[t]);
             list.sort_by(|a, b| self.veh[*b].s.total_cmp(&self.veh[*a].s).then(a.cmp(b)));
@@ -409,7 +433,7 @@ impl Flow {
                 list.retain(|id| {
                     let v = &mut self.veh[*id];
                     let s = v.s.min(front - 0.6);
-                    if s < 0.0 {
+                    if s < 0.0 || v.s - s > 8.0 {
                         v.track = TRACK_NONE;
                         if !lost.contains(id) {
                             lost.push(*id);
