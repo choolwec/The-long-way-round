@@ -65,7 +65,7 @@ def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45)
     far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.9], [limbs[0][1][0] * 1.4, limbs[0][1][0] * 0.55], shade(BARK, 0.75), sides=3, tip=False)
     for path, rs in sorted(limbs[1:], key=lambda l: l[0][0].z - l[1][0])[: stems - 1]:
         far.limb([path[0], path[-1]], [rs[0], 0.06], shade(BARK, 0.7), sides=3, tip=False)
-    far_crown(far, near, 58 - 6 * stems)
+    far_crown(far, near, 58 - 6 * stems, bright=0.91, fleck=0.5)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 

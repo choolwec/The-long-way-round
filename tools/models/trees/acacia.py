@@ -57,7 +57,7 @@ def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 480), **ho
     near.dress(clumps, sprays[1], 0.53, 0.3, colours, r(3), fan=1, plain=0.8, lift=0.2, droop=0.04, under=0.25, bury=0.78)
     far = Tree()
     far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.7], [limbs[0][1][0] * 1.25, limbs[0][1][0] * 0.5], shade(BARK, 0.8), sides=3, tip=False)
-    far_crown(far, near, 52)
+    far_crown(far, near, 52, bright=0.95)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 
