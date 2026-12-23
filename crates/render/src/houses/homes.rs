@@ -56,7 +56,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                 f.put(false, Shape::Box, [d + 0.9, w * 0.45, 0.0], [1.3, w * 0.42], h * 0.86, 1, wall, roof);
                 f.put(false, Shape::Hip, [d + 0.9, w * 0.45, h * 0.86], [1.8, w * 0.42 + 0.4], 1.0, TILES, roof, wall);
             }
-            if r.chance(0.35) && !f.prop(true, "home_tank", [-d - 1.6, -w * 0.7, 0.4], 0.0, Vec3::ONE, pick(q, &TANKS)) {
+            if r.chance(0.35) && !f.prop(false, "home_tank", [-d - 1.6, -w * 0.7, 0.4], 0.0, Vec3::ONE, pick(q, &TANKS)) {
                 f.put(true, Shape::Drum, [-d - 1.6, -w * 0.7, 0.0], [0.7, 0.7], 3.4, PLAIN, rgb(0x2f5f44), rgb(0x2f5f44));
             }
             if b.kind == AreaType::Residential {
@@ -150,7 +150,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             let wall = pick(r, &[0xc9a878, 0xb8926a, 0xd8c4a0]);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h * 0.7 + 0.4, 7, wall, rgb(0x7a5a3a));
             f.put(false, Shape::Hip, [0.0, 0.0, h * 0.7 + 0.2], [d + 1.1, w + 1.1], h * 0.62, THATCH, rgb(0x9a8050), rgb(0x9a8050));
-            if !f.prop(true, "home_deck", [d, 0.0, 0.4], 0.0, vec3(1.0, w * 0.16, 1.0), [255; 4]) {
+            if !f.prop(false, "home_deck", [d, 0.0, 0.4], 0.0, vec3(1.0, w * 0.16, 1.0), [255; 4]) {
                 f.put(true, Shape::Box, [d + 1.8, 0.0, 0.3], [1.6, w * 0.8], 0.3, PLAIN, rgb(0x8a6844), rgb(0x8a6844));
             }
             lodge(f, d, w, h, q);
@@ -227,7 +227,7 @@ fn house(f: &mut Frame, d: f32, w: f32, h: f32, rise: f32, gable: bool, wing: bo
     }
     if q.chance(0.3) {
         let x = -sunny * d * 0.25;
-        f.prop(true, "home_chimney", [x, w * if gable { 0.5 } else { 0.12 }, up(x.abs()) - 1.4], 0.0, ONE, [255; 4]);
+        f.prop(false, "home_chimney", [x, w * if gable { 0.5 } else { 0.12 }, up(x.abs()) - 1.4], 0.0, ONE, [255; 4]);
     }
     if q.chance(0.4) {
         f.prop(false, "home_dish", [-d * 0.3, w, G + h - 0.75], FRAC_PI_2, ONE, [255; 4]);
@@ -363,7 +363,7 @@ fn flats(f: &mut Frame, d: f32, h: f32, blocks: &[(f32, f32, f32, f32)], wall: [
     for k in 1..floors {
         f.prop(false, "home_stair_screen", [d + 1.2, 0.0, G + 3.0 * k as f32], 0.0, ONE, pale);
     }
-    f.prop(true, "home_roof_tank", [d + 0.5, 0.0, h + 2.2], 0.0, ONE, [255; 4]);
+    f.prop(false, "home_roof_tank", [d + 0.5, 0.0, h + 2.2], 0.0, ONE, [255; 4]);
     // A second way down, on the end of the taller block.
     if q.chance(0.5) {
         let (_, mid, w, h) = blocks[0];
@@ -419,10 +419,10 @@ fn lodge(f: &mut Frame, d: f32, w: f32, h: f32, q: &mut Rng) {
     const G: f32 = 0.4;
     let (z, rise) = (h * 0.7 + 0.2, h * 0.62);
     let (rd, rw) = (d + 1.1, w + 1.1);
-    f.prop(true, "home_thatch_ridge", [0.0, 0.0, z], 0.0, vec3(rd / 6.4, rw / 8.0, rise / 2.8), [255; 4]);
+    f.prop(false, "home_thatch_ridge", [0.0, 0.0, z], 0.0, vec3(rd / 6.4, rw / 8.0, rise / 2.8), [255; 4]);
     for (turn, out, long) in [(0.0, rd, rw), (PI, rd, rw), (FRAC_PI_2, rw, rd), (-FRAC_PI_2, rw, rd)] {
         let v = Vec2::from_angle(turn) * out;
-        f.prop(true, "home_thatch_edge", [v.x, v.y, z], turn, vec3(1.0, long / 7.0, (rise / out / 0.65).clamp(0.6, 1.2)), [255; 4]);
+        f.prop(false, "home_thatch_edge", [v.x, v.y, z], turn, vec3(1.0, long / 7.0, (rise / out / 0.65).clamp(0.6, 1.2)), [255; 4]);
     }
     let cloth = pick(q, &[0xe0d8c4, 0xb8623c, 0x5f7a5a, 0xc8a050]);
     for s in [1.0f32, -1.0] {
@@ -434,9 +434,9 @@ fn lodge(f: &mut Frame, d: f32, w: f32, h: f32, q: &mut Rng) {
     }
     if q.chance(0.5) {
         let x = d * 0.25;
-        f.prop(true, "home_chimney", [-x, w * 0.15, z + rise * (1.0 - x / rd) - 1.3], 0.0, ONE, [255; 4]);
+        f.prop(false, "home_chimney", [-x, w * 0.15, z + rise * (1.0 - x / rd) - 1.3], 0.0, ONE, [255; 4]);
     }
     if q.chance(0.5) {
-        f.prop(true, "home_tank", [-d - 2.0, w * 0.6, G], 0.0, ONE, rgb(0x2f5f44));
+        f.prop(false, "home_tank", [-d - 2.0, w * 0.6, G], 0.0, ONE, rgb(0x2f5f44));
     }
 }

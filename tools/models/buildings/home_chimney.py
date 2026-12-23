@@ -18,32 +18,37 @@ def side(m, x, y, z0, z1, rows, cols, r, soot):
                 m.face([f(u, a), f(v, a), f(v, b), f(u, b)], "matte", c)
 
 
-def chimney(lod):
+def chimney():
     m = Kit()
     r = random.Random(3)
-    if lod == 0:
-        side(m, A, B, 0.6, H - 0.42, 22, 4, r, 0.35)
-        side(m, A + 0.05, B + 0.05, H - 0.42, H - 0.33, 1, 4, r, 0.4)
-        side(m, A + 0.1, B + 0.1, H - 0.33, H - 0.15, 2, 5, r, 0.45)
-        slab(m, (-A - 0.05, -B - 0.05, H - 0.421), (A + 0.05, B + 0.05, H - 0.42), "matte", BRICK[1], "fblrt")
-        slab(m, (-A - 0.1, -B - 0.1, H - 0.331), (A + 0.1, B + 0.1, H - 0.33), "matte", BRICK[1], "fblrt")
-        # Lead where it meets the roof.
-        m.box((0, 0, 1.18), (A * 2 + 0.09, B * 2 + 0.09, 0.14), "metal", 0x8b8f92, bevel=0.015, steps=1)
-    else:
-        side(m, A, B, 0.6, H - 0.35, 4, 1, r, 0.35)
-        side(m, A + 0.1, B + 0.1, H - 0.35, H - 0.15, 1, 1, r, 0.45)
-    m.box((0, 0, H - 0.11), (A * 2 + 0.26, B * 2 + 0.26, 0.09), "concrete", 0xa39a8c, bevel=0.02 if lod == 0 else 0, steps=1, top=(0.92, 0.92))
+    side(m, A, B, 0.6, H - 0.42, 22, 4, r, 0.35)
+    side(m, A + 0.05, B + 0.05, H - 0.42, H - 0.33, 1, 4, r, 0.4)
+    side(m, A + 0.1, B + 0.1, H - 0.33, H - 0.15, 2, 5, r, 0.45)
+    slab(m, (-A - 0.05, -B - 0.05, H - 0.421), (A + 0.05, B + 0.05, H - 0.42), "matte", BRICK[1], "fblrt")
+    slab(m, (-A - 0.1, -B - 0.1, H - 0.331), (A + 0.1, B + 0.1, H - 0.33), "matte", BRICK[1], "fblrt")
+    # Lead where it meets the roof.
+    m.box((0, 0, 1.18), (A * 2 + 0.09, B * 2 + 0.09, 0.14), "metal", 0x8b8f92, bevel=0.015, steps=1)
+    m.box((0, 0, H - 0.11), (A * 2 + 0.26, B * 2 + 0.26, 0.09), "concrete", 0xa39a8c, bevel=0.02, steps=1, top=(0.92, 0.92))
     for y in (-0.24, 0.24):
-        if lod == 0:
-            m.lathe([(0.15, 0), (0.12, 0.05), (0.115, 0.3), (0.145, 0.33), (0.145, 0.38), (0.105, 0.38), (0.09, 0.1), (0, 0.1)], "matte", 0x9c6450, at=(0, y, H - 0.07), sides=12)
-        else:
-            m.lathe([(0.14, 0), (0.12, 0.38), (0, 0.36)], "matte", 0x9c6450, at=(0, y, H - 0.07), sides=4)
+        m.lathe([(0.15, 0), (0.12, 0.05), (0.115, 0.3), (0.145, 0.33), (0.145, 0.38), (0.105, 0.38), (0.09, 0.1), (0, 0.1)], "matte", 0x9c6450, at=(0, y, H - 0.07), sides=12)
     return m.occlude(0.55, 0.5, ground=False)
 
 
-far = Kit()
-slab(far, (-A, -B, 0.6), (A, B, H - 0.3), "matte", 0x80503f, "utb")
-slab(far, (-A, -B, 0.6), (-A + 0.01, B, H - 0.3), "matte", 0x80503f, "utflr")
-slab(far, (-A - 0.12, -B - 0.12, H - 0.3), (A + 0.12, B + 0.12, H - 0.05), "matte", 0x8a7a6c, "")
-slab(far, (-0.12, -0.36, H - 0.05), (0.12, 0.36, H + 0.3), "matte", 0x8a5a48, "u")
-save("buildings", "home_chimney", close=chimney(0), near=chimney(1), far=far)
+def near():
+    m = Kit()
+    slab(m, (-A, -B, 0.6), (A, B, H - 0.38), "matte", 0x885242, "ut")
+    slab(m, (-A - 0.1, -B - 0.1, H - 0.38), (A + 0.1, B + 0.1, H - 0.15), "matte", 0x6e4538, "t")
+    slab(m, (-A - 0.13, -B - 0.13, H - 0.15), (A + 0.13, B + 0.13, H - 0.07), "concrete", 0xa39a8c, "u")
+    for y in (-0.24, 0.24):
+        slab(m, (-0.11, y - 0.11, H - 0.07), (0.11, y + 0.11, H + 0.3), "matte", 0x9c6450, "u")
+    return m.occlude(0.5, 0.5, ground=False)
+
+
+def far():
+    m = Kit()
+    slab(m, (-A, -B, 0.6), (A, B, H - 0.3), "matte", 0x80503f, "ut")
+    slab(m, (-A - 0.12, -B - 0.12, H - 0.3), (A + 0.12, B + 0.12, H - 0.05), "matte", 0x8a7a6c, "u")
+    return slab(m, (-0.12, -0.36, H - 0.05), (0.12, 0.36, H + 0.3), "matte", 0x8a5a48, "u")
+
+
+save("buildings", "home_chimney", close=chimney(), near=near(), far=far())
