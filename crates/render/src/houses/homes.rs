@@ -58,6 +58,8 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
         2 => {
             let wall = pick(r, &PLASTER);
             let trim = pick(r, &[0x8a5a44, 0x5f7a80, 0x7a7466, 0xa8653f]);
+            // What stands: half depth, middle and half width along the street, and height.
+            let mut blocks = vec![(d, 0.0, w, h)];
             match r.below(4) {
                 // Two blocks of different height, a slab with a set-back top, or one plain block.
                 0 if w > 7.0 => {
@@ -66,15 +68,19 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     f.put(false, Shape::Box, [0.0, (w + cut) * 0.5, 0.0], [d, (w - cut) * 0.5], h + 0.4, 2, wall, trim);
                     f.put(false, Shape::Box, [0.0, (cut - w) * 0.5, 0.0], [d * 0.9, (w + cut) * 0.5], low, 2, pick(r, &PLASTER), trim);
                     roof_deck(f, 0.0, (cut - w) * 0.5, d * 0.9, (w + cut) * 0.5, low, r);
+                    blocks = vec![(d, (w + cut) * 0.5, (w - cut) * 0.5, h), (d * 0.9, (cut - w) * 0.5, (w + cut) * 0.5, low - 0.4)];
                 }
                 1 if h > 8.0 => {
                     f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h - 2.6, 2, wall, trim);
+                    blocks[0].3 = h - 3.0;
                     f.put(false, Shape::Box, [-d * 0.15, 0.0, h - 2.6], [d * 0.72, w * 0.82], 3.0, 2, shade_u(wall, 1.05), trim);
                 }
                 2 => {
                     f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 2, wall, trim);
                     let roof = pick(r, &ROOFS);
-                    f.put(false, Shape::Hip, [0.0, 0.0, h + 0.4], [d + 0.5, w + 0.5], (d.min(w) * 0.4).min(3.4), TILES, roof, wall);
+                    let rise = (d.min(w) * 0.4).min(3.4);
+                    f.put(false, Shape::Hip, [0.0, 0.0, h + 0.4], [d + 0.5, w + 0.5], rise, TILES, roof, wall);
+                    f.prop(false, "home_ridge_hip", [0.0, 0.0, h + 0.4], 0.0, vec3((d + 0.5) / 5.3, (w + 0.5) / 6.8, rise / 2.6), roof);
                 }
                 _ => {
                     f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 2, wall, trim);
@@ -83,12 +89,18 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             }
             // Stair tower.
             f.put(false, Shape::Box, [d + 0.5, 0.0, 0.0], [0.7, 1.5], h + 2.2, PLAIN, shade_u(wall, 0.92), trim);
+            flats(f, d, h, &blocks, wall, trim, q);
         }
         3 => {
             let wall = pick(r, &PLASTER);
             let sign = pick(r, &SIGNS);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 3, wall, sign);
-            f.put(true, Shape::Box, [d + 0.8, 0.0, 3.1], [0.85, w * 0.94], 0.1, SHEET, sign, sign);
+            // Awnings, a flat canopy, or tables under parasols.
+            let shade = q.weighted(&[5.0, 3.0, 2.0]);
+            if shade == 1 || assets::prop("home_awning").is_none() {
+                f.put(true, Shape::Box, [d + 0.8, 0.0, 3.1], [0.85, w * 0.94], 0.1, SHEET, sign, sign);
+            }
+            shops(f, d, w, h, shade, sign, q);
             f.put(true, Shape::Box, [d + 0.12, 0.0, 3.45], [0.12, w * 0.8], 0.75, PLAIN, sign, sign);
             match r.below(5) {
                 0 => {
@@ -104,6 +116,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     f.put(false, Shape::Box, [d * 0.3, 0.0, h + 2.9], [d * 0.35, w * 0.5], 0.12, SHEET, cloth, cloth);
                     for s in [1.0f32, -1.0] {
                         f.plain(true, [d * 0.6, s * w * 0.46, h + 0.4], [0.06, 0.06], 2.5, 0x8a8f92);
+                        f.prop(false, "home_table", [d * 0.3, s * w * 0.24, h + 0.46], q.range(0.0, 6.0), Vec3::ONE, [255; 4]);
                     }
                 }
                 2 if h > 6.0 => {
@@ -113,7 +126,9 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                 }
                 3 => {
                     let tin = pick(r, &SHEETS);
-                    f.put(false, Shape::Gable, [0.0, 0.0, h + 0.4], [d + 0.3, w + 0.3], (d * 0.35).min(2.6), SHEET, tin, tin);
+                    let rise = (d * 0.35).min(2.6);
+                    f.put(false, Shape::Gable, [0.0, 0.0, h + 0.4], [d + 0.3, w + 0.3], rise, SHEET, tin, tin);
+                    gable(f, d + 0.3, w + 0.3, h + 0.4, rise, tin, wall);
                 }
                 _ => roof_kit(f, d, w, h + 0.4, wall, r),
             }
@@ -174,10 +189,7 @@ fn house(f: &mut Frame, d: f32, w: f32, h: f32, rise: f32, gable: bool, wing: bo
     let z = h + 0.4;
     let (rd, rw) = (d + 0.55, w + 0.55);
     if gable {
-        f.prop(false, "home_ridge", [0.0, 0.0, z + rise], 0.0, vec3(1.0, rw / 6.0, 1.0), roof);
-        for s in [1.0f32, -1.0] {
-            f.prop(false, "home_gable_end", [0.0, s * rw, z], s * FRAC_PI_2, vec3(1.0, rd / 5.3, rise / 2.6), wall);
-        }
+        self::gable(f, rd, rw, z, rise, roof, wall);
     } else {
         f.prop(false, "home_ridge_hip", [0.0, 0.0, z], 0.0, vec3(rd / 5.3, rw / 6.8, rise / 2.6), roof);
     }
@@ -235,5 +247,110 @@ fn boundary(f: &mut Frame, d: f32, w: f32, wall: [u8; 4], q: &mut Rng) {
     }
     if kind != "home_hedge" && q.chance(0.45) {
         f.prop(false, "home_bougainvillea", [x, q.range(-0.9, 0.1) * w, G], if q.chance(0.5) { 0.0 } else { PI }, Vec3::splat(q.range(0.85, 1.25)), rgb(0x80807a));
+    }
+}
+
+/// The ridge and both ends of a gable roof.
+fn gable(f: &mut Frame, d: f32, w: f32, z: f32, rise: f32, roof: [u8; 4], wall: [u8; 4]) {
+    f.prop(false, "home_ridge", [0.0, 0.0, z + rise], 0.0, vec3(1.0, w / 6.0, 1.0), roof);
+    for s in [1.0f32, -1.0] {
+        f.prop(false, "home_gable_end", [0.0, s * w, z], s * FRAC_PI_2, vec3(1.0, d / 5.3, rise / 2.6), wall);
+    }
+}
+
+/// A row of shops, one for each front that the shader paints.
+fn shops(f: &mut Frame, d: f32, w: f32, h: f32, shade: usize, sign: [u8; 4], q: &mut Rng) {
+    const ONE: Vec3 = Vec3::ONE;
+    const G: f32 = 0.4;
+    // Some buildings hold one large shop, others a different one behind each front.
+    let one = q.chance(0.35);
+    let trade = q.below(4);
+    let shutters = pick(q, &[0x8d9294, 0x9a9c98, 0x5f7a80, 0x8a5f4a]);
+    for (_, y, c) in cells(w, 4.6) {
+        let col = if one { sign } else { pick(q, &SIGNS) };
+        let trade = if one { trade } else { q.below(4) };
+        let shut = q.chance(0.14);
+        let wide = c * 0.9 / 4.1;
+        f.prop(false, if shut { "home_shutter" } else { "home_shop_front" }, [d, y, G], 0.0, vec3(1.0, wide, 1.0), if shut { col } else { shutters });
+        f.prop(false, ["home_shop_sign", "home_shop_sign_cup", "home_shop_sign_scissors", "home_shop_sign_loaf"][trade], [d, y, G + 3.05], 0.0, vec3(1.0, c * 0.95 / 4.2, 1.0), col);
+        match shade {
+            0 => drop(f.prop(false, "home_awning", [d, y, G], 0.0, vec3(1.0, c * 0.94 / 4.4, 1.0), col)),
+            1 => drop(f.prop(false, "home_canopy", [d, y, G + 2.7], 0.0, vec3(1.0, (c / 4.6).min(w * 1.88 / 4.6), 1.0), sign)),
+            _ => {}
+        }
+        // Goods stand before the window, clear of the door.
+        let x = d + 0.12;
+        match q.below(10) {
+            _ if shut => {}
+            _ if shade == 2 => {
+                f.prop(false, "home_table", [d + 1.45, y - c * 0.2, G], q.range(0.0, 6.0), ONE, [255; 4]);
+                f.prop(false, "home_umbrella", [d + 1.45, y - c * 0.2, G], q.range(0.0, 0.7), ONE, col);
+            }
+            0..=2 => drop(f.prop(false, "home_crates", [x, y - c * 0.25, G], 0.0, ONE, [255; 4])),
+            3..=4 => drop(f.prop(false, "home_goods", [x, y - c * 0.21, G], 0.0, ONE, [255; 4])),
+            _ => {}
+        }
+    }
+    // Air conditioners between the windows of the rooms above.
+    let floors = ((h - 3.5) / 3.1).floor() as i32;
+    let n = cells(w, 3.0).count();
+    for (i, y, c) in cells(w, 3.0) {
+        for k in 0..floors {
+            for turn in [0.0, PI] {
+                if i + 1 < n && q.chance(0.16) {
+                    f.prop(false, "home_aircon", [if turn == 0.0 { d } else { -d }, y + c * 0.5, G + 3.5 + 3.1 * k as f32 + 0.9], turn, ONE, [255; 4]);
+                }
+            }
+        }
+    }
+}
+
+/// Balconies, washing and stairs of a block of flats. `blocks` holds half depth, middle, half width and height.
+fn flats(f: &mut Frame, d: f32, h: f32, blocks: &[(f32, f32, f32, f32)], wall: [u8; 4], trim: [u8; 4], q: &mut Rng) {
+    const ONE: Vec3 = Vec3::ONE;
+    const G: f32 = 0.4;
+    let solid = q.chance(0.45);
+    let (name, col) = if solid { ("home_balcony_wall", trim) } else { ("home_balcony", pick(q, &GATES)) };
+    let frames = pick(q, &FRAMES);
+    for (d, mid, w, h) in blocks {
+        let floors = ((h + 0.7) / 3.0).floor() as i32;
+        for turn in [0.0, PI] {
+            let x = if turn == 0.0 { *d } else { -d };
+            for (i, y, c) in cells(*w, 3.6) {
+                let y = mid + y;
+                // The stair tower stands in the middle of the front.
+                if turn == 0.0 && y.abs() < 1.5 + c * 0.47 {
+                    continue;
+                }
+                if i % 2 == 1 {
+                    f.prop(false, "home_window_frame", [x, y, G + 0.96], turn, vec3(1.0, c * 0.53 / 2.04, 1.38 / 1.44), frames);
+                }
+                for k in 1..floors {
+                    let z = G + 3.0 * k as f32;
+                    if i % 2 == 0 {
+                        f.prop(false, name, [x, y, z], turn, vec3(1.0, c * 0.92 / 3.4, 1.0), col);
+                        if q.chance(0.3) {
+                            f.prop(false, "home_washing", [x, y, z], turn, vec3(1.0, c * 0.92 / 3.4, 1.0), [255; 4]);
+                        }
+                    } else if q.chance(0.2) {
+                        f.prop(false, "home_aircon", [x, y, z + 0.18], turn, ONE, [255; 4]);
+                    }
+                }
+            }
+        }
+    }
+    let floors = ((h + 0.7) / 3.0).floor() as i32;
+    let pale = shade_u(wall, 1.04);
+    f.prop(false, "home_entrance", [d + 1.2, 0.0, G], 0.0, ONE, trim);
+    for k in 1..floors {
+        f.prop(false, "home_stair_screen", [d + 1.2, 0.0, G + 3.0 * k as f32], 0.0, ONE, pale);
+    }
+    f.prop(true, "home_roof_tank", [d + 0.5, 0.0, h + 2.2], 0.0, ONE, [255; 4]);
+    // A second way down, on the end of the taller block.
+    if q.chance(0.5) {
+        let (_, mid, w, h) = blocks[0];
+        for k in 0..((h + 0.7) / 3.0).floor() as i32 - 1 {
+            f.prop(false, "home_stairs", [0.0, mid + w, G + 3.0 * k as f32], FRAC_PI_2, ONE, [255; 4]);
+        }
     }
 }

@@ -1,50 +1,50 @@
 """Bougainvillea spilling over a garden wall 1.4 m high. The wall runs along y through the origin."""
 from home_parts import *
 
-PINK = (0xc02a72, 0xd64388, 0xa82468, 0xe0649c)
-LUMPS = [((-0.05, 0.0, 1.62), (0.62, 1.15, 0.42)), ((0.28, -0.75, 1.3), (0.42, 0.62, 0.5)), ((0.3, 0.6, 1.2), (0.42, 0.75, 0.62)), ((-0.35, 0.2, 1.3), (0.4, 0.9, 0.5)), ((0.34, 0.05, 0.85), (0.3, 0.45, 0.45))]
+PINK = (0xb23a70, 0xc55488, 0x9c2f64, 0xcc6c98)
+LUMPS = [((-0.02, 0.05, 1.62), (0.55, 1.2, 0.4)), ((0.3, -0.78, 1.25), (0.4, 0.62, 0.55)), ((0.32, 0.62, 1.12), (0.42, 0.72, 0.66)), ((-0.36, 0.15, 1.3), (0.36, 0.9, 0.5)), ((0.36, -0.05, 0.8), (0.3, 0.42, 0.5))]
+
+
+def colour(green):
+    def fn(p, r):
+        # Flowers grow in drifts, thicker on top and at the outside.
+        if n3(p, 1.9, 4.0) + r.uniform(-0.16, 0.16) > green - 0.1 * p.z:
+            return "matte", shade(PINK[r.randrange(4)], r.uniform(0.82, 1.12))
+        return "leaf", shade(0x4f7332, r.uniform(0.75, 1.15))
+    return fn
 
 
 def spray(lod):
     m = Kit()
     r = random.Random(12)
     if lod == 0:
-        for i in range(3):
-            y = -0.1 + 0.1 * i
-            m.sweep([(-0.42, y, 0), (-0.36, y + 0.05, 0.5), (-0.28, y - 0.05, 1.0), (-0.1, y, 1.5)], [0.035, 0.03, 0.026, 0.015], "bark", 0x6e5a48, sides=6)
-    count = 215 if lod == 0 else 20
-    size = 0.13 if lod == 0 else 0.34
-    for c, e in LUMPS:
-        if lod:
-            # A dark green heart, so that few leaves look like many.
-            k = Kit()
-            bush(k, [-x * 0.72 for x in e], [x * 0.72 for x in e], 9, 0.1, 5, "leaf", 0x3f5e2e, under=True)
-            m.join(k, at=c)
-        else:
-            k = Kit()
-            bush(k, [-x * 0.66 for x in e], [x * 0.66 for x in e], 0.35, 0.12, 5, "leaf", 0x38552a, under=True)
-            m.join(k, at=c)
-        for i in range(count):
-            z, a = r.uniform(-0.75, 1), r.uniform(0, math.tau)
+        for i in range(4):
+            y = -0.14 + 0.09 * i
+            m.sweep([(0.34, y, 0), (0.3, y + 0.05, 0.4), (0.34, y - 0.05, 0.8), (0.2, y, 1.3)], [0.032, 0.028, 0.024, 0.015], "bark", 0x6e5a48, sides=6)
+    count = 150 if lod == 0 else 9
+    size = 0.12 if lod == 0 else 0.3
+    pick = colour(0.52)
+    for i, (c, e) in enumerate(LUMPS):
+        blob(m, c, [x * 0.93 for x in e], 3 if lod == 0 and i < 2 else 2 if lod == 0 else 1, 0.45, 3 + i, pick)
+        for _ in range(count):
+            z, a = r.uniform(-0.8, 1), r.uniform(0, math.tau)
             q = math.sqrt(1 - z * z)
             d = Vector((q * math.cos(a), q * math.sin(a), z))
-            p = Vector(c) + Vector((d.x * e[0], d.y * e[1], d.z * e[2])) * r.uniform(0.78, 1.08)
+            p = Vector(c) + Vector((d.x * e[0], d.y * e[1], d.z * e[2])) * r.uniform(0.86, 1.06)
             if p.z < 0.1:
                 continue
             t = d.cross(Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1)))).normalized()
             f = d.cross(t).normalized()
             s = size * r.uniform(0.7, 1.3)
-            tip = d * s * r.uniform(-0.1, 0.5)
-            pink = r.random() < 0.72
-            col = shade(PINK[r.randrange(4)], r.uniform(0.85, 1.15)) if pink else shade(0x5d8038, r.uniform(0.8, 1.2))
-            m.face([p - t * s * 0.5, p + f * s * 0.5 + tip, p + t * s * 0.5, p - f * s * 0.5 + tip], "matte" if pink else "leaf", col, both=True)
-    m.occlude(0.45, 0.6)
-    return m
+            tip = d * s * r.uniform(0.1, 0.6)
+            mat, col = pick(p, r)
+            m.face([p - t * s * 0.5, p + f * s * 0.5 + tip, p + t * s * 0.5, p - f * s * 0.5 + tip], mat, shade(col, 1.12), both=True)
+    return m.occlude(0.4, 0.5)
 
 
 far = Kit()
-for k, (c, e) in enumerate(LUMPS[:4]):
+for k, (c, e) in enumerate(LUMPS):
     q = Kit()
-    q.lathe([(1.0, -0.5), (0.8, 0.6), (0, 1.0)], "matte", shade(PINK[k], 0.72), sides=4)
-    far.join(q, at=c, size=e, turn=(0, 0, 0))
+    q.lathe([(0.7, -0.9), (0.98, 0.35), (0, 1.0)], "matte" if k != 3 else "leaf", shade(PINK[k % 4], 0.78) if k != 3 else 0x4f7332, sides=4)
+    far.join(q, at=c, size=e)
 save("buildings", "home_bougainvillea", close=spray(0), near=spray(1), far=far)

@@ -32,7 +32,7 @@ def wall(lod):
     bar(m, (-p, -h - p, -0.7), (p, -h + p, H + 0.16), "body", 0xffffff, b, "u")
     m.box((0, -h, H + 0.2), (p * 2 + 0.12, p * 2 + 0.12, 0.09), "concrete", CONCRETE, bevel=b, steps=1)
     m.box((0, -h, H + 0.285), (p * 2 + 0.08, p * 2 + 0.08, 0.09), "concrete", CONCRETE, top=(0.3, 0.3))
-    m.occlude(0.5, 0.6)
+    m.occlude(0.5 if lod == 0 else 0.3, 0.6)
 
     def fn(q, nn, c, k):
         # Rain has washed dirt down from the coping.

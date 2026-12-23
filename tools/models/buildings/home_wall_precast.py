@@ -34,15 +34,15 @@ def wall(lod):
                 slab(m, (-0.035, y - 0.05, 1.12), (0.035, y + 0.05, 1.42), "concrete", 0xb7af9f, "utlr")
         # Post.
         bar(m, (-0.13, a - 0.09, -0.6), (0.13, a + 0.09, 1.62), "concrete", 0xa9a192, 0.015 if lod == 0 else 0, "u")
-    m.occlude(0.6, 0.6)
+    m.occlude(0.6 if lod == 0 else 0.3, 0.6)
 
     def fn(q, nn, c, k):
-        return mix(c, 0x4e5344, max(0, n3((q.x, q.y * 1.5, 1), 1.1) - 0.5) * max(0, q.z / H) * 0.9)
+        return mix(c, 0x4e5344, max(0, n3((q.x, q.y * 1.5, 1), 1.1) - 0.5) * max(0, q.z / H) * 0.6)
     return weather(m.paint(fn), 0.7, 0.6, 0.08)
 
 
 far = Kit()
 slab(far, (-T / 2, -L / 2, -0.6), (T / 2, L / 2, 1.2), "concrete", 0xa59c8a, "ulr")
-slab(far, (-0.05, -L / 2, 1.38), (0.05, L / 2, 1.52), "concrete", 0xb0a898, "ulr")
+slab(far, (-0.05, -L / 2, 1.36), (0.05, L / 2, 1.52), "concrete", 0xb0a898, "ulr")
 slab(far, (-0.13, -L / 2 - 0.09, -0.6), (0.13, -L / 2 + 0.09, 1.62), "concrete", 0xa9a192, "u")
 save("buildings", "home_wall_precast", close=wall(0), near=wall(1), far=far)

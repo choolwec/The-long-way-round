@@ -55,4 +55,5 @@ for s in (1, -1):
     slab(far, (-0.24, y - 0.24, -0.7), (0.24, y + 0.24, H + 0.2), "matte", 0xc4b69c, "u")
     slab(far, (-0.1, y - 0.1, H + 0.2), (0.1, y + 0.1, H + 0.46), "lamp", 0xfff0d0, "u")
 far.face([(-0.1, -O / 2, 0.08), (-0.1, O / 2, 0.08), (-0.1, O / 2, H - 0.1), (-0.1, -O / 2, H - 0.1)], "body", 0x9c9c9c, both=True)
+slab(far, (-0.5, -O / 2, -0.5), (1.1, O / 2, 0.03), "concrete", 0x94866f, "ulrbf")
 save("buildings", "home_gate", close=gate(0), near=gate(1), far=far)

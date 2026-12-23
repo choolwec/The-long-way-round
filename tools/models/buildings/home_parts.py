@@ -111,6 +111,21 @@ def bush(m, lo, hi, step, amp, seed, mat, col, rough=1.1, under=False):
     return m
 
 
+def blob(m, at, size, sub, amp, seed, paint):
+    """A rounded, uneven clump. paint(place, random) gives the material and colour of each face."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    r = random.Random(seed)
+    for v in bm.verts:
+        v.co *= 1 + amp * noise.noise(v.co * 1.9 + Vector((seed * 1.7, 0, 0)))
+        v.co = Vector(at) + Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    for f in bm.faces:
+        mat, c = paint(f.calc_center_median(), r)
+        m.face([tuple(v.co) for v in f.verts], mat, c)
+    bm.free()
+    return m
+
+
 def ribbed(m, x0, x1, y0, y1, z0, z1, ribs, mat, col, amp=0.02, both=True, vary=0.0, seed=1, thick=0.0):
     """A corrugated sheet that falls along x from height z0 to z1, with its ribs along the fall."""
     r = random.Random(seed)
