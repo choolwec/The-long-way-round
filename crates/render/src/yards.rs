@@ -710,10 +710,12 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             let (soil, green) = [(0x6a4a34, 0x587a2e), (0x7a5a3a, 0xb0923a), (0x5f4632, 0x44702c), (0x74543a, 0x7f9040)][sort];
             slab(&mut f, CROPS, soil, green);
             let (n, m) = (rows(a), ((b * 2.0 - 1.0) / 6.0) as i32);
+            // Ripe maize is the colour of straw, and sunflowers have greener leaves than the field as a whole.
+            let leaf = [green, 0x9c8a5c, green, 0x56702e][sort];
             for i in 0..n {
                 for j in 0..m {
                     let (px, py) = ((i as f32 - (n - 1) as f32 * 0.5) * ROWS, (j as f32 - (m - 1) as f32 * 0.5) * 6.0);
-                    crop(&mut f, ["yard_maize", "yard_maize", "yard_crop", "yard_sunflower"][sort], px, py, 1.0, rgb(green));
+                    crop(&mut f, ["yard_maize", "yard_maize", "yard_crop", "yard_sunflower"][sort], px, py, 1.0, rgb(leaf));
                 }
             }
             if r.chance(0.3) {
@@ -794,7 +796,9 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                 bays.push((world(5.0, s * 4.0, 0.02), side));
                 bays.push((world(0.2, s * 4.0, 0.02), side));
             }
-            f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
+            if !f.prop(true, "yard_fuel_shop", [-7.0, 0.0, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
+            }
             // The sign stands across the road, so that drivers see it.
             if !f.prop(true, "yard_price_sign", [a - 1.0, b - 1.5, 0.0], PI * 0.5, Vec3::ONE, rgb(c)) {
                 f.plain(false, [a - 1.0, b - 1.5, 0.0], [0.2, 0.9], 6.5, 0xd8d8d4);
