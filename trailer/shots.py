@@ -40,14 +40,14 @@ SHOTS = {
  '23-quick': dict(city=B, until=7.6, before=['sky:19.6,2'], film=['ease:0', 'fly:2;1085,591,1,270,4,14,40;1085,591,1,270,4,10,40']),
  '24-quick': dict(city=B, until=7.6, before=['sky:19.8,2'], film=['ease:0', 'fly:2;1000,592,0,40,70,200,45;1000,592,0,60,70,160,45']),
  # Night, rain, brake lights, almost still. The third letter: the quiet heart of the film.
- '25-night': dict(city=B, until=6.0, before=['sky:20.2,2'], film=['ease:0', 'fly:10.5;1078,590.6,1.4,91,3.5,24,40;1072,590.6,1.4,87,3.5,23,40']),
+ '25-night': dict(city=B, until=6.0, before=['sky:19.4,2'], film=['ease:0', 'fly:13;1074,590.8,1,92,5.5,52,21;1066.6,590.8,1,88.5,5,50,21']),
  # First light at the same kind of crossroads: it is torn up and rebuilt as a roundabout. Hopeful.
  '26-again': dict(city=T, ui=1, until=6, before=['sky:6.1,0', 'key:1', 'view:1011,590,0,35,30,170,45,0,0,0,4,0,-4', 'key:J', 'press:Roundabouts', 'wait:3'], film=['hold:0.4', 'aim:1011,594,1.2', 'tap', 'hold:1', 'key:Escape', 'hold:3.4']),
  # The payoff. The same pale car as in 05, in golden morning light, road open ahead. The biggest moment.
  '27-open': dict(city=T, until=4.6, before=['sky:6.2,0', 'hours:6.2,6.6'], film=['ease:0', 'ride:@-83,2813;8;0,6,2,-150,6,14,45;0,4,1.4,-100,5,13,45;0,3,1.6,-40,6,14,45']),
- '28-flow': dict(city=T, until=7.5, before=['sky:6.8,0'], film=['ease:0', 'fly:3.5;1011,650,0,0,16,90,45;1011,560,0,0,14,80,45']),
- '29-circle': dict(city=B, until=17, before=['sky:17.6,0'], film=['ease:0', 'fly:3.5;1000,592,0,200,24,130,45;1000,592,0,240,18,110,45']),
- '30-bridge': dict(city=B, until=17, before=['sky:17.9,0'], film=['ease:0', 'fly:3.5;85,850,3,-75,9,240,45;160,870,3,-60,6,170,45']),
+ '28-flow': dict(city=T, until=7.5, before=['sky:6.4,0'], film=['ease:0', 'fly:3.5;1080,594,1,274,8,48,40;1071.5,594,1,271,9,48,40']),
+ '29-circle': dict(city=B, until=17, before=['sky:17.75,0'], film=['ease:0', 'fly:3.5;1006,592,0,87,14.5,79,45;1004,592,0,68,12.5,70,45']),
+ '30-bridge': dict(city=B, until=16, before=['sky:17.8,0'], film=['ease:0', 'fly:3.5;-350,600,5,113,12,120,42;-382,602,5,103,9.5,120,42']),
  # One flight from evening into night, over everybody
  '31-home': dict(city=B, until=17, before=['sky:17.6,0', 'hours:17.7,20.8'], film=['ease:0', 'fly:12;-300,900,0,200,6,1500,45;0,300,0,180,10,900,45;250,-150,0,150,16,700,45;350,-250,0,120,14,1100,45']),
  '32-name': dict(city=B, until=20, before=['sky:21,0'], film=['ease:0', 'fly:6.5;350,-250,0,120,14,1100,45;350,-250,0,112,17,1350,45']),
