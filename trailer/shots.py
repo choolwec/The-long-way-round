@@ -13,13 +13,13 @@ SHOTS = {
  # Before dawn: one pale car on an empty road, headlights on. Mulenga's first letter is read over it.
  '05-early': dict(city=T, until=4.6, before=['sky:4.9,0', 'hours:4.9,5.2'], film=['ease:0', 'ride:@-83,2813;8;0,0,1.1,8,5,9,50;0,1,1.6,-6,7,12,48;0,6,3,-10,9,24,45']),
  # Wide: junctions laid out below like a plan. "The engineer? That's you."
- '06-engineer': dict(city=B, until=9, before=['sky:8.2,0'], film=['ease:0', 'fly:4;2150,-1800,0,40,28,420,45;2150,-1800,0,60,26,330,45']),
+ '06-engineer': dict(city=B, until=8, before=['sky:7.2,0'], film=['ease:0', 'fly:4;108,-411,0,-2,22,310,45;108,-411,0,30,60,460,45']),
  # A bridge is drawn over the river
- '07-bridge': dict(city=T, ui=1, until=9, before=['sky:9.5,0', 'key:1', 'view:450,1080,0,20,38,420,45,0,0,0,1.2,0,-4', 'key:R', 'press:Arterial'], film=['aim:380,900,0.8', 'tap', 'aim:500,1250,1.2', 'tap', 'hold:1', 'key:Escape', 'hold:2.4']),
+ '07-bridge': dict(city=T, ui=1, text=1.05, until=17, before=['sky:17.3,0', 'key:1', 'press:Hide', 'view:-730,-60,0,-75,16,370,45,0,0,0,-1.5,0,-6', 'key:R', 'press:Arterial'], film=['aim:-879,-16,0.5', 'tap', 'aim:-582,1,1.2', 'tap', 'hold:0.1', 'key:Escape', 'key:Escape', 'aim:-745,-100,0.8', 'hold:2.6']),
  # Signals become a roundabout
- '08-roundabout': dict(city=T, ui=1, until=9, before=['sky:9.5,0', 'key:1', 'view:1011,585,0,60,40,200,45,0,0,0,3,0,-3', 'key:J', 'press:Roundabouts', 'wait:3'], film=['aim:1011,594,0.7', 'tap', 'hold:3']),
+ '08-roundabout': dict(city=B, ui=1, text=1.05, until=16.6, before=['cash:64250000', 'sky:16.8,0', 'key:1', 'press:Hide', 'view:403,592,0,-8,35,150,45,0,0,0,3,0,-3', 'key:J', 'press:Roundabouts', 'wait:3', 'aim:424,596,0.1', 'wait:2'], film=['aim:403,607,0.6', 'tap', 'pace:4', 'hold:0.1', 'key:Escape', 'aim:375,560,0.5', 'hold:2.8']),
  # A great interchange lands on open ground in one click
- '09-interchange': dict(city=T, ui=1, until=9, before=['sky:9.5,0', 'key:1', 'view:1600,-300,0,30,45,700,45,0,0,0,2,0,-8', 'key:J', 'press:Interchanges', 'wait:3'], film=['aim:1600,-300,0.6', 'tap', 'hold:3']),
+ '09-interchange': dict(city=T, ui=1, text=1.05, until=7, before=['cash:412600000', 'sky:6.9,0', 'key:1', 'press:Hide', 'view:2450,0,0,82,19,720,45,0,0,0,3,0,-14', 'key:J', 'press:Interchanges', 'wait:3', 'over:Diverging diamond', 'pan:900', 'wait:20', 'press:Turbine', 'wait:3', 'key:Period', 'key:Period', 'key:Period', 'aim:2485,35,0.1', 'wait:4'], film=['aim:2420,0,0.45', 'tap', 'hold:0.1', 'key:Escape', 'aim:2790,90,0.6', 'hold:2.5']),
  '10-roads': dict(city=T, ui=1, text=1.6, until=9, before=['sky:10,0', 'key:1', 'view:250,-1350,0,10,40,300,45,0,0,0,3,0,-3', 'key:R', 'press:Local', 'wait:3'], film=['to:Collector,0.35', 'tap', 'to:Arterial,0.4', 'tap', 'to:Motorway,0.4', 'tap', 'to:Rural,0.4', 'tap', 'to:Special,0.4', 'tap', 'hold:1.5']),
  '11-junctions': dict(city=T, ui=1, text=1.6, until=9, before=['sky:10,0', 'key:1', 'view:250,-1350,0,10,40,300,45,0,0,0,3,0,-3', 'key:J', 'press:Priority', 'wait:3'], film=['to:Roundabouts,0.4', 'tap', 'hold:0.15', 'to:Signals,0.4', 'tap', 'hold:0.15', 'to:Interchanges,0.4', 'tap', 'hold:2']),
  '12-lanes': dict(city=B, until=9, before=['sky:12,0', 'key:F4', 'wait:40'], film=['ease:0', 'fly:3;1000,592,0,0,60,160,45;1000,592,0,15,55,140,45']),
