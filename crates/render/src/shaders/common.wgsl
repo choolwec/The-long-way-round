@@ -14,7 +14,7 @@ struct Globals {
     jitter: vec4f,    // this frame's offset in internal pixels, output size
     misc: vec4f,      // overlay strength, area overlay strength, shadow reach near, far
     look: vec4f,      // forward, rain
-    fine: vec4f,      // 1 with the fine parts of surfaces, reach
+    fine: vec4f,      // 1 with the fine parts of surfaces, reach, how low the sun is
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 @group(0) @binding(1) var noise_tex: texture_2d<f32>;
@@ -34,6 +34,8 @@ fn sky(d: vec3f) -> vec3f {
     let s = max(dot(d, G.sun.xyz), 0.0);
     let night = G.sun_col.w;
     c += G.sun_col.rgb * (pow(s, 6.0) * 0.05 + pow(s, 64.0) * 0.12) * (1.0 - night * 0.8);
+    // A low sun lights the haze on its side of the sky.
+    c *= mix(vec3f(1.0), vec3f(1.45, 0.88, 0.42), G.fine.z * (0.25 + 0.75 * s * s * s) * exp(-up * 3.2) * 0.9);
     return c;
 }
 fn shadow_at(p: vec3f, n: vec3f, dist: f32) -> f32 {
@@ -46,15 +48,20 @@ fn shadow_at(p: vec3f, n: vec3f, dist: f32) -> f32 {
     if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998)) || q.z <= 0.0 || q.z >= 1.0) {
         return 1.0;
     }
-    let t = 1.0 / f32(textureDimensions(shadow_tex).x);
+    var t = 1.0 / f32(textureDimensions(shadow_tex).x);
     var s = 0.0;
+    if (G.fine.x > 0.5) {
+        // One tap more in the middle allows a wider, softer edge.
+        s = textureSampleCompareLevel(shadow_tex, shadow_cmp, uv, layer, q.z);
+        t *= select(1.75, 1.35, layer == 1);
+    }
     // Four taps in a turned square; the temporal filter smooths the rest.
     s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(-0.9, 0.4) * t, layer, q.z);
     s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(0.4, 0.9) * t, layer, q.z);
     s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(0.9, -0.4) * t, layer, q.z);
     s += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + vec2f(-0.4, -0.9) * t, layer, q.z);
     let fade = smoothstep(G.misc.w * 0.8, G.misc.w, dist);
-    return mix(s * 0.25, 1.0, fade);
+    return mix(s / (4.0 + G.fine.x), 1.0, fade);
 }
 struct Surf { albedo: vec3f, n: vec3f, gloss: f32, metal: f32, glow: vec3f };
 fn light(p: vec3f, s: Surf) -> vec3f {
@@ -86,9 +93,21 @@ fn mirror(r: vec3f) -> vec3f {
 // Patterns for near by, repeating every `s` metres. `foot` is how much ground a pixel covers. Safe inside any branch.
 fn grit(p: vec2f, s: f32, foot: f32) -> vec4f { return textureSampleLevel(grit_tex, wrap, p / s, log2(foot * 512.0 / s)); }
 fn broad(p: vec2f, s: f32, foot: f32) -> vec4f { return textureSampleLevel(noise_tex, wrap, p / s, log2(foot * 512.0 / s)); }
+// The share of light that comes through the air from a point.
+fn clear_air(p: vec3f, dist: f32) -> vec3f {
+    let lo = max(min(p.z, G.cam.z), 0.0);
+    let climb = max(abs(p.z - G.cam.z), 1.0) / 700.0;
+    let air = dist * (G.horizon.w + 0.00005) * exp(-lo / 700.0) * (1.0 - exp(-climb)) / climb;
+    return exp(-air * mix(vec3f(0.80, 1.0, 1.30), vec3f(1.0), smoothstep(0.0002, 0.0012, G.horizon.w)));
+}
 fn haze(p: vec3f, c: vec3f) -> vec3f {
     let to = p - G.cam.xyz;
     let dist = length(to);
+    if (G.fine.x > 0.5) {
+        // Air thins out with height, so a high camera sees clearly down and the distance still fades. Blue goes first.
+        let d = to / max(dist, 0.01);
+        return mix(c, sky(vec3f(d.xy, max(d.z, 0.02))), 1.0 - clear_air(p, dist));
+    }
     // Thicker near the ground.
     let k = 1.0 - exp(-dist * G.horizon.w * exp(-max(p.z, 0.0) * 0.004));
     let d = to / max(dist, 0.01);

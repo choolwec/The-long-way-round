@@ -590,7 +590,7 @@ fn fine_front(i: VOut) -> Surf {
         var q = f + into * sunk;
         let seen = pane(q, lo, hi, w) * hole;
         // The sides of the opening: light sill, dark underneath of the lintel.
-        let cheek = s.albedo * (0.62 + 0.30 * step(q.y, lo.y) - 0.34 * step(hi.y, q.y));
+        let cheek = mix(s.albedo * (0.62 - 0.34 * step(hi.y, q.y)), mix(s.albedo, vec3f(0.55, 0.52, 0.47), 0.6 * f32(kind == 1)), step(q.y, lo.y));
         let shone = pane(q + sun * sunk, lo, hi, w + 0.02 + sunk * 0.05);
         let shade = 1.0 - sunny * (1.0 - shone);
         s.albedo = mix(s.albedo, cheek, hole);

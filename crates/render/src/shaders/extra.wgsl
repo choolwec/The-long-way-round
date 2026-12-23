@@ -13,7 +13,8 @@ struct SkyOut { @builtin(position) clip: vec4f, @location(0) ndc: vec2f };
     var c = sky(d);
     let night = G.sun_col.w;
     let disc = smoothstep(0.99985, 0.99993, dot(d, G.sun.xyz));
-    c += mix(vec3f(30.0, 26.0, 20.0), vec3f(1.6, 1.7, 1.9), night) * disc * (1.0 - G.zenith.w * 0.8);
+    c += mix(vec3f(30.0, 26.0, 20.0), vec3f(1.6, 1.7, 1.9), night) * disc * (1.0 - G.zenith.w * 0.8) * mix(vec3f(1.0), vec3f(1.0, 0.62, 0.26), G.fine.z);
+    c += G.sun_col.rgb * G.fine.z * smoothstep(0.985, 1.0, dot(d, G.sun.xyz)) * smoothstep(0.985, 1.0, dot(d, G.sun.xyz)) * 0.9;
     if (d.z > 0.0) {
         // Two sheets of cloud.
         let q = d.xy / (d.z + 0.12);
@@ -36,7 +37,51 @@ struct WaterOut { @builtin(position) clip: vec4f, @location(0) p: vec3f, @locati
     o.clip = G.view_proj * vec4f(o.p, 1.0);
     return o;
 }
+// Water with its fine parts: calm lanes and ruffled ones, small waves near by, a bed that shows through at the edge.
+fn fine_water(i: WaterOut) -> vec4f {
+    let t = G.cam.w;
+    let p = i.p.xy;
+    let to = G.cam.xyz - i.p;
+    let dist = length(to);
+    let v = to / dist;
+    let foot = max(length(dpdx(p)), length(dpdy(p)));
+    let a = textureSample(noise_tex, wrap, p / 31.0 + vec2f(t * 0.012, t * 0.007)).rg;
+    let b = textureSample(noise_tex, wrap, p / 11.0 - vec2f(t * 0.017, -t * 0.011)).gb;
+    // Wind lies on the water in patches.
+    let wind = textureSample(noise_tex, wrap, vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 540.0 + t * 0.0006).rgb;
+    let ruffled = smoothstep(0.36, 0.62, wind.r * 0.65 + wind.b * 0.35);
+    let calm = clamp(v.z * 1.4, 0.15, 1.0) / (1.0 + pow(dist / 520.0, 2.0)) * mix(0.30, 1.15, ruffled);
+    var tilt = (a - 0.5) * 0.20 + (b - 0.5) * 0.13;
+    let near = 1.0 - smoothstep(60.0, 200.0, dist);
+    if (near > 0.0) {
+        tilt += (broad(p * vec2f(1.0, 0.7) + vec2f(t * 0.35, t * 0.2), 4.1, foot).gb - 0.5) * 0.12 * near;
+        tilt += (broad(p.yx - vec2f(t * 0.22, -t * 0.3), 2.3, foot).rg - 0.5) * 0.07 * near;
+    }
+    tilt *= calm;
+    let n = normalize(vec3f(tilt, 1.0));
+    let f = 0.03 + 0.97 * pow(1.0 - max(dot(v, n), 0.0), 5.0);
+    let r = reflect(-v, n);
+    // The bed is uneven, so the edge wanders.
+    let depth = i.depth + (a.r - 0.5) * 0.9 * exp(-max(i.depth, 0.0) * 0.7);
+    let bed = srgb(vec3f(0.52, 0.47, 0.33));
+    let silt = mix(srgb(vec3f(0.33, 0.43, 0.34)), srgb(vec3f(0.08, 0.215, 0.27)), smoothstep(0.6, 6.0, depth + (wind.g - 0.5) * 2.0));
+    let deep = mix(bed, silt, smoothstep(0.0, 1.3, depth));
+    let sh = shadow_at(i.p, vec3f(0.0, 0.0, 1.0), dist);
+    let day = G.zenith.rgb * 0.6 + G.horizon.rgb * 0.3 + G.sun_col.rgb * G.sun.w * max(G.sun.z, 0.0) * 0.6 * sh;
+    var c = deep * day * (1.0 + (a.g + b.x - 1.0) * 0.35 * (1.0 - smoothstep(200.0, 900.0, dist)));
+    c = mix(c, sky(vec3f(r.xy, abs(r.z))), f);
+    let h = normalize(v + G.sun.xyz);
+    // Glitter: wide and broken where the wind is, one clean mark where it is not.
+    let facing = max(dot(n, h), 0.0);
+    c += G.sun_col.rgb * G.sun.w * sh * (pow(facing, 340.0) * 1.3 + pow(facing, 60.0) * 0.10 * ruffled);
+    let lap = 0.5 + 0.5 * sin(t * 0.7 + p.x * 0.05 + a.r * 9.0);
+    let foam = smoothstep(0.16 + 0.10 * lap, 0.02, abs(depth - 0.10 - 0.06 * lap)) * smoothstep(0.40, 0.62, b.y) * step(0.0, i.depth + 0.4);
+    c = mix(c, vec3f(0.62) * (G.zenith.rgb + G.sun_col.rgb * G.sun.w * 0.55), foam * 0.42);
+    let alpha = clamp(0.10 + depth * 0.62, 0.0, 0.98);
+    return vec4f(haze(i.p, c), max(max(alpha, foam * 0.4) * step(-0.5, i.depth), f * smoothstep(-0.2, 0.3, depth)));
+}
 @fragment fn fs_water(i: WaterOut) -> @location(0) vec4f {
+    if (G.fine.x > 0.5) { return fine_water(i); }
     let t = G.cam.w;
     let a = textureSample(noise_tex, wrap, i.p.xy / 31.0 + vec2f(t * 0.012, t * 0.007)).rg;
     let b = textureSample(noise_tex, wrap, i.p.xy / 11.0 - vec2f(t * 0.017, -t * 0.011)).gb;
@@ -59,7 +104,7 @@ struct WaterOut { @builtin(position) clip: vec4f, @location(0) p: vec3f, @locati
 }
 
 // Light on the ground, added to what is there.
-struct GlowOut { @builtin(position) clip: vec4f, @location(0) q: vec2f, @location(1) col: vec4f, @location(2) p: vec3f };
+struct GlowOut { @builtin(position) clip: vec4f, @location(0) q: vec2f, @location(1) col: vec4f, @location(2) p: vec3f, @location(3) @interpolate(flat) foot: vec3f };
 @vertex fn vs_glow(@builtin(vertex_index) k: u32, @location(0) pos: vec3f, @location(1) dir: vec2f, @location(2) size: vec2f, @location(3) col: vec4f) -> GlowOut {
     var c = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
     var o: GlowOut;
@@ -68,6 +113,7 @@ struct GlowOut { @builtin(position) clip: vec4f, @location(0) q: vec2f, @locatio
     var p = pos + vec3f(l.x * dir.x - l.y * dir.y, l.x * dir.y + l.y * dir.x, 0.0);
     p += (G.cam.xyz - p) * 0.004;
     o.p = p;
+    o.foot = pos;
     o.col = col;
     o.clip = G.view_proj * vec4f(p, 1.0);
     return o;
@@ -78,6 +124,15 @@ struct GlowOut { @builtin(position) clip: vec4f, @location(0) q: vec2f, @locatio
         // Street lamp: a soft round pool.
         let r = length(i.q);
         k = pow(max(1.0 - r, 0.0), 1.6);
+        if (G.fine.x > 0.5 && G.ground.w > 0.05) {
+            // On a wet road the lamp itself is mirrored, drawn out towards the eye.
+            let n = textureSampleLevel(noise_tex, wrap, i.p.xy / 3.1 + G.cam.w * 0.05, 1.0).rg - 0.5;
+            let out = reflect(normalize(i.p - G.cam.xyz), normalize(vec3f(n * 0.05, 1.0)));
+            let lamp = normalize(i.foot + vec3f(0.0, 0.0, 7.5) - i.p);
+            let along = normalize(out.xy + 1e-4);
+            let miss = vec2f(dot(lamp.xy, along) - length(out.xy), dot(lamp.xy, vec2f(-along.y, along.x)));
+            k += G.ground.w * 2.6 * exp(-miss.x * miss.x * 14.0 - miss.y * miss.y * 420.0) * smoothstep(1.0, 0.75, r);
+        }
     } else {
         // Head lamps: a cone from one end.
         let x = i.q.x * 0.5 + 0.5;
@@ -114,6 +169,99 @@ struct LineOut { @builtin(position) clip: vec4f, @location(0) col: vec4f, @locat
 }
 @fragment fn fs_faint(i: LineOut) -> @location(0) vec4f {
     return vec4f(i.col.rgb * 0.9, i.col.a * 0.28);
+}
+
+// What use leaves on a road. The colour under it is multiplied, so sun and shade stay as they are.
+struct WearIn { @location(0) pos: vec3f, @location(1) at: vec2i, @location(2) size: vec2i, @location(3) kind: vec4u };
+struct WearOut {
+    @builtin(position) clip: vec4f, @location(0) p: vec3f, @location(1) at: vec2f,
+    @location(2) @interpolate(flat) size: vec2f, @location(3) @interpolate(flat) kind: vec4u,
+};
+@vertex fn vs_wear(v: WearIn) -> WearOut {
+    var o: WearOut;
+    let p = v.pos + (G.cam.xyz - v.pos) * 0.0022;
+    o.p = v.pos;
+    o.at = vec2f(v.at) * 0.01;
+    o.size = vec2f(v.size) * 0.01;
+    o.kind = v.kind;
+    o.clip = G.view_proj * vec4f(p, 1.0);
+    return o;
+}
+const DUST_ON_TAR = vec3f(2.9, 1.75, 1.05);
+const DUST_ON_GRASS = vec3f(2.2, 1.12, 2.0);
+@fragment fn fs_wear(i: WearOut) -> @location(0) vec4f {
+    let foot = max(length(dpdx(i.p.xy)), length(dpdy(i.p.xy)));
+    let n = textureSample(noise_tex, wrap, i.p.xy / 23.0).rgb;
+    let seed = f32(i.kind.y) / 255.0;
+    let x = abs(i.at.x);
+    let y = i.at.y;
+    let dry = 1.0 - G.ground.w * 0.7;
+    var k = vec3f(1.0);
+    switch (i.kind.x) {
+        case 0u, 1u, 7u: {
+            // Streaks run along the road.
+            let s = textureSampleLevel(grit_tex, wrap, vec2f(i.at.x / 6.0 + seed, y / 60.0), log2(foot * 512.0 / 6.0)).b;
+            let off = (x - 0.80) / 0.30;
+            let track = exp(-off * off);
+            let mid = exp(-x * x * 9.0);
+            var dark = track * (0.07 + 0.20 * n.r) * (0.55 + 0.9 * s);
+            if (i.kind.x == 0u) {
+                // Queues drip oil and leave rubber.
+                dark += track * 0.26 * exp(-y / 7.0) * (0.3 + s) + mid * (0.05 + 0.42 * exp(-y / 11.0) * (0.35 + 0.9 * n.g));
+            } else if (i.kind.x == 7u) {
+                let bay = floor(y / 6.5);
+                let c = vec2f(i.at.x * 0.9, (fract(y / 6.5) - 0.28 - 0.44 * step(0.5, hash21(vec2f(bay, seed)))) * 6.5);
+                dark = 0.55 * smoothstep(0.75, 0.1, length(c) - (n.g - 0.5) * 0.9) * step(0.35, hash21(vec2f(bay + 0.5, seed * 7.0)));
+            }
+            k = vec3f(1.0 - min(dark, 0.62));
+        }
+        case 2u: {
+            // Ruts pressed into a dirt road, with a low ridge and some grass between them.
+            let wander = (n.b - 0.5) * 0.5;
+            let off = (abs(i.at.x + wander) - 0.78) / 0.30;
+            let rut = exp(-off * off);
+            let edge = exp(-(abs(off) - 1.4) * (abs(off) - 1.4) * 3.0);
+            k = vec3f(1.0) - vec3f(0.24, 0.27, 0.30) * rut * (0.5 + n.r) + 0.13 * edge;
+            let tuft = smoothstep(0.52, 0.72, n.g * 0.6 + grit(i.p.xy, 4.0, foot).a * 0.4) * exp(-pow(max(x - 0.1, 0.0) * 2.4, 2.0));
+            k = mix(k, vec3f(0.55, 0.85, 0.55), tuft * 0.55);
+        }
+        case 3u: {
+            // A mended place: newer tar inside a sealed joint.
+            let rough = (grit(i.p.xy, 3.0, foot).rg - 0.5) * 0.05;
+            let e = min(i.size.x - x, i.size.y - abs(y)) + rough.x;
+            let inside = smoothstep(0.0, 0.03 + foot, e);
+            let joint = inside * (1.0 - smoothstep(0.05, 0.07 + foot, e)) * (1.0 - smoothstep(0.08, 0.3, foot));
+            let tone = select(0.70 + 0.12 * seed, 1.16 + 0.15 * seed, seed > 0.68);
+            k = vec3f(mix(1.0, tone * (0.94 + 0.12 * n.r), inside) * (1.0 - 0.35 * joint));
+        }
+        case 4u: {
+            let r = length(i.at);
+            let lid = 1.0 - smoothstep(0.33, 0.33 + foot + 0.01, r);
+            let gap = lid * smoothstep(0.27 - foot, 0.29, r) ;
+            let bars = step(0.5, fract(i.at.x * 13.0)) * step(0.5, fract(y * 13.0)) * (1.0 - smoothstep(0.02, 0.06, foot));
+            k = vec3f(1.0) + lid * vec3f(0.12, 0.05, 0.0) * bars - vec3f(0.45) * gap - vec3f(0.12) * lid;
+        }
+        case 5u: {
+            // Red earth between the road and the grass, thrown over the edge of the tar.
+            let g = grit(i.p.xy, 5.0, foot);
+            if (i.at.x > 0.0) {
+                let m = 1.0 - smoothstep(0.25, 1.9, i.at.x - 1.1 * i.size.x + (n.r - 0.5) * 2.6 + (g.a - 0.5) * 0.9);
+                k = mix(vec3f(1.0), DUST_ON_GRASS * (0.86 + 0.28 * g.r), m * 0.85);
+            } else {
+                let m = smoothstep(-0.85, 0.05, i.at.x + (n.r - 0.5) * 1.3 + (g.a - 0.5) * 0.5) * dry;
+                k = mix(vec3f(1.0), DUST_ON_TAR * (0.8 + 0.4 * g.r), m * 0.55 * (1.0 - i.size.x));
+            }
+        }
+        default: {
+            // Dust and leaves gather by the kerb.
+            let g = grit(i.p.xy, 4.0, foot);
+            let m = smoothstep(-0.8, 0.0, i.at.x + (n.r - 0.5) * 0.9 + (g.a - 0.5) * 0.3) * dry;
+            k = mix(vec3f(1.0), mix(DUST_ON_TAR * 0.72, vec3f(0.62, 0.58, 0.5), step(0.72, g.a)), m * 0.42);
+        }
+    }
+    let dist = distance(i.p, G.cam.xyz);
+    let fade = (1.0 - smoothstep(330.0, 540.0, dist / G.fine.y)) * f32(i.kind.z) / 255.0 * (1.0 - 0.6 * G.misc.x) * clear_air(i.p, dist).g;
+    return vec4f(mix(vec3f(1.0), k, fade), 1.0);
 }
 
 struct RainOut { @builtin(position) clip: vec4f, @location(0) k: f32 };

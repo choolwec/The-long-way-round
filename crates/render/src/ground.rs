@@ -1,11 +1,13 @@
 //! Terrain fitted to the roads, land colours and water.
 use crate::mesh::*;
 use bytemuck::{Pod, Zeroable};
+use lwr_core::geom::left_of;
 use lwr_core::grid::Aabb;
 use lwr_core::*;
 use lwr_world::terrain::{HALF, N, STEP};
 use lwr_world::graph::SegGeom;
-use lwr_world::{AreaMap, LaneGraph, World};
+use lwr_world::roads::{StripKind, Surface};
+use lwr_world::{AreaMap, LaneGraph, RoadClass, World};
 use rayon::prelude::*;
 
 /// Tiles along one side; each has `CELLS` grid cells a side.
@@ -163,9 +165,9 @@ impl Ground {
                 let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
                 let z = self.at(x, y);
                 let n = vec3(self.at(x - 1, y) - self.at(x + 1, y), self.at(x, y - 1) - self.at(x, y + 1), 2.0 * STEP).normalize();
-                let (c, town) = land(w, p, z, n.z);
+                let (c, town, crop) = land(w, p, z, n.z);
                 let mut m = Mesh::default();
-                m.vert(p.extend(if hang { z - 8.0 } else { z }), n, Mat::Grass, [c[0], c[1], c[2], (town * 255.0) as u8], Vec2::ZERO);
+                m.vert(p.extend(if hang { z - 8.0 } else { z }), n, Mat::Grass, [c[0], c[1], c[2], (town * 255.0) as u8], vec2(crop * 8.0, 0.0));
                 v.push(m.v[0]);
             }
         }
@@ -206,7 +208,7 @@ impl Ground {
             .map(|(x, y)| {
                 let p = vec2(*x as f32 * STEP - HALF, *y as f32 * STEP - HALF);
                 let z = self.at(*x as isize, *y as isize);
-                let (c, _) = land(w, p, z, 1.0);
+                let (c, _, _) = land(w, p, z, 1.0);
                 let out = z + if z > 1.0 { 25.0 + 60.0 * rng::fbm(77, p.x / 900.0, p.y / 900.0, 2).max(0.0) } else { 0.0 };
                 [m.vert(p.extend(z), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO), m.vert((p * 1.25).extend(z + (out - z) * 0.1), Vec3::Z, Mat::Grass, dry, Vec2::ZERO), m.vert((p * far).extend(out), Vec3::Z, Mat::Grass, dry, Vec2::ZERO)]
             })
@@ -255,11 +257,11 @@ impl Ground {
     }
 }
 
-/// Ground colour and how built-up it is.
-fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32) {
+/// Ground colour, how built-up it is, and how much of it is ploughed.
+fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32, f32) {
     // Areas fade into each other.
     let mut c = Vec3::ZERO;
-    let mut town = 0.0;
+    let (mut town, mut crop) = (0.0, 0.0);
     let j = vec2(rng::noise(5, p.x / 60.0, p.y / 60.0), rng::noise(6, p.x / 60.0, p.y / 60.0)) * 26.0;
     for o in [vec2(-28.0, -28.0), vec2(28.0, -28.0), vec2(28.0, 28.0), vec2(-28.0, 28.0)] {
         let q = (p + o + j).clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0));
@@ -274,6 +276,7 @@ fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32) {
             AreaType::Countryside => (field(q), 0.0),
         };
         c += k * 0.25;
+        crop += (a.kind == AreaType::Countryside && !bush(q)) as u32 as f32 * 0.25;
         town += t * 0.25;
     }
     // Damp green by the water, sand at the edge, red rock on steep slopes.
@@ -283,14 +286,16 @@ fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32) {
     c = c.lerp(vec3(0.50, 0.34, 0.25), ((0.95 - up) * 9.0).clamp(0.0, 1.0));
     c *= 0.94 + 0.1 * rng::fbm(8, p.x / 230.0, p.y / 230.0, 2);
     let f = |x: f32| (x.clamp(0.0, 1.0) * 255.0) as u8;
-    ([f(c.x), f(c.y), f(c.z), 255], town)
+    ([f(c.x), f(c.y), f(c.z), 255], town, crop * ((z - 2.0) / 2.0).clamp(0.0, 1.0))
 }
-/// Patchwork of fields and bush.
+fn bush(p: Vec2) -> bool {
+    rng::fbm(41, p.x / 700.0, p.y / 700.0, 2) > 0.02
+}
+/// Patchwork of fields and bush. The shader draws rows on the same patches.
 fn field(p: Vec2) -> Vec3 {
     let a = 0.35f32;
     let q = vec2(p.x * a.cos() - p.y * a.sin(), p.x * a.sin() + p.y * a.cos());
-    let bush = rng::fbm(41, p.x / 700.0, p.y / 700.0, 2);
-    if bush > 0.02 {
+    if bush(p) {
         return vec3(0.44, 0.45, 0.23);
     }
     let cell = (q / vec2(210.0, 130.0)).floor();
@@ -350,4 +355,170 @@ pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, taken: &(impl Fn(Vec2) -
             Some(crate::roads::TreeSpot { pos: p.extend(z - 0.1), kind, size: 0.75 + 0.6 * rng::unit(hash2(h, 4)), seed: h })
         })
         .collect()
+}
+
+/// What use has left on a road: laid over the finished surface, which it darkens or tints.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct WearVert {
+    pub pos: [f32; 3],
+    /// Across and along, in centimetres.
+    pub at: [i16; 2],
+    /// Half its width and length, in centimetres.
+    pub size: [i16; 2],
+    /// Kind of mark, a number of its own, and strength.
+    pub kind: [u8; 4],
+}
+/// Kinds of mark; the numbers are shared with `fs_wear`.
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    /// Wheel tracks in a lane, with oil and rubber towards the stop line.
+    Tracks = 0,
+    /// Wheel tracks through a junction.
+    Turn = 1,
+    Ruts = 2,
+    Patch = 3,
+    Cover = 4,
+    /// Where tar or soil meets the grass.
+    Verge = 5,
+    Gutter = 6,
+    /// Drips under parked engines.
+    Bays = 7,
+}
+#[derive(Default)]
+pub struct Wear {
+    pub v: Vec<WearVert>,
+    pub i: Vec<u32>,
+}
+impl Wear {
+    /// A band along a path. `cols` are offsets to the left with a height; `zero` is the offset and `from` the place along
+    /// that the pattern is measured from, `way` the direction in which it is measured.
+    #[allow(clippy::too_many_arguments)]
+    fn band(&mut self, path: &Path, cols: &[(f32, f32)], zero: (f32, f32), from: f32, way: f32, size: Vec2, kind: Mark, seed: u64, strength: f32) {
+        let cm = |x: f32| (x * 100.0).clamp(-32000.0, 32000.0) as i16;
+        let n = cols.len() as u32;
+        for (k, (p, s)) in path.points().iter().zip(path.distances()).enumerate() {
+            let l = left_of(path.dir(*s));
+            let start = self.v.len() as u32;
+            for (o, z) in cols {
+                self.v.push(WearVert { pos: (*p + (l * *o).extend(*z + 0.03)).to_array(), at: [cm((*o - zero.0) * zero.1), cm((s - from) * way)], size: [cm(size.x), cm(size.y)], kind: [kind as u8, seed as u8, (strength * 255.0) as u8, 0] });
+            }
+            if k > 0 {
+                for c in 0..n - 1 {
+                    let (a, b) = (start - n + c, start + c);
+                    self.i.extend([a, a + 1, b + 1, a, b + 1, b]);
+                }
+            }
+        }
+    }
+    pub fn segment(&mut self, w: &World, g: &LaneGraph, id: SegId) {
+        let (Some(q), seg, rt) = (g.seg(id), w.net.seg(id), w.net.road(id)) else { return };
+        if seg.structure == Structure::Tunnel || rt.class == RoadClass::Path {
+            return;
+        }
+        let len = q.centre.len();
+        let body = q.centre.sub(q.trim[0], (len - q.trim[1]).max(q.trim[0] + 0.05));
+        let len = body.len();
+        let seed = hash2(q.centre.start().x.to_bits() as u64, q.centre.start().y.to_bits() as u64);
+        let dirt = rt.surface == Surface::Dirt;
+        let tar = matches!(rt.surface, Surface::Asphalt | Surface::Heavy);
+        for l in q.links.iter().filter(|l| **l != NO_IX) {
+            let link = &g.links[*l as usize];
+            let halt = w.net.node(link.to).segs().len() > 2 || w.net.node(link.to).crossing;
+            for x in link.lanes.clone() {
+                let lane = &g.lanes[x as usize];
+                let h = lane.width * 0.5;
+                // Heavy traffic goes on the lane by the kerb.
+                let k = if dirt { 1.0 } else if rt.class == RoadClass::Local { 0.6 } else { 0.8 + 0.2 * rng::unit(hash2(seed, x as u64 & 1)) };
+                self.band(&lane.path, &[(h, 0.0), (-h, 0.0)], (0.0, 1.0), if halt { lane.len } else { lane.len + 300.0 }, -1.0, vec2(h, lane.len), if dirt { Mark::Ruts } else { Mark::Tracks }, hash2(seed, x as u64), k);
+            }
+        }
+        // The edges.
+        let half = rt.half();
+        let (cl, cr) = rt.carriageway();
+        for (side, c) in [(1.0f32, cl), (-1.0, cr)] {
+            let mut cols: Vec<(f32, f32)> = if rt.has_pavement() {
+                vec![(c - 1.0, 0.0), (c - 0.02, 0.0)]
+            } else if seg.structure == Structure::Bridge {
+                continue;
+            } else {
+                let mut v = vec![(c - 1.1, 0.0), (c, 0.0)];
+                if half > c + 0.1 {
+                    v.push((half, 0.0));
+                }
+                v.push((half + 2.5, -1.05));
+                v
+            };
+            cols.iter_mut().for_each(|x| x.0 *= side);
+            if side > 0.0 {
+                cols.reverse();
+            }
+            self.band(&body, &cols, (c * side, side), 0.0, 1.0, vec2(dirt as u32 as f32, 0.0), if rt.has_pavement() { Mark::Gutter } else { Mark::Verge }, seed, 1.0);
+            // Behind a pavement the grass is worn too.
+            if rt.has_pavement() && seg.structure == Structure::Ground {
+                let z = if rt.surface == Surface::Dirt { 0.0 } else { crate::roads::KERB };
+                let mut cols = [(half * side, z), ((half + 2.5) * side, -1.05)];
+                if side > 0.0 {
+                    cols.reverse();
+                }
+                self.band(&body, &cols, (half * side, side), 0.0, 1.0, vec2(dirt as u32 as f32, 0.0), Mark::Verge, seed ^ 1, if dirt { 1.0 } else { 0.7 });
+            }
+        }
+        if !tar {
+            return;
+        }
+        if !seg.parking_removed {
+            for (s, c) in rt.placed().filter(|s| s.0.kind == StripKind::Parking) {
+                let h = s.width * 0.5;
+                self.band(&body, &[(c + h, 0.0), (c - h, 0.0)], (c, 1.0), 7.0, 1.0, vec2(h, 0.0), Mark::Bays, seed, 1.0);
+            }
+        }
+        // Mended trenches and holes, and lids of drains.
+        let mut r = Rng::new(seed ^ 0x3a7);
+        let mut at = r.range(8.0, 40.0);
+        while at < len - 12.0 {
+            let whole = r.chance(0.4);
+            let (a, b) = if r.chance(0.5) { (-cr, if whole { cl } else { 0.0 }) } else { (if whole { -cr } else { 0.0 }, cl) };
+            match r.below(5) {
+                // Across the road, for a pipe.
+                0 | 1 => {
+                    let h = r.range(0.35, 0.65);
+                    self.piece(&body, at - h, at + h, (a + b) * 0.5, (b - a) * 0.5 - 0.05, Mark::Patch, r.u64());
+                }
+                // Along it, for a cable.
+                2 => {
+                    let l = r.range(5.0, 16.0).min(len * 0.2);
+                    self.piece(&body, at - l, at + l, r.range(-cr + 1.0, cl - 1.0), r.range(0.3, 0.5), Mark::Patch, r.u64());
+                }
+                _ => {
+                    let (l, h) = (r.range(0.6, 1.9), r.range(0.4, 0.95));
+                    self.piece(&body, at - l, at + l, r.range(-cr + 1.2, cl - 1.2), h, Mark::Patch, r.u64());
+                }
+            }
+            if rt.has_pavement() && r.chance(0.6) {
+                self.piece(&body, at + 5.6, at + 6.4, r.range(-cr + 1.2, cl - 1.2), 0.4, Mark::Cover, r.u64());
+            }
+            at += r.range(14.0, 75.0);
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn piece(&mut self, body: &Path, a: f32, b: f32, off: f32, half: f32, kind: Mark, seed: u64) {
+        let p = body.sub(a.max(0.0), b.min(body.len()));
+        let l = p.len() * 0.5;
+        self.band(&p, &[(off + half, 0.0), (off - half, 0.0)], (off, 1.0), l, 1.0, vec2(half, l), kind, seed, 1.0);
+    }
+    pub fn junction(&mut self, w: &World, g: &LaneGraph, n: NodeId) {
+        let Some(j) = g.junction(n) else { return };
+        for c in &j.conns {
+            let k = &g.conns[*c as usize];
+            let rt = w.net.road(g.lanes[k.from as usize].seg);
+            if rt.class == RoadClass::Path || w.net.seg(g.lanes[k.from as usize].seg).structure == Structure::Tunnel {
+                continue;
+            }
+            // Where the turns share the road, each leaves a fainter trace.
+            let share = 1.0 / (g.lanes[k.from as usize].conns.len().max(1) as f32).sqrt();
+            let kind = if rt.surface == Surface::Dirt { Mark::Ruts } else { Mark::Turn };
+            self.band(&k.path, &[(1.3, 0.0), (-1.3, 0.0)], (0.0, 1.0), k.len + 300.0, -1.0, vec2(1.3, k.len), kind, *c as u64, share * if kind == Mark::Ruts { 0.6 } else { 0.9 });
+        }
+    }
 }

@@ -101,6 +101,8 @@ struct Chunk {
     base: [Bag; 2],
     detail: [Bag; 2],
     lanes: [Bag; 2],
+    /// Marks of use on the roads, drawn over them near the camera.
+    wear: [Bag; 2],
     /// Parts by shape, then far and near.
     parts: [[Bag; 2]; SHAPES],
     trees: [Bag; 3],
@@ -145,6 +147,7 @@ struct Pipes {
     lane: RenderPipeline,
     line: RenderPipeline,
     faint: RenderPipeline,
+    wear: RenderPipeline,
     rain: RenderPipeline,
     sh_stat: RenderPipeline,
     sh_inst: RenderPipeline,
@@ -350,6 +353,7 @@ impl Renderer {
         let (lane_a, line_a) = (two(VertexFormat::Uint32), two(VertexFormat::Unorm8x4));
         let water_a = [attr(VertexFormat::Float32x2, 0, 0), attr(VertexFormat::Float32, 8, 1)];
         let glow_a = [attr(VertexFormat::Float32x3, 0, 0), attr(VertexFormat::Float32x2, 12, 1), attr(VertexFormat::Float32x2, 20, 2), attr(VertexFormat::Unorm8x4, 28, 3)];
+        let wear_a = [attr(VertexFormat::Float32x3, 0, 0), attr(VertexFormat::Sint16x2, 12, 1), attr(VertexFormat::Sint16x2, 16, 2), attr(VertexFormat::Uint8x4, 20, 3)];
         let add = BlendState { color: BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add }, alpha: BlendComponent::REPLACE };
         let mul = BlendState { color: BlendComponent { src_factor: BlendFactor::Dst, dst_factor: BlendFactor::Zero, operation: BlendOperation::Add }, alpha: BlendComponent { src_factor: BlendFactor::Zero, dst_factor: BlendFactor::One, operation: BlendOperation::Add } };
         #[allow(clippy::too_many_arguments)]
@@ -387,6 +391,7 @@ impl Renderer {
             lane: pipe(&l_scene, &m_extra, "vs_lane", Some("fs_line"), &lane_b, hdr, alpha, test, None),
             line: pipe(&l_scene, &m_extra, "vs_line", Some("fs_line"), &line_b, hdr, alpha, test, None),
             faint: pipe(&l_scene, &m_extra, "vs_line", Some("fs_faint"), &line_b, hdr, alpha, through, None),
+            wear: pipe(&l_scene, &m_extra, "vs_wear", Some("fs_wear"), &[buffers(24, VertexStepMode::Vertex, &wear_a)], hdr, Some(mul), test, None),
             rain: pipe(&l_scene, &m_extra, "vs_rain", Some("fs_rain"), &[], hdr, alpha, test, None),
             sh_stat: pipe(&l_shadow, &m_sh_scene, "vs_static", None, std::slice::from_ref(&vert), None, None, cast, None),
             sh_inst: pipe(&l_shadow, &m_sh_scene, "vs_inst", None, &[vert.clone(), inst], None, None, cast, None),
@@ -521,7 +526,8 @@ impl Renderer {
         let cuts = w.net.segs().iter().filter(|(_, s)| s.structure == Structure::Tunnel).filter_map(|(id, _)| Some((id, crate::ground::cuts(w, g.seg(id)?, id)))).collect();
         let maker = Maker { net: &w.net, g, terrain: &w.terrain, cuts: &cuts, urban: &urban };
         let stale = |c: usize| self.chunks.get(c).is_none_or(|x| x.key != keys[c].0);
-        let made: Vec<Option<RoadMesh>> = (0..CHUNKS * CHUNKS)
+        let worn = detailed();
+        let made: Vec<Option<(RoadMesh, ground::Wear)>> = (0..CHUNKS * CHUNKS)
             .into_par_iter()
             .map(|c| {
                 stale(c).then(|| {
@@ -529,7 +535,12 @@ impl Renderer {
                     segs[c].iter().for_each(|s| maker.segment(*s, &mut m));
                     nodes[c].iter().for_each(|n| maker.junction(*n, &mut m));
                     islands.iter().filter(|r| chunk_of(w.net.seg(r[0]).curve.at(0.5)) == c).for_each(|r| maker.island(r, &mut m));
-                    m
+                    let mut wear = ground::Wear::default();
+                    if worn {
+                        segs[c].iter().for_each(|s| wear.segment(w, g, *s));
+                        nodes[c].iter().for_each(|n| wear.junction(w, g, *n));
+                    }
+                    (m, wear)
                 })
             })
             .collect();
@@ -539,11 +550,11 @@ impl Renderer {
         let empty = |u| Bag::new(d, u, 64);
         if first {
             self.chunks = (0..CHUNKS * CHUNKS)
-                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), tree_runs: Default::default(), props: empty(v), prop_runs: vec![], loose: Default::default(), street_trees: vec![], street_props: vec![], new_street: false, lamps: vec![], bays: vec![], houses: Default::default(), yards: Default::default() })
+                .map(|_| Chunk { key: 0, house_key: 1, lo: Vec3::ZERO, hi: Vec3::ZERO, base: [empty(v), empty(BufferUsages::INDEX)], detail: [empty(v), empty(BufferUsages::INDEX)], lanes: [empty(v), empty(BufferUsages::INDEX)], wear: [empty(v), empty(BufferUsages::INDEX)], parts: std::array::from_fn(|_| [empty(v), empty(v)]), trees: std::array::from_fn(|_| empty(v)), tree_runs: Default::default(), props: empty(v), prop_runs: vec![], loose: Default::default(), street_trees: vec![], street_props: vec![], new_street: false, lamps: vec![], bays: vec![], houses: Default::default(), yards: Default::default() })
                 .collect();
         }
         for (c, m) in made.into_iter().enumerate() {
-            let Some(m) = m else { continue };
+            let Some((m, wear)) = m else { continue };
             let x = &mut self.chunks[c];
             x.key = keys[c].0;
             x.base[0].set(d, q, &m.base.v);
@@ -552,6 +563,8 @@ impl Renderer {
             x.detail[1].set(d, q, &m.detail.i);
             x.lanes[0].set::<LaneVert>(d, q, &m.lanes);
             x.lanes[1].set(d, q, &m.lane_ix);
+            x.wear[0].set(d, q, &wear.v);
+            x.wear[1].set(d, q, &wear.i);
             (x.street_trees, x.street_props, x.lamps, x.bays, x.new_street) = (m.trees, m.props, m.lamps, m.bays, true);
         }
         // Land follows the roads.
@@ -755,7 +768,12 @@ impl Renderer {
         let cam = &view.camera;
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let eye = cam.eye();
-        let l = camera::light(view.hour, view.weather.x, view.weather.y, view.weather.z);
+        let mut l = camera::light(view.hour, view.weather.x, view.weather.y, view.weather.z);
+        // Morning and evening: a warmer sun against a cooler shade. Midday stays as it is.
+        let low = if self.fine() { (1.0 - ((l.dir.z - 0.12) / 0.40).clamp(0.0, 1.0)) * (1.0 - l.night) * (1.0 - l.cloud) } else { 0.0 };
+        l.sun = l.sun.lerp(l.sun * vec3(1.10, 0.90, 0.70), low);
+        l.strength *= 1.0 + 0.18 * low;
+        l.zenith *= Vec3::ONE.lerp(vec3(0.86, 0.94, 1.08), low);
         let still = cam.matrix(aspect);
         // Sixteen-step sub-pixel pattern.
         self.frame = self.frame.wrapping_add(1);
@@ -815,7 +833,7 @@ impl Renderer {
             jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
             misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
             look: cam.forward().extend(view.weather.y),
-            fine: Vec4::new(self.fine() as u32 as f32, reach, 0.0, 0.0),
+            fine: Vec4::new(self.fine() as u32 as f32, reach, low, 0.0),
         };
         self.prev = still;
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
@@ -978,6 +996,12 @@ impl Renderer {
                 n.triangles += ix.count as u64 / 3;
             }
             mesh_draw(&mut p, &self.apron, &mut n);
+            if self.fine() {
+                p.set_pipeline(&self.pipes.wear);
+                for (i, _) in seen.iter().filter(|x| x.1 < 560.0 * reach) {
+                    mesh_draw(&mut p, &self.chunks[*i].wear, &mut n);
+                }
+            }
             p.set_pipeline(&self.pipes.sky);
             p.draw(0..3, 0..1);
             p.set_pipeline(&self.pipes.water);
@@ -1046,8 +1070,7 @@ impl Renderer {
     /// Whether surfaces are drawn with their fine parts. They go with the detailed models, and with ambient occlusion, which
     /// is what the watch over frame times gives up first when a smaller picture was not enough.
     fn fine(&self) -> bool {
-        let kit = assets::kit();
-        self.quality.occlusion && !(kit.props.is_empty() && kit.models.iter().all(|m| m.is_empty()))
+        self.quality.occlusion && detailed()
     }
     /// Forget the past picture, after a jump of the camera.
     pub fn cut(&mut self) {
@@ -1094,6 +1117,11 @@ impl Renderer {
     }
 }
 
+/// Whether there are any detailed models, and they are turned on.
+fn detailed() -> bool {
+    let kit = assets::kit();
+    !(kit.props.is_empty() && kit.models.iter().all(|m| m.is_empty()))
+}
 fn colour(view: &TextureView, clear: bool) -> Option<RenderPassColorAttachment<'_>> {
     Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations { load: if clear { LoadOp::Clear(Color::BLACK) } else { LoadOp::Load }, store: StoreOp::Store } })
 }
