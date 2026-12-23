@@ -42,25 +42,25 @@ def paints(green, deep, light, old, low, high):
         k = clamp(0.42 + 0.4 * n.z + 0.3 * (p.z - low) / (high - low)) * rnd.uniform(0.84, 1.14)
         hue = rnd.random()
         base = mix(green, old, 0.45) if hue < 0.1 else mix(green, light, 0.4) if hue > 0.86 else green
-        return shade(mix(deep, base, 0.3 + 0.45 * k), 0.9), shade(mix(base, light, 0.6 * k), 0.62 + 0.44 * k)
+        return shade(mix(deep, base, 0.3 + 0.45 * k), 0.9), shade(mix(base, light, 0.46 * k), 0.62 + 0.42 * k)
     return colours
 
 
-def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 700), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=5, parts=5, tone=0.9, fit=(0.9, 0.25, 1.12), boughs=9, up=0.3, **how):
+def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 680), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=5, parts=5, tone=0.9, fit=(0.9, 0.25, 1.12), boughs=9, up=0.3, **how):
     clumps, limbs, trunk = plan(seed, count, middle, size, **how)
     green, deep, light = look
     colours = paints(green, deep, light, old, middle[2] - size[2], middle[2] + size[2])
     r = lambda k: random.Random(seed + k)
     close = Tree()
     wood(close, limbs, seed, (10, 6))
-    close.cores(clumps, 0.78, mix(deep, green, 0.4), sides=8, rings=5, rnd=r(1), low=0.35)
-    close.dress(clumps, sprays[0], *leaf, colours, r(2), fan=2, spread=0.8, lift=0.4, droop=0.35, under=0.55, bury=0.86, bend=0.2, up=up)
-    close.occlude(0.5, reach=1.2, rays=20)
+    close.cores(clumps, 0.78, mix(deep, green, 0.7), sides=8, rings=5, rnd=r(1), low=0.5, lumps=1.3)
+    close.dress(clumps, sprays[0], *leaf, colours, r(2), fan=2, spread=0.8, lift=0.4, droop=0.35, under=0.85, bury=0.86, bend=0.2, up=up)
+    close.occlude(0.36, reach=1.2, rays=20)
     near = Tree()
     wood(near, limbs[:boughs], seed, (5, 3), least=0.04, skip=3)
-    near.cores(clumps, 0.86, mix(deep, green, 0.75), sides=6, rings=3, rnd=r(1), low=0.35)
-    near.dress(clumps, sprays[1], leaf[0] * 1.75, leaf[1] * 2.7, colours, r(3), fan=1, plain=True, lift=0.4, droop=0.35, under=0.45, bury=0.86, up=up)
+    near.cores(clumps, 0.8, mix(deep, green, 0.75), sides=6, rings=3, rnd=r(1), low=0.45, lumps=1.3)
     near.occlude(0.5, reach=1.2, rays=20)
+    near.dress(clumps, sprays[1], leaf[0] * 1.6, leaf[1] * 2.6, colours, r(3), fan=1, plain=0.7, lift=0.24, droop=0.35, under=0.45, bury=0.86, up=up)
     far = Tree()
     for g in groups(clumps, parts):
         shell(far, near, clumps, g, sides, (50, 105), col=tone, fit=fit[0], rough=fit[1], size=fit[2])

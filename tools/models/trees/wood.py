@@ -2,6 +2,7 @@
 import os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from kit import *
+from mathutils.kdtree import KDTree
 
 UP = Vector((0, 0, 1))
 LEAF = MATS.index("leaf")
@@ -88,11 +89,11 @@ class Tree(Kit):
         for i, (a, b) in enumerate(zip(rings, rings[1:])):
             for k in range(sides):
                 j = (k + 1) % sides
-                q = [(a[k], c[i], k), (a[j], c[i], j), (b[j], c[i + 1], j), (b[k], c[i + 1], k)]
+                q = [(a[k], c[i], k, i), (a[j], c[i], j, i), (b[j], c[i + 1], j, i + 1), (b[k], c[i + 1], k, i + 1)]
                 f = self.bm.faces.new([x[0][0] for x in q])
                 f.material_index = MATS.index(mat)
                 for l, x in zip(f.loops, q):
-                    l[self.col] = (*shade(x[1], 0.82 + 0.3 * ((x[2] * 7 % 5) / 5) if rough else 1.0), 1.0)
+                    l[self.col] = (*shade(x[1], (0.82 + 0.3 * (x[2] * 7 % 5) / 5) * (0.88 + 0.24 * ((x[3] * 3 + x[2] * 5) % 7) / 6) if rough else 1.0), 1.0)
                     l[self.nrm] = x[0][1]
         if tip:
             f = self.bm.faces.new([v[0] for v in rings[-1]])
@@ -114,19 +115,19 @@ class Tree(Kit):
         # Counter-clockwise from outside: base, right, tip, left.
         return self.poly([base, a, tip], [inner, m, outer], [rib, (rib + side * 0.35).normalized(), rib], both=both).poly([base, tip, b], [inner, outer, m], [rib, rib, (rib - side * 0.35).normalized()], both=both)
 
-    def cores(self, clumps, k, col, sides=7, rings=4, rnd=None, low=0.6):
+    def cores(self, clumps, k, col, sides=7, rings=4, rnd=None, low=0.6, lumps=1.0):
         """The dark inside of each clump, so that no daylight shows through it."""
         for self.now, c in enumerate(clumps):
-            self.core(c, k, col, sides, rings, rnd, low, [o for o in clumps if o is not c])
+            self.core(c, k, col, sides, rings, rnd, low, lumps, [o for o in clumps if o is not c])
         return self
 
-    def core(self, c, k, col, sides, rings, rnd, low, others):
-        tone = [[1 + (rnd.uniform(-0.16, 0.16) if rnd else 0) for _ in range(sides)] for _ in range(rings + 1)]
+    def core(self, c, k, col, sides, rings, rnd, low, lumps, others):
+        tone = [[1 + (rnd.uniform(-0.16, 0.16) * lumps if rnd else 0) for _ in range(sides)] for _ in range(rings + 1)]
         grid = []
         for i in range(rings + 1):
             t = i / rings * math.pi
             grid.append([Vector((math.sin(t) * math.cos(j / sides * math.tau + i * 0.4), math.sin(t) * math.sin(j / sides * math.tau + i * 0.4), math.cos(t))) for j in range(sides)])
-        bump = [[k * (1 + (rnd.uniform(-0.12, 0.12) if rnd and 0 < i < rings else 0)) for _ in range(sides)] for i in range(rings + 1)]
+        bump = [[k * (1 + (rnd.uniform(-0.12, 0.12) * lumps if rnd and 0 < i < rings else 0)) for _ in range(sides)] for i in range(rings + 1)]
         put = lambda i, j: (c.on(grid[i][j], bump[i][j]), shade(col, tone[i][j] * (low + (1 - low) * (grid[i][j].z * 0.5 + 0.5))), c.out(grid[i][j]))
         for i in range(rings):
             for j in range(sides):
@@ -136,11 +137,19 @@ class Tree(Kit):
                     self.poly([x[0] for x in q], [x[1] for x in q], [x[2] for x in q])
         return self
 
-    def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None, plain=False):
+    def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None, plain=0.0):
         """Covers clumps with sprays of leaves. `col(place, out, rnd)` gives the inner and outer colour of a spray.
-        `under`: how much of the underside gets leaves. `up`: how far the light treats the crown as one soft mass."""
+        `under`: how much of the underside gets leaves. `up`: how far the light treats the crown as one soft mass.
+        `plain`: one face for each leaf, which starts in the colour of the core beside it and ends this much of the way to `col`."""
         middle = middle or sum((c.c for c in clumps), Vector()) / len(clumps)
         size = [(c.r.x * c.r.y) ** 0.8 + (c.r.x * c.r.z) ** 0.8 * 2 for c in clumps]
+
+        if plain:
+            near = [(l.vert.co.copy(), tuple(l[self.col])[:3]) for f in self.bm.faces if f.material_index == LEAF for l in f.loops]
+            skin = KDTree(len(near))
+            for i, x in enumerate(near):
+                skin.insert(x[0], i)
+            skin.balance()
 
         def places(count):
             for i, (c, s) in enumerate(zip(clumps, size)):
@@ -168,9 +177,10 @@ class Tree(Kit):
                 sd = (side * math.cos(a) - axis * math.sin(a)).normalized()
                 m = k * rnd.uniform(0.82, 1.1) * (1 - 0.12 * abs(i - (fan - 1) / 2))
                 if plain:
-                    # One face for each leaf: twice as many for the same cost.
+                    here = [near[i][1] for _, i, _ in skin.find_n(p, 4)]
+                    here = shade([sum(x) / 4 for x in zip(*here)], rnd.uniform(0.8, 1.2))
                     a, b = p - ax * long * m * 0.4, p + ax * long * m * 0.6
-                    self.poly([a + sd * wide * m * 0.5, b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [mix(inner, outer, 0.35), outer, mix(inner, outer, 0.35)], soft, both=both)
+                    self.poly([a + sd * wide * m * 0.5, b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [shade(here, 1.06), mix(here, outer, plain), here], soft, both=both)
                     continue
                 self.leaflet(p - axis * long * k * 0.4, ax, sd, long * m, wide * m, soft, inner, outer, fold=fold, bend=bend * rnd.uniform(0, 1.6), both=both)
         return self
