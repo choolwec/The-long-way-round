@@ -54,7 +54,7 @@ def flatbed(k, small, q):
                     small.box(((a + c) / 2, 1.246 * s, ZF + z), (c - a - 0.16, 0.016, 0.055), "body", 0xe2e2e2)
                 for t in (0.25, 0.75):
                     small.box((a + (c - a) * t, 1.25 * s, ZF + 0.02), (0.06, 0.03, 0.14), "matte", BLACK)
-        for i in range(n + 1) if hi else (0, 1, 4, 5):
+        for i in range(n + 1) if hi else (0, 2, 5):
             small.box((min(X1 - 0.04, max(X0 + 0.04, X0 + ln * i / n)), 1.215 * s, ZF + 0.30), (0.08, 0.075, 0.66), "matte", 0x35383a)
     k.box((X0 + 0.03, 0, ZF + 0.29), (0.05, 2.38, 0.56), "body", 0xf4f4f4, bevel=b, steps=1)
     # Headboard: posts and slats.
@@ -99,9 +99,9 @@ def flatbed(k, small, q):
                         continue
                     s = hull(((-0.33, 0.33), (-0.36, 0.36), (0, 0.25)), (1, 1, 1), (0.11, 0.10, 0.10), 1, lambda x, y, z: (x, y * (1 - 0.18 * (abs(x) / 0.33) ** 3), z), "matte", tones[i % 4])
                     k.join(s, at=at, turn=(0, 0, 0.08 * math.sin(i * 5.3)))
-                elif z in (1, 2, 3):
+                elif z in (2, 3):
                     ln2 = 2.0 if z < 3 else 1.3
-                    k.box((-3.55 - ln2 / 2, at[1], at[2] + 0.12), (ln2, 0.70, 0.24), "matte", tones[i % 4], top=(0.96, 0.8))
+                    k.box((-3.55 - ln2 / 2, at[1], at[2] + 0.06), (ln2, 0.70, 0.36), "matte", tones[i % 4], top=(0.96, 0.8))
 
 
 def far2():

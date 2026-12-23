@@ -56,7 +56,7 @@ def body(q):
     inn = lambda x, y, z: (x, y * 0.985, z)
     # Glass. The front door windows are wound down in the close version: the driver is seen through them.
     for i, w in enumerate(SIDES):
-        s, g = inlay(s, prism(rounded(w, 0.07, n), "y", -1.5, 1.5), "glass", GLASS, inn)
+        s, g = inlay(s, prism(rounded(w, 0.07, n if hi else 0), "y", -1.5, 1.5), "glass", GLASS, inn)
         if i or not hi:
             k.join(g)
     screen = rounded([(-0.79, 1.17), (0.79, 1.17), (0.715, 1.97), (-0.715, 1.97)], 0.09, n)
