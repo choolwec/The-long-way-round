@@ -2,7 +2,7 @@
 broadleaf_2 and broadleaf_3 are made with it too."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from wood import *
+from far import *
 
 BARK, GREEN, DEEP, LIGHT = 0x84725f, 0x648a4c, 0x3c5630, 0x98bc6c
 
@@ -46,15 +46,15 @@ def paints(green, deep, light, old, low, high):
     return colours
 
 
-def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 440), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=9, angles=(40, 84, 132), stems=1, tone=0.92, swell=1.06, boughs=7, up=0.3, **how):
+def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1270, 440), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, stems=1, boughs=7, up=0.3, **how):
     clumps, limbs, trunk = plan(seed, count, middle, size, **how)
     green, deep, light = look
     colours = paints(green, deep, light, old, middle[2] - size[2], middle[2] + size[2])
     r = lambda k: random.Random(seed + k)
     close = Tree()
-    wood(close, limbs, seed, (10, 6))
-    close.cores(clumps, 0.78, mix(deep, green, 0.7), sides=8, rings=5, rnd=r(1), low=0.5, lumps=1.3)
-    close.dress(clumps, sprays[0], *leaf, colours, r(2), fan=2, spread=0.8, lift=0.4, droop=0.35, under=0.85, bury=0.86, bend=0.2, up=up)
+    wood(close, limbs, seed, (10, 5), skip=2)
+    close.cores(clumps, 0.78, mix(deep, green, 0.55), sides=7, rings=4, rnd=r(1), low=0.42, lumps=2.2)
+    close.dress(clumps, sprays[0], leaf[0] * 0.74, leaf[1] * 0.82, colours, r(2), fan=6, small=True, lift=0.45, droop=0.35, under=0.85, bury=0.86, bend=0.2, up=up)
     close.occlude(0.36, reach=1.2, rays=20)
     near = Tree()
     wood(near, limbs[:boughs], seed, (5, 3), least=0.04, skip=3)
@@ -62,10 +62,10 @@ def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45)
     near.occlude(0.42, reach=1.2, rays=20)
     near.dress(clumps, sprays[1], leaf[0] * 1.95, leaf[1] * 3.2, colours, r(3), fan=1, plain=0.7, lift=0.24, droop=0.35, under=0.45, bury=0.86, up=up)
     far = Tree()
-    shell(far, near, clumps, range(len(clumps)), sides, angles, col=tone, size=swell, fit=0.8, least=0.86, mottle=0.32)
-    far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.9], [0.27, 0.11], shade(BARK, 0.75), sides=3, tip=False)
+    far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.9], [limbs[0][1][0] * 1.4, limbs[0][1][0] * 0.55], shade(BARK, 0.75), sides=3, tip=False)
     for path, rs in sorted(limbs[1:], key=lambda l: l[0][0].z - l[1][0])[: stems - 1]:
         far.limb([path[0], path[-1]], [rs[0], 0.06], shade(BARK, 0.7), sides=3, tip=False)
+    far_crown(far, near, 58 - 6 * stems, bright=0.91, fleck=0.5)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 
