@@ -49,7 +49,7 @@ def build(q):
             z = H if x > -0.5 else H - (H - 0.05) * (-x - 0.5) / (D - 0.5)
             for y in (W, -W):
                 strip(m, (x, y, 0.04), (x, y, z), wide, "matte", cord, out=(0, 1, 0))
-        disc(m, (0.35, 0, 0.012), 0.6, 1.0, "dirt", 0x8a7048, 18, 0.25)
+    disc(m, (0.35, 0, 0.012), 0.6, 1.0, "dirt", 0x8a7048, 18 if q else 7, 0.25)
     return m
 
 
