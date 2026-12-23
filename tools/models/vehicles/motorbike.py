@@ -10,9 +10,6 @@ STEEL_DARK = 0x54585b
 def bike_wheel(k, x, half, q):
     turn = (-math.pi / 2, 0, 0)
     at = (x, 0, R)
-    if q == 0:
-        k.lathe([(0, -half), (R, -half * 0.7), (R, half * 0.7), (0, half)], "matte", RUBBER, at=at, turn=turn, sides=7)
-        return
     n = 26 if q == 2 else 12
     if q == 2:
         k.lathe([(R * 0.80, -half * 0.7), (R * 0.90, -half), (R * 0.98, -half * 0.55), (R, 0), (R * 0.98, half * 0.55), (R * 0.90, half), (R * 0.80, half * 0.7)], "matte", RUBBER, at=at, turn=turn, sides=n)

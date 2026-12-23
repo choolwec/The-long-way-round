@@ -487,13 +487,10 @@ def grooves(solid, view, *outlines, wide=0.012, deep=None, col=0x0c0d0e):
 
 # --- parts ---
 def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25, sides=24, hide=0.5):
-    """A wheel about the origin with its outer face to +y. q: 0 far, 1 near, 2 close. half: half the width of the tyre."""
+    """A wheel about the origin with its outer face to +y. q: 1 near, 2 close. half: half the width of the tyre."""
     k = Kit()
     turn = (-math.pi / 2, 0, 0)
     dirty = 0x2b2927
-    if q == 0:
-        k.lathe([(r, -half), (r, half), (0, half)], "matte", 0x2d2c2b, turn=turn, sides=6)
-        return k
     n = sides if q == 2 else 12
     R = r * rim
     if q == 1:
@@ -593,36 +590,6 @@ def lens(k, at, normal, r, mat, col, sides=14, bulge=0.25, ring=None):
     if ring:
         k.lathe([(r * 1.18, -0.02), (r * 1.18, 0.006), (r, 0.012)], *ring, at=at, turn=turn, sides=sides)
     k.lathe([(r, -0.01), (r, 0.008), (r * 0.7, r * bulge * 0.6), (0, r * bulge)], mat, col, at=at, turn=turn, sides=sides)
-    return k
-
-
-def patch(k, skin, view, pts, mat, col, off=0.012):
-    """A flat piece laid on the skin, for the far version. view and places as in grooves()."""
-    get = {1: lambda a, b: skin.side(a, b, 1), -1: lambda a, b: skin.side(a, b, -1), "front": skin.front, "back": skin.back, "top": skin.top}[view]
-    out = {1: (0, off, 0), -1: (0, -off, 0), "front": (off, 0, 0), "back": (-off, 0, 0), "top": (0, 0, off)}[view]
-    p = [get(*q) + Vector(out) for q in pts]
-    n = (p[1] - p[0]).cross(p[2] - p[1])
-    return k.face(p if n.dot(Vector(out)) > 0 else p[::-1], mat, col)
-
-
-def lamps_far(k, skin, head, amber, tail, amber_back):
-    """Square lamps for the far version, each as (y0, y1, z0, z1) on the left side."""
-    for s in (1, -1):
-        ind = "indicatorleft" if s > 0 else "indicatorright"
-        for view, b, mat, col, off in (("front", head, "headlamp", HEAD, 0.015), ("front", amber, ind, AMBER, 0.02), ("back", tail, "taillamp", TAIL, 0.015), ("back", amber_back, ind, AMBER, 0.02)):
-            y0, y1, z0, z1 = b
-            patch(k, skin, view, [(y0 * s, z0), (y1 * s, z0), (y1 * s, z1), (y0 * s, z1)], mat, col, off)
-    return k
-
-
-def zones(k, fn):
-    """Gives each face the material and colour that fn(middle, normal) names, for coarse hulls."""
-    k.bm.normal_update()
-    for f in k.bm.faces:
-        mat, col = fn(f.calc_center_median(), f.normal)
-        f.material_index = MATS.index(mat)
-        for l in f.loops:
-            l[k.col] = (*rgb(col), 1.0)
     return k
 
 
