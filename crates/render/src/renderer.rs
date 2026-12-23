@@ -117,8 +117,8 @@ struct Chunk {
     /// Where each variant of a tree starts and ends in its buffer.
     tree_runs: [Vec<std::ops::Range<u32>>; 3],
     props: Bag,
-    /// Prop, whether it is drawn from any distance, and its place in the buffer.
-    prop_runs: Vec<(u16, bool, std::ops::Range<u32>)>,
+    /// Prop, whether it is drawn from afar, its place in the buffer, and the size of the largest of them, metres.
+    prop_runs: Vec<(u16, bool, std::ops::Range<u32>, f32)>,
     /// The same props and detailed trees again, to be sorted by distance when the camera is near:
     /// model, variant, whether it is drawn from any distance.
     loose: [Vec<(usize, usize, bool, Inst)>; 2],
@@ -688,7 +688,7 @@ impl Renderer {
                     x.loose[0] = all.iter().map(|p| (Model::COUNT + p.prop as usize, 0, p.always, p.inst)).collect();
                     let mut a = 0;
                     for r in all.chunk_by(|a, b| (a.prop, a.always) == (b.prop, b.always)) {
-                        x.prop_runs.push((r[0].prop, r[0].always, a..a + r.len() as u32));
+                        x.prop_runs.push((r[0].prop, r[0].always, a..a + r.len() as u32, r.iter().map(width).fold(0.0, f32::max)));
                         a += r.len() as u32;
                     }
                 }
@@ -1203,11 +1203,9 @@ impl Renderer {
         let c = &self.chunks[chunk];
         if c.props.count > 0 {
             p.set_vertex_buffer(1, c.props.buf.slice(..));
-            let worth = |k: u16| {
-                let (reach, flat) = assets::kit().reach[k as usize];
-                away.map_or(!flat, |d| d < reach * self.quality.reach)
-            };
-            for (k, _, r) in c.prop_runs.iter().filter(|r| (r.1 || small) && worth(r.0)) {
+            // How long a thing is that covers two and a half points of the picture from here.
+            let least = away.map_or(0.0, |d| d / self.quality.reach * 2.5 * 2.0 * (camera::FOV * 0.5).tan() / self.targets.as_ref().map_or(720.0, |t| t.size.1 as f32));
+            for (k, _, r, _) in c.prop_runs.iter().filter(|r| (r.1 || small) && r.3 >= least && (away.is_some() || !assets::kit().sizes[r.0 as usize].1)) {
                 self.thing(p, Model::COUNT + *k as usize, 0, level, r.clone(), n);
             }
         }
@@ -1271,6 +1269,17 @@ fn gap(p: Vec3, lo: Vec3, hi: Vec3) -> f32 {
     p.distance(p.clamp(lo, hi))
 }
 
+/// The longest side of a prop as it stands. Fields have no size here, for they give the far land its colours, and worn borders melt
+/// into the ground a little sooner than things that stand up.
+fn width(p: &Placed) -> f32 {
+    let kit = assets::kit();
+    let (half, flat) = kit.sizes[p.prop as usize];
+    if flat && kit.props[p.prop as usize].0 == "yard_bed" {
+        return f32::MAX;
+    }
+    let long = (half * p.inst.size().abs() * 2.0).max_element();
+    if flat { long.min(2.8) } else { long }
+}
 /// Closed loops of roundabout road.
 fn rings(w: &World) -> Vec<Vec<SegId>> {
     let mut out = vec![];

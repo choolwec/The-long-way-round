@@ -65,6 +65,15 @@ impl Inst {
     pub fn sized(pos: Vec3, dir: Vec2, size: Vec3, col: [u8; 4]) -> Self {
         Self { pos: pos.to_array(), scale: size.x, dir: dir.to_array(), pitch: f32::from_bits(half(size.y) | half(size.z) << 16), flags: SPAN, col }
     }
+    /// Its size along each axis.
+    pub fn size(&self) -> Vec3 {
+        let whole = |x: u32| f32::from_bits(((x >> 10 & 31) + 112) << 23 | (x & 0x3ff) << 13);
+        match self.flags {
+            f if f & SPAN != 0 => vec3(self.scale, whole(self.pitch.to_bits()), whole(self.pitch.to_bits() >> 16)),
+            f if f & STRETCH != 0 => vec3(self.scale, 1.0, 1.0),
+            _ => Vec3::splat(self.scale),
+        }
+    }
 }
 /// Half float of a size between 0.001 and 1,000.
 fn half(x: f32) -> u32 {
@@ -560,4 +569,15 @@ pub fn all() -> Vec<[Mesh; 2]> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sizes_come_back() {
+        for k in [vec3(1.0, 1.0, 1.0), vec3(0.3, 14.0, 0.05), vec3(7.5, 0.9, 120.0)] {
+            assert!((Inst::sized(Vec3::ZERO, Vec2::X, k, [0; 4]).size() / k - 1.0).abs().max_element() < 0.002);
+        }
+    }
 }

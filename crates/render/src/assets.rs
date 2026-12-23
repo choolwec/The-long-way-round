@@ -44,8 +44,8 @@ pub struct Kit {
     /// By `Model`, then variant. Empty where the model built in code is used.
     pub models: Vec<Vec<Levels>>,
     pub props: Vec<(String, Levels)>,
-    /// How far away each prop is still worth drawing, metres, and whether it lies flat and throws no shadow.
-    pub reach: Vec<(f32, bool)>,
+    /// Half the size of each prop, and whether it lies flat and throws no shadow.
+    pub sizes: Vec<(Vec3, bool)>,
     names: HashMap<String, u16>,
 }
 
@@ -85,7 +85,7 @@ impl Kit {
                 Some(m) => k.models[m as usize].push(levels),
                 None => {
                     k.names.insert(name.into(), k.props.len() as u16);
-                    k.reach.push(reach(name, &levels[NEAR]));
+                    k.sizes.push(size(name, &levels[NEAR]));
                     k.props.push((name.into(), levels));
                 }
             }
@@ -93,12 +93,10 @@ impl Kit {
         k
     }
 }
-/// Worn borders melt into the ground below them after a kilometre, but fields give the far land its colours, and small things of a yard are under three points high at
-/// twice that. Parts of buildings are stretched to fit, so their file does not tell their size; they are always drawn.
-fn reach(name: &str, m: &Mesh) -> (f32, bool) {
-    let (lo, hi) = m.v.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(a, b), v| (a.min(v.pos.into()), b.max(v.pos.into())));
-    let flat = matches!(name, "yard_bed" | "yard_rim" | "yard_rim_worn");
-    (if name == "yard_bed" { f32::MAX } else if flat { 1000.0 } else if name.starts_with("yard_") && (hi - lo).max_element() < 7.0 { 2000.0 } else { f32::MAX }, flat)
+/// Half the size of a prop, and whether it lies flat and throws no shadow.
+fn size(name: &str, m: &Mesh) -> (Vec3, bool) {
+    let (lo, hi) = bounds(m);
+    ((hi - lo) * 0.5, matches!(name, "yard_bed" | "yard_rim" | "yard_rim_worn"))
 }
 /// `saloon` and `saloon_2` are both the saloon.
 pub fn model_of(file: &str) -> Option<Model> {
