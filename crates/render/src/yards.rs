@@ -11,6 +11,9 @@ use lwr_core::*;
 use lwr_world::terrain::HALF;
 use lwr_world::{AreaMap, LaneGraph, World};
 use rayon::prelude::*;
+use std::f32::consts::PI;
+
+const WHITE: [u8; 4] = [255; 4];
 
 /// People and animals that belong to a yard. They are drawn only near the camera.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,6 +234,10 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
     let mut tree = |px: f32, py: f32, kind: u8, r: &mut Rng| trees.push(TreeSpot { pos: world(px, py, -0.1), kind, size: r.range(0.75, 1.2), seed: r.u64() });
     let mut life = |px: f32, py: f32, l: Life, d: Vec2| spots.push(Spot { pos: world(px, py, 0.02), dir: d, life: l, size: vec2(a, b) });
     let any = |r: &mut Rng| Vec2::from_angle(r.range(0.0, 6.28));
+    // Choices for detailed props have their own numbers, so that the rest stays as it was.
+    let mut q = Rng::new(seed ^ 0x7ad5);
+    // Where people cannot stand: middle and radius.
+    let mut full: Vec<(f32, f32, f32)> = vec![];
     const BRIGHT: [u32; 7] = [0xc8452f, 0x2f7f5a, 0x2c5fa0, 0xd9a32a, 0x7a3f82, 0x1f8c94, 0xe07a2f];
     match kind {
         CarPark => {
@@ -253,7 +260,10 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         Park => {
             slab(&mut f, GARDEN, 0x4e6e32, 0xcdb58c);
             // A fountain, statue or bandstand in the middle.
-            match r.below(3) {
+            let middle = r.below(3);
+            let detail = f.prop(true, ["yard_fountain", "yard_bandstand", "yard_statue"][middle], [0.0; 3], 0.0, Vec3::ONE, WHITE);
+            match middle {
+                _ if detail => full.push((0.0, 0.0, if middle == 2 { 1.9 } else { 3.6 })),
                 0 => {
                     f.put(false, Shape::Drum, [0.0, 0.0, 0.0], [3.0, 3.0], 0.6, PLAIN, rgb(0xb8b0a4), rgb(0xb8b0a4));
                     f.put(true, Shape::Drum, [0.0, 0.0, 0.02], [2.6, 2.6], 0.62, POOL, rgb(0x4fa6bd), rgb(0x4fa6bd));
@@ -276,9 +286,27 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             for (sx, sy) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
                 let c = [0xd8456a, 0xe8b52f, 0x8a4fb0, 0xe86a2f][r.below(4)];
-                f.put(true, Shape::Box, [sx * 5.0, sy * 5.0, 0.0], [1.4, 1.4], 0.42, PLAIN, rgb(c), rgb(c));
-                f.plain(true, [sx * 2.0, sy * 8.0, 0.4], [0.25, 0.9], 0.08, 0x8a6a48);
-                f.plain(true, [sx * 2.0, sy * 8.0, 0.0], [0.18, 0.7], 0.4, 0x5a5f64);
+                if f.prop(false, "yard_flower_bed", [sx * 5.0, sy * 5.0, 0.0], sx * sy, Vec3::ONE, rgb(c)) {
+                    full.push((sx * 5.0, sy * 5.0, 1.8));
+                } else {
+                    f.put(true, Shape::Box, [sx * 5.0, sy * 5.0, 0.0], [1.4, 1.4], 0.42, PLAIN, rgb(c), rgb(c));
+                }
+                if f.prop(false, "yard_bench", [sx * 2.0, sy * 8.0, 0.0], if sx > 0.0 { PI } else { 0.0 }, Vec3::ONE, WHITE) {
+                    full.push((sx * 2.0, sy * 8.0, 0.8));
+                    f.prop(false, "yard_lamp", [sx * 1.7, sy * 6.4, 0.0], 0.0, Vec3::ONE, WHITE);
+                    if sx == sy {
+                        f.prop(false, "litter_bin", [sx * 1.7, sy * 9.6, 0.0], 0.0, Vec3::ONE, WHITE);
+                    }
+                } else {
+                    f.plain(true, [sx * 2.0, sy * 8.0, 0.4], [0.25, 0.9], 0.08, 0x8a6a48);
+                    f.plain(true, [sx * 2.0, sy * 8.0, 0.0], [0.18, 0.7], 0.4, 0x5a5f64);
+                }
+                if a > 12.0 && b > 14.0 && q.chance(0.6) {
+                    let (px, py) = (sx * a * q.range(0.55, 0.72), sy * b * q.range(0.6, 0.72));
+                    if f.prop(false, "yard_picnic_table", [px, py, 0.0], q.range(0.0, 3.1), Vec3::ONE, WHITE) {
+                        full.push((px, py, 1.4));
+                    }
+                }
                 for _ in 0..3 {
                     let (px, py) = (sx * r.range(0.42, 0.92) * a, sy * r.range(0.42, 0.93) * b);
                     let kind = [1, 1, 0, 2][r.below(4)];
@@ -301,23 +329,57 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     let (px, py) = ((i as f32 - 1.0) * a * 0.6, (j as f32 - 1.0) * b * 0.6);
                     let c = BRIGHT[r.below(7)];
                     umbrella(&mut f, px, py, c);
-                    f.put(true, Shape::Drum, [px, py, 0.0], [0.6, 0.6], 0.75, PLAIN, rgb(0xe8e2d4), rgb(0xe8e2d4));
+                    let set = f.prop(false, "yard_cafe_set", [px, py, 0.0], q.range(0.0, 6.28), Vec3::ONE, rgb(c));
+                    if !set {
+                        f.put(true, Shape::Drum, [px, py, 0.0], [0.6, 0.6], 0.75, PLAIN, rgb(0xe8e2d4), rgb(0xe8e2d4));
+                    }
                     for _ in 0..r.int(0, 4) {
                         let d = any(r);
-                        life(px + d.x * 1.1, py + d.y * 1.1, Life::Stand, -(x * d.x + side * d.y));
+                        let far = if set { 1.55 } else { 1.1 };
+                        life(px + d.x * far, py + d.y * far, Life::Stand, -(x * d.x + side * d.y));
                     }
                 }
             }
             for s in [1.0f32, -1.0] {
-                f.plain(true, [a * 0.9 * s, 0.0, 0.0], [0.7, 0.7], 0.7, 0x9c9690);
-                f.prop(false, "litter_bin", [a * 0.9 * s, 1.6, 0.0], 0.0, Vec3::ONE, [255; 4]);
+                let c = BRIGHT[q.below(7)];
+                if f.prop(false, "yard_planter", [a * 0.9 * s, 0.0, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                    for t in [1.0f32, -1.0] {
+                        f.prop(false, "yard_planter", [a * 0.9 * s, t * b * 0.58, 0.0], 0.0, Vec3::ONE, rgb(c));
+                        f.prop(false, "yard_bench", [a * 0.9 * s, t * b * 0.29, 0.0], if s > 0.0 { PI } else { 0.0 }, Vec3::ONE, WHITE);
+                        f.prop(false, "yard_lamp", [a * 0.9 * s, t * b * 0.76, 0.0], 0.0, Vec3::ONE, WHITE);
+                    }
+                } else {
+                    f.plain(true, [a * 0.9 * s, 0.0, 0.0], [0.7, 0.7], 0.7, 0x9c9690);
+                }
+                f.prop(false, "litter_bin", [a * 0.9 * s, 1.6, 0.0], 0.0, Vec3::ONE, WHITE);
                 tree(a * 0.9 * s, b * 0.9, 1, r);
                 tree(a * 0.9 * s, -b * 0.9, 2, r);
             }
         }
         Playground => {
             slab(&mut f, PLOT, 0xd2b27a, 0xd2b27a);
-            fence(&mut f, a, b, 0x3f7f5a, 0.9);
+            let c = BRIGHT[q.below(7)];
+            let detail = f.prop(false, "yard_swing", [-4.4, -5.2, 0.0], 0.0, Vec3::ONE, rgb(c));
+            if detail {
+                border(&mut f, a, b, "yard_low_fence", 1.0, rgb(0x3f8f62));
+                for (name, px, py, turn, room) in [
+                    ("yard_slide", 2.2, 5.6, 0.0, 1.6),
+                    ("yard_climbing_frame", -4.6, 5.0, 0.4, 2.1),
+                    ("yard_seesaw", 0.4, -5.2, PI * 0.5, 1.3),
+                    ("yard_roundabout", 5.0, -5.6, 0.0, 1.6),
+                    ("yard_sandpit", -5.0, 0.0, 0.0, 0.0),
+                    ("yard_bench", 6.9, 3.0, PI, 0.7),
+                    ("yard_bench", 6.9, -2.9, PI, 0.7),
+                    ("litter_bin", 7.1, 1.7, 0.0, 0.4),
+                    ("yard_lamp", 7.2, -1.7, 0.0, 0.4),
+                ] {
+                    if f.prop(false, name, [px, py, 0.0], turn, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
+                        full.push((px, py, room));
+                    }
+                }
+                full.push((-4.4, -5.2, 1.7));
+            } else {
+                fence(&mut f, a, b, 0x3f7f5a, 0.9);
             // Swings, a slide and a climbing frame.
             for s in [1.0f32, -1.0] {
                 f.plain(true, [-a * 0.5, s * 2.4 - 3.0, 0.0], [0.7, 0.07], 2.3, 0xc8452f);
@@ -330,6 +392,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                 f.plain(true, [a * 0.35, 1.9 - k as f32 * 0.75, 0.0], [0.4, 0.38], 1.5 - k as f32 * 0.4, 0xe0e4e4);
             }
             f.put(true, Shape::Drum, [a * 0.4, -4.5, 0.2], [1.5, 1.5], 0.12, PLAIN, rgb(0x7a3f82), rgb(0x7a3f82));
+            }
             for _ in 0..r.int(3, 8) {
                 let (px, py, d) = (r.range(-a, a) * 0.8, r.range(-b, b) * 0.8, any(r));
                 life(px, py, if r.chance(0.75) { Life::Child } else { Life::Stand }, d);
@@ -389,14 +452,27 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     }
                     let (px, py) = ((i as f32 - 1.0) * a * 0.64, (j as f32 - 1.5) * b * 0.5);
                     let c = BRIGHT[r.below(7)];
-                    if r.chance(0.5) { umbrella(&mut f, px, py, c) } else { f.put(false, Shape::Gable, [px, py, 2.2], [1.5, 1.8], 0.7, SHEET, rgb(c), rgb(c)) }
-                    f.plain(true, [px, py, 0.0], [0.6, 1.3], 0.8, 0x8a6a48);
+                    let shade = r.chance(0.5);
+                    let name = if shade { "yard_stall_mat" } else { ["yard_stall", "yard_stall_cloth", "yard_stall_pots"][q.weighted(&[2.0, 1.0, 1.0])] };
+                    let detail = f.prop(!shade, name, [px, py, 0.0], 0.0, Vec3::ONE, rgb(c));
+                    if shade {
+                        umbrella(&mut f, px - if detail { 0.3 } else { 0.0 }, py, c);
+                    } else if !detail {
+                        f.put(false, Shape::Gable, [px, py, 2.2], [1.5, 1.8], 0.7, SHEET, rgb(c), rgb(c));
+                    }
                     // Tomatoes, mangoes, greens.
                     let fruit = [0xd8402a, 0xe8a52f, 0x5f9a3a, 0xe8d04a][r.below(4)];
-                    f.plain(true, [px, py, 0.8], [0.5, 1.1], 0.18, fruit);
+                    if !detail {
+                        f.plain(true, [px, py, 0.0], [0.6, 1.3], 0.8, 0x8a6a48);
+                        f.plain(true, [px, py, 0.8], [0.5, 1.1], 0.18, fruit);
+                    }
                     for _ in 0..r.int(1, 3) {
-                        let (dx, dy) = (r.range(1.0, 1.5) * if r.chance(0.5) { 1.0 } else { -1.0 }, r.range(-1.2, 1.2));
-                        life(px + dx, py + dy, Life::Stand, x * -dx.signum());
+                        let (mut dx, dy) = (r.range(1.0, 1.5) * if r.chance(0.5) { 1.0 } else { -1.0 }, r.range(-1.2, 1.2));
+                        if detail {
+                            // Buyers in front of the goods, sellers behind them.
+                            dx += if dx > 0.0 { if shade { 0.3 } else { 1.0 } } else if shade { 0.0 } else { 0.8 };
+                        }
+                        life(px + dx, py + dy, Life::Stand, x * if dx > 0.4 { -1.0 } else { 1.0 });
                     }
                 }
             }
@@ -607,10 +683,39 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             tree(-a * 0.6, b * 0.6, 1, r);
         }
     }
+    // People keep off what stands there now.
+    for s in spots.iter_mut().filter(|s| matches!(s.life, Life::Stand | Life::Child)) {
+        let d = s.pos.truncate() - o;
+        let mut p = vec2(d.dot(x), d.dot(side));
+        for (px, py, room) in &full {
+            let away = p - vec2(*px, *py);
+            if away.length() < room + 0.3 {
+                p = vec2(*px, *py) + away.normalize_or(Vec2::X) * (room + 0.3);
+                s.pos = (o + x * p.x + side * p.y).extend(s.pos.z);
+            }
+        }
+    }
 }
 fn umbrella(f: &mut Frame, x: f32, y: f32, c: u32) {
+    if f.prop(true, "yard_umbrella", [x, y, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+        return;
+    }
     f.plain(true, [x, y, 0.0], [0.05, 0.05], 2.2, 0xd8d2c4);
     f.put(false, Shape::Hip, [x, y, 2.1], [1.5, 1.5], 0.65, SHEET, rgb(c), rgb(c));
+}
+/// A row of 3 m pieces of fence from one place to another, squeezed a little to fit.
+fn row(f: &mut Frame, name: &str, from: Vec2, to: Vec2, h: f32, c: [u8; 4]) -> bool {
+    let d = to - from;
+    let n = (d.length() / 3.0).round().max(1.0);
+    (0..n as i32).all(|k| {
+        let p = from + d * ((k as f32 + 0.5) / n);
+        f.prop(false, name, [p.x, p.y, 0.0], d.to_angle() - PI * 0.5, vec3(1.0, d.length() / n / 3.0, h), c)
+    })
+}
+/// Fence round the plot, open at the front.
+fn border(f: &mut Frame, a: f32, b: f32, name: &str, h: f32, c: [u8; 4]) -> bool {
+    let p = [vec2(a, b * 0.2), vec2(a, b), vec2(-a, b), vec2(-a, -b), vec2(a, -b), vec2(a, -b * 0.2)];
+    p.windows(2).all(|w| row(f, name, w[0], w[1], h, c))
 }
 /// Posts and two rails round the plot, open at the front.
 fn fence(f: &mut Frame, a: f32, b: f32, c: u32, h: f32) {
