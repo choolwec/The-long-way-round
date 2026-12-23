@@ -402,10 +402,23 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             let dirt = level <= 1;
             slab(&mut f, PITCH, if dirt { 0x9a7450 } else { 0x4a6c30 }, 0xdcdcd2);
             for s in [1.0f32, -1.0] {
+                if f.prop(false, if dirt { "yard_goal_wood" } else { "yard_goal" }, [0.0, s * b * 0.9, 0.0], -s * PI * 0.5, Vec3::ONE, WHITE) {
+                    continue;
+                }
                 for q in [1.0f32, -1.0] {
                     f.plain(true, [q * 1.9, s * b * 0.9, 0.0], [0.06, 0.06], 2.1, 0xf2f2ee);
                 }
                 f.plain(true, [0.0, s * b * 0.9, 2.1], [1.95, 0.06], 0.1, 0xf2f2ee);
+            }
+            if !dirt && a > 12.0 {
+                let c = BRIGHT[q.below(7)];
+                for (sx, sy) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                    let p = vec2(sx * (a - 0.3), sy * b * 0.62);
+                    f.prop(true, "yard_floodlight", [p.x, p.y, 0.0], (-p).to_angle(), Vec3::ONE, WHITE);
+                }
+                for sy in [1.0f32, -1.0] {
+                    f.prop(false, "yard_small_stand", [-a + 0.4, sy * 3.6, 0.0], 0.0, Vec3::ONE, rgb(c));
+                }
             }
             if r.chance(0.75) {
                 for k in 0..14 {
@@ -493,9 +506,18 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             for i in 0..3 {
                 for j in 0..5 {
                     let n = r.int(0, 4);
+                    let (px, py) = ((i as f32 - 1.0) * 7.0, (j as f32 - 2.0) * 3.4 + (i % 2) as f32 * 0.5);
+                    if n == 0 {
+                        // Something small in the gaps.
+                        let name = ["yard_forklift", "yard_pallets", ""][q.below(3)];
+                        f.prop(false, name, [px + q.range(-1.5, 1.5), py, 0.0], if name == "yard_pallets" { PI * 0.5 } else { q.below(2) as f32 * PI }, Vec3::ONE, rgb(0xd9a32a));
+                    }
                     for k in 0..n {
                         let c = rgb([0xb0452f, 0x2f6a9a, 0x3f8a5a, 0xc08a2f, 0x7a7a7a, 0x9a3f5a, 0x1f6f7f, 0xd8d4c8][r.below(8)]);
-                        f.put(false, Shape::Box, [(i as f32 - 1.0) * 7.0, (j as f32 - 2.0) * 3.4 + (i % 2) as f32 * 0.5, k as f32 * 2.6], [3.05, 1.22], 2.55, SHEET, c, c);
+                        if f.prop(true, "yard_container", [px + q.range(-0.06, 0.06), py + q.range(-0.05, 0.05), k as f32 * 2.56], q.below(2) as f32 * PI, Vec3::ONE, c) {
+                            continue;
+                        }
+                        f.put(false, Shape::Box, [px, py, k as f32 * 2.6], [3.05, 1.22], 2.55, SHEET, c, c);
                     }
                 }
             }
@@ -515,6 +537,9 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                 }
                 let c = rgb([0xdadcd8, 0xc4c8c4, 0xb8a890][r.below(3)]);
                 let (w, h) = (r.range(2.6, 4.0), r.range(5.0, 10.0));
+                if f.prop(true, "yard_tank", [px, py, 0.0], q.below(4) as f32 * PI * 0.5, vec3(w / 3.0, w / 3.0, h / 7.0), c) {
+                    continue;
+                }
                 f.put(false, Shape::Drum, [px, py, 0.0], [w, w], h, PLAIN, c, c);
                 f.plain(true, [px + w, py, 0.0], [0.12, 0.35], h + 0.9, 0x7a8088);
             }
@@ -536,33 +561,53 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Heaps => {
             slab(&mut f, PLOT, 0x9a8a70, 0x9a8a70);
+            // An excavator takes the place of one of the middle heaps.
+            let dig = if q.chance(0.6) { q.below(2) } else { 9 };
             for i in 0..2 {
                 for j in 0..3 {
                     let c = rgb([0xc8a86a, 0x8a8a88, 0x6a4a3a, 0xb0683a, 0x4a4a4c][r.below(5)]);
                     let s = r.range(2.2, 3.8);
+                    let (px, py) = ((i as f32 - 0.5) * 9.6, (j as f32 - 1.0) * 8.6);
+                    if (i, j) == (dig, 1) && f.prop(false, "yard_excavator", [px, py - 0.4, 0.0], PI * 0.5, Vec3::ONE, WHITE) {
+                        continue;
+                    }
+                    if f.prop(true, "yard_heap", [px, py, 0.0], q.range(0.0, 6.28), vec3(s / 3.0, s / 3.0, s / 3.0), c) {
+                        continue;
+                    }
                     f.put(false, Shape::Hip, [(i as f32 - 0.5) * 9.6, (j as f32 - 1.0) * 8.6, 0.0], [s, s * 1.05], s * 0.75, THATCH, c, c);
                 }
             }
-            for _ in 0..3 {
-                f.plain(true, [r.range(-a, a) * 0.8, r.range(-b, b) * 0.85, 0.0], [0.6, 0.6], r.range(0.6, 1.6), 0xb08a58);
+            for k in 0..3 {
+                let (px, py, h) = (r.range(-a, a) * 0.8, r.range(-b, b) * 0.85, r.range(0.6, 1.6));
+                let (sx, sy) = ([1.0, -1.0, 1.0][k], [1.0, 1.0, -1.0][k]);
+                if !f.prop(false, "yard_pallets", [sx * (a - 1.4), sy * 4.3, 0.0], q.range(-0.2, 0.2), Vec3::ONE, WHITE) {
+                    f.plain(true, [px, py, 0.0], [0.6, 0.6], h, 0xb08a58);
+                }
             }
         }
         Substation => {
             slab(&mut f, PLOT, 0xa8a298, 0xa8a298);
-            fence(&mut f, a, b, 0x8a9094, 2.0);
+            if !border(&mut f, a, b, "yard_mesh_fence", 1.0, WHITE) {
+                fence(&mut f, a, b, 0x8a9094, 2.0);
+            }
             for i in 0..2 {
                 for j in 0..3 {
                     let (px, py) = ((i as f32 - 0.5) * 7.0, (j as f32 - 1.0) * 6.0);
+                    if f.prop(true, "yard_transformer", [px, py, 0.0], if i == 0 { PI } else { 0.0 }, Vec3::ONE, WHITE) {
+                        continue;
+                    }
                     f.plain(false, [px, py, 0.0], [1.2, 1.5], 2.6, 0x7d8a86);
                     for q in 0..3 {
                         f.put(true, Shape::Drum, [px, py - 0.9 + q as f32 * 0.9, 2.6], [0.16, 0.16], 1.2, PLAIN, rgb(0x6a4030), rgb(0x6a4030));
                     }
                 }
             }
-            for s in [1.0f32, -1.0] {
-                f.plain(false, [0.0, s * b * 0.8, 0.0], [0.25, 0.25], 9.0, 0x9aa0a4);
+            if !f.prop(true, "yard_pylon", [0.0; 3], 0.0, Vec3::ONE, WHITE) {
+                for s in [1.0f32, -1.0] {
+                    f.plain(false, [0.0, s * b * 0.8, 0.0], [0.25, 0.25], 9.0, 0x9aa0a4);
+                }
+                f.plain(false, [0.0, 0.0, 8.6], [0.15, b * 0.84], 0.3, 0x9aa0a4);
             }
-            f.plain(false, [0.0, 0.0, 8.6], [0.15, b * 0.84], 0.3, 0x9aa0a4);
         }
         Farm => {
             slab(&mut f, PLOT, 0xa88a5e, 0xa88a5e);
@@ -640,19 +685,29 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         Fuel => {
             slab(&mut f, PLOT, 0x7f7c76, 0x7f7c76);
             let c = BRIGHT[r.below(7)];
-            f.put(false, Shape::Box, [2.6, 0.0, 4.8], [4.6, 8.0], 0.9, PLAIN, rgb(c), rgb(c));
-            f.plain(false, [2.6, 0.0, 4.75], [4.65, 8.05], 0.3, 0xf0ece4);
+            let roof = f.prop(true, "yard_fuel_canopy", [2.6, 0.0, 0.0], 0.0, Vec3::ONE, rgb(c));
+            if !roof {
+                f.put(false, Shape::Box, [2.6, 0.0, 4.8], [4.6, 8.0], 0.9, PLAIN, rgb(c), rgb(c));
+                f.plain(false, [2.6, 0.0, 4.75], [4.65, 8.05], 0.3, 0xf0ece4);
+            }
             for s in [1.0f32, -1.0] {
-                f.plain(false, [2.6, s * 5.0, 0.0], [0.25, 0.25], 4.8, 0xd8d8d4);
-                for q in [1.8f32, 5.0] {
-                    f.plain(true, [2.6, s * q, 0.0], [0.4, 0.55], 1.7, c);
+                if !roof {
+                    f.plain(false, [2.6, s * 5.0, 0.0], [0.25, 0.25], 4.8, 0xd8d8d4);
+                }
+                if !f.prop(false, "yard_pumps", [2.6, s * 4.0, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                    for q in [1.8f32, 5.0] {
+                        f.plain(true, [2.6, s * q, 0.0], [0.4, 0.55], 1.7, c);
+                    }
                 }
                 bays.push((world(5.0, s * 4.0, 0.02), side));
                 bays.push((world(0.2, s * 4.0, 0.02), side));
             }
             f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
-            f.plain(false, [a - 1.0, b - 1.5, 0.0], [0.2, 0.9], 6.5, 0xd8d8d4);
-            f.plain(false, [a - 1.0, b - 1.5, 4.4], [0.25, 1.3], 2.4, c);
+            // The sign stands across the road, so that drivers see it.
+            if !f.prop(true, "yard_price_sign", [a - 1.0, b - 1.5, 0.0], PI * 0.5, Vec3::ONE, rgb(c)) {
+                f.plain(false, [a - 1.0, b - 1.5, 0.0], [0.2, 0.9], 6.5, 0xd8d8d4);
+                f.plain(false, [a - 1.0, b - 1.5, 4.4], [0.25, 1.3], 2.4, c);
+            }
             for _ in 0..r.int(1, 4) {
                 let (py, d) = (r.range(-7.0, 7.0), any(r));
                 life(-3.4, py, Life::Stand, d);
@@ -660,9 +715,21 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Courts => {
             slab(&mut f, COURT, 0x3f7f8a, 0xf2f2ee);
-            fence(&mut f, a, b, 0x5f7a6a, 2.6);
+            if !border(&mut f, a, b, "yard_mesh_fence", 1.3, WHITE) {
+                fence(&mut f, a, b, 0x5f7a6a, 2.6);
+            }
+            let ball = q.below(3);
             for s in [1.0f32, -1.0] {
-                f.plain(true, [0.0, s * b * 0.5, 0.0], [a * 0.7, 0.04], 1.0, 0xe8e8e2);
+                // Tennis on both courts, or basketball on one of them.
+                let detail = if ball == 0 && s > 0.0 {
+                    let c = BRIGHT[q.below(7)];
+                    [1.0f32, -1.0].iter().all(|t| f.prop(false, "yard_hoop", [0.0, s * b * 0.5 + t * b * 0.38, 0.0], -t * PI * 0.5, Vec3::ONE, rgb(c)))
+                } else {
+                    f.prop(false, "yard_net", [0.0, s * b * 0.5, 0.0], PI * 0.5, Vec3::ONE, WHITE)
+                };
+                if !detail {
+                    f.plain(true, [0.0, s * b * 0.5, 0.0], [a * 0.7, 0.04], 1.0, 0xe8e8e2);
+                }
                 for q in [1.0f32, -1.0] {
                     let px = r.range(-3.0, 3.0);
                     life(px, s * b * 0.5 + q * 5.5, Life::Stand, side * -q);
