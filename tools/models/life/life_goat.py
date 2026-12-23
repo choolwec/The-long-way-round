@@ -38,7 +38,9 @@ def goat(full):
 
 far = Kit()
 ring = lambda x, z, b, h: [(x, 0, z + h), (x, b, z), (x, 0, z - h), (x, -b, z)]
-far.loft([ring(-0.40, 0.53, 0.05, 0.08), ring(-0.15, 0.48, 0.14, 0.16), ring(0.24, 0.51, 0.10, 0.15)], "body", 0xd9d4cc)
+far.loft([ring(-0.40, 0.53, 0.05, 0.08), ring(-0.22, 0.49, 0.13, 0.15)], "body", 0xd9d4cc)
+far.loft([ring(-0.22, 0.49, 0.13, 0.15), ring(0.02, 0.48, 0.135, 0.16)], "body", 0x7a6a5c, caps=False)
+far.loft([ring(0.02, 0.48, 0.135, 0.16), ring(0.24, 0.51, 0.10, 0.15)], "body", 0xd0c9c0)
 far.tube((0.20, 0, 0.54), (0.41, 0, 0.76), 0.09, "body", 0xd0cac2, sides=3, r2=0.05, caps=False)
 far.tube((0.39, 0, 0.78), (0.56, 0, 0.64), 0.055, "body", 0xb5aca2, sides=3, r2=0.03)
 for x, y in ((0.25, 0.07), (0.19, -0.07), (-0.35, 0.07), (-0.28, -0.07)):

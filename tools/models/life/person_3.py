@@ -1,12 +1,12 @@
 """A woman dressed for the office, with a bag on her shoulder and her braids in a bun."""
 from people import *
 
-TONE, SKIRT, SHOES, BAG = 0x966749, 0x36405a, 0x1c1a1d, 0x8a5730
+TONE, SKIRT, SHOES, BAG = 0xa57251, 0x36405a, 0x1c1a1d, 0x8a5730
 H = (0.024, 1.624)
 
 
 def woman(full):
-    m, p = Kit(), Pose(wide=0.158, stride=0.72, arms=0.8, hip=0.078)
+    m, p = Kit(), Pose(wide=0.158, stride=0.62, arms=0.8, hip=0.078)
     # The left hand holds the strap.
     p.elbow[1], p.wrist[1] = Vector((-0.050, 0.262, 1.120)), Vector((0.115, 0.215, 1.225))
     x, z = H

@@ -15,11 +15,13 @@ def cow(full, poll=(1.00, 0, 1.27), pitch=0.88, step=0.07, pied=None, points=0.6
     a, b = Vector((0.46, 0, 1.07)), poll + turn @ Vector((-0.02, 0, -0.045))
     mid = a.lerp(b, 0.5) + Vector((0, 0, 0.02))
     neck = limb([a, mid, b], [0.200, 0.135, 0.100], 0.05)
-    flap = ball(tuple(a.lerp(b, 0.30) + Vector((0.02, 0, -0.20))), (0.27, 0.026, 0.19), Euler((0, 0.25, 0)).to_matrix())
+    down = Vector((0.35, 0, -1)).normalized() if poll.z > 0.9 else Vector((-0.2, 0, -1)).normalized()
+    fold = limb([a.lerp(b, 0.92) + down * 0.075, a.lerp(b, 0.62) + down * 0.150, a.lerp(b, 0.30) + down * 0.255, Vector((0.50, 0, 0.690))], [0.040, 0.075, 0.105, 0.080], 0.08)
+    flap = lambda p: fold(p * np.array((1, 3.4, 1), np.float32)) * 0.6
     # The face, along its own axis.
     face = join(0.05, ball((0.035, 0, -0.045), (0.115, 0.098, 0.090)), cone((0.06, 0, -0.055), (0.335, 0, -0.050), 0.086, 0.056), ball((0.335, 0, -0.052), (0.055, 0.068, 0.058)), mirrored(ball((0.10, 0.066, -0.015), 0.030)))
     f = join(0.09, trunk, neck)
-    f = join(0.06, f, flap)
+    f = join(0.045, f, flap)
     # Legs: the front pair a little apart, the hind pair the other way.
     feet = []
     legs = []

@@ -2,12 +2,12 @@
 this one and the other team `person`, where four gave them handbags and backpacks."""
 from people import *
 
-TONE, SHORTS, SHOES, SOCKS = 0x7a4d33, 0x39415c, 0xb9b3a6, 0xc9c4b8
+TONE, SHORTS, SHOES, SOCKS = 0x8a583b, 0x39415c, 0xb9b3a6, 0xc9c4b8
 H = (0.024, 1.624)
 
 
 def player(full):
-    m, p = Kit(), Pose(wide=0.176, stride=1.0, arms=1.2, hip=0.086)
+    m, p = Kit(), Pose(wide=0.176, stride=0.9, arms=1.2, hip=0.086)
     hair = dict(thick=0.004 if full else 0.011, line=0.024)
     head(m, H, TONE, 800 if full else 92, full, hide=grown(crop(H, **hair), -0.004))
     short_hair(m, H, 260 if full else 44, full, TONE, fade=0.055, **hair)

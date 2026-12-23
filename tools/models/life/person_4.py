@@ -1,12 +1,12 @@
 """A young man in a loose T-shirt and jeans, with a backpack."""
 from people import *
 
-TONE, JEANS, PACK, TRIM, SOLE = 0x70462f, 0x496789, 0x394249, 0x2f7a72, 0xd9d6cc
+TONE, JEANS, PACK, TRIM, SOLE = 0x805238, 0x496789, 0x394249, 0x2f7a72, 0xd9d6cc
 H = (0.024, 1.624)
 
 
 def youth(full):
-    m, p = Kit(), Pose(wide=0.172, stride=1.0, arms=1.05, hip=0.084)
+    m, p = Kit(), Pose(wide=0.172, stride=0.85, arms=1.05, hip=0.084)
     hair = dict(thick=0.007 if full else 0.013, top=0.022, line=0.022)
     head(m, H, TONE, 800 if full else 90, full, hide=grown(crop(H, **hair), -0.004))
     short_hair(m, H, 300 if full else 44, full, TONE, fade=0.075, **hair)
