@@ -62,7 +62,8 @@ def build(fine):
         m.tube((x, y, 0), (x, y, top), 0.045, "metal", 0x6d7478, sides=k)
     # A blank board, helmets' colour bands, and a lamp.
     m.box((x0 - 0.03, -0.9, top + 2.3), (0.05, 1.7, 0.3), "matte", 0xc99a30)
-    m.occlude(reach=1.2, strength=0.5)
+    # The big plain faces of the middle level would take the dark of their corners all over.
+    m.occlude(reach=1.2, strength=0.5 if fine else 0.12)
     grime(m, foot=0.25, high=0.7)
     for z in (0.2, top):
         m.box((W / 2 + 0.1, 2.0, z + 2.35), (0.14, 0.24, 0.1), "lamp", 0xffe8bc)

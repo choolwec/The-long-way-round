@@ -162,6 +162,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     parapet(f, [0.0, 0.0], d * 0.84, w * 0.84, h, stone);
                 }
                 parapet(f, [0.0, 0.0], d * 0.55, w * 0.55, h * 1.12, stone);
+                units(f, [d * 0.7, 0.0], [0.5, w * 0.3], h, 4, own);
                 f.prop(true, "centre_dishes", [d * 0.2, -w * 0.18, h * 1.12], 0.0, Vec3::ONE, NONE);
                 if !f.prop(true, "centre_mast", [-d * 0.2, w * 0.2, h * 1.12], 0.0, vec3(1.3, 1.3, h * 0.13 / 12.0), NONE) {
                     f.plain(false, [0.0, 0.0, h * 1.12], [0.12, 0.12], h * 0.12, 0xc9ccd0);
