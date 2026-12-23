@@ -52,7 +52,10 @@ Asked for on 23/12/2026: an in-depth round of testing, fixes and improvements, a
 - [x] Settings wording about 10,000 vehicles (`crates/app/src/ui/windows.rs`)
 - [x] random actions again on the merged version: 3,000 in each of four cities, and in the busiest 3 runs of 800, no faults; 83 tests pass
 - [x] speed of the merged version, both cities: 54 to 79 frames a second, about 4 lower than 2.2.0. The default stays at 720 lines
-- [ ] win back about 1 ms in the main drawing pass (see `PERFORMANCE.md`): a first saving is in, and must be measured **on the laptop**
+- [x] win back speed in the main drawing pass: measured on the laptop at f475679, 60 to 64 frames a second in the busy city (see `PERFORMANCE.md`)
 - [x] version number 2.3.0, news, manual cover and `package/How to start.txt`
-- [ ] installer and portable zip, **on the laptop**, once the speed is right. Files that carry the number: `Cargo.toml`, `Cargo.lock`, `package/installer/game.nsi`, `docs/manual/manual.html`
+- [x] installer (44 MB) and portable zip (58 MB), built on the laptop from f475679; 84 tests pass on Windows; silent install, run and removal worked, but see the next line
+- [ ] the first removal stopped with code 2, and a second one minutes later succeeded. Cause not found; perhaps the program file was still in use
+- [ ] **laptop only:** a quiet run of `--bench` on the two-year city, as other programs disturbed the last one
+- [ ] merge to `main`, when the owner agrees
 - [x] the honest answer, with pictures from `docs/testing/pictures`

@@ -200,3 +200,22 @@ Merge by merge on the laptop (busy city, one run of 5 s a view, so 0.3 ms may be
 | e59ecc8 | trees over 1.1 km away have about half the triangles | 2.47 million, 1,857 |
 
 Together with the first, that is 10 percent fewer triangles and 8 percent fewer draws than 4935acb in the high view. Pictures before and after were compared in eight views, and the trees also enlarged four times; no difference was seen.
+
+**On the laptop, 23/12/2026** (busy city, 720 lines, frames a second):
+
+| | f6407be | f475679 |
+|---|---|---|
+| High | 60 | 64 |
+| Street | 60 | 61 |
+| High, 4x | 59 | 62 |
+| Street, 4x | 60 | 61 |
+| High, night | 56 | 61 |
+| Street, night | 59 | 60 |
+| High, rain | 60 | 62 |
+| Street, rain | 61 | 62 |
+
+At f475679 the main drawing pass takes 6.2 ms high and 6.7 ms in a street. Balanced gives 58 and Look first 52 to 55, so the default stays at 720 lines. Version 2.3.0 was built from this commit.
+
+Two years: 56 to 61 in one full run, and 50 to 60 in the street views in a second one, where 6b82c1d gave 46 to 65. Other programs were using the processor, so these figures are not to be trusted and need a quiet run. f6407be gave 60 to 63 there earlier.
+
+Since 6b82c1d the largest cost came from the second merges of towers, trees and yards together: about 0.65 ms high and 0.4 ms in a street.
