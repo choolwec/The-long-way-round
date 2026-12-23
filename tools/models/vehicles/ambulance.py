@@ -77,19 +77,18 @@ class Ambulance(Van):
                 k.box(self.skin.back(0.72 * s, 2.16, 0.02), (0.07, 0.30, 0.11), "siren", col)
             k.box(top(-2.0, 0, 0.03), (0.72, 0.9, 0.09), "matte", 0xd4d2cc)
 
-    far_lamp = (0.56, 0.78)
-    far_grid = ([1.2, 2.2, 2.6], 1, [0.80, 1.14, 1.95])
+    far_back, far_grille = (0.82, 1.30, 1.92), False
 
-    def far_look(self, c, n):
-        if n.x > 0.4 and 1.1 < c.z < 1.96 and c.x < 2.3 or abs(n.y) > 0.8 and 1.15 < c.z < 1.9 and c.x > 0.6:
-            return "glass", GLASS
-        return ("matte", 0xd4523a) if 0.80 < c.z < 1.14 and n.x < 0.4 else ("body", 0xffffff)
+    def far_paint(self, h, P):
+        super().far_paint(h, P)
+        c = self.cab_window
+        self.far_glass = [[(self.quarter[0][0], c[0][1]), (-0.30, 1.22), (-0.30, 1.84), c[3]]]
+        red = ("matte", 0xd0482f)  # The red band and the chequers under it run together at this distance.
+        h.side([(2.08, 0.80), (1.98, 1.14), (-2.99, 1.14), (-2.99, 0.80)], *red, 0.014)
 
-    def far_more(self, k, skin):
-        z = skin.top(0.62, 0).z
+    def far_more(self, h):
         for s, col in ((1, 0xd81f1f), (-1, 0x1f46dc)):
-            k.box((0.62, 0.40 * s, z + 0.12), (0.30, 0.74, 0.22), "siren", col)
-        patch(k, skin, "back", [(-0.8, 1.3), (0.8, 1.3), (0.76, 1.9), (-0.76, 1.9)], "glass", GLASS, 0.02)
+            h.lid(0.46, 0.78, 0.76, 2.42, 2.64, "siren", col, y=0.38 * s, open=((0, -s),))
 
 
 if __name__ == "__main__":

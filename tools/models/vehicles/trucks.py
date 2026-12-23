@@ -1,5 +1,5 @@
 """Cab and chassis for the heavy vehicles: lorry, tanker, recovery truck and their variants."""
-from carkit import *
+from shell import *
 
 FRAME = 0x2c2e30
 
@@ -128,21 +128,26 @@ class Cab:
 def place(cab, q, at, size=1.0):
     """Cab and its small parts at a place."""
     k, small, skin = cab.build(q)
+    if q == 1:
+        k = lighten(finish(k), 300)
     s = (size, size, size)
     return Kit().join(finish(k), at=at, size=s), Kit().join(small, at=at, size=s)
 
 
-def far_cab(cab, k, x, size=1.0):
-    cab.corner *= 0.25  # Only two corners across: keep them where the middle of the nose is.
-    s = hull(((-cab.deep, 0), (-cab.wide, cab.wide), (cab.z0, cab.z1)), ([-0.5], 1, [cab.glass_low, cab.glass_high]), 0.1, 0, cab.shape)
-    zones(s, lambda c, n: ("glass", GLASS) if cab.glass_low < c.z < cab.glass_high and (n.x > 0.4 or abs(n.y) > 0.8 and c.x > -cab.deep) else ("body", 0xffffff))
-    skin = Skin(s)
-    t = finish(s, cab.z0 + 0.1)
-    l0, l1 = cab.lamp_z
-    for sd in (1, -1):
-        patch(t, skin, "front", [(0.60 * sd, l0), (1.0 * sd, l0), (1.0 * sd, l1), (0.60 * sd, l1)], "headlamp", HEAD, 0.03)
-        patch(t, skin, "front", [(0.98 * sd, l0), (1.12 * sd, l0), (1.12 * sd, l1), (0.98 * sd, l1)], "indicatorleft" if sd > 0 else "indicatorright", AMBER, 0.04)
-    return k.join(t, at=(x, 0, 0), size=(size,) * 3)
+def far_cab(cab, k, x, size=1.0, back=True):
+    """The cab for the far version, 34 triangles or so. back: its back wall is seen."""
+    lo, up, f = cab.glass_low, cab.glass_high, cab.front
+    D, (l0, l1) = -cab.deep, cab.lamp_z
+    h = Shell(lambda x, z: cab.side(z), 0.55)
+    b = cab.corner * 1.2
+    P = [(f(cab.z0) + 0.02, cab.z0, b), (0.0, lo, b), (f(up) - b * 0.3, up + 0.05), (f(cab.z1 - 0.05), cab.z1 + 0.02), (D, cab.z1 + 0.02), (D, cab.z0)]
+    h.across(*P[:2]).across(P[1], P[2], mat="glass", col=GLASS).across(*P[2:6 if back else 5])
+    h.side(P)
+    h.side([(-0.20, lo), (-1.52 if cab.deep > 1.96 else D + 0.42, lo), (-1.52 if cab.deep > 1.96 else D + 0.42, up), (f(up) - 0.22, up)], "glass", GLASS, 0.014)
+    (y0, z0), (y1, z1) = cab.grille[0], cab.grille[2]
+    h.end(0.014, [(y0, z0), (-y0, z0), (y1, z1), (-y1, z1)], "matte", 0x1c1e20)
+    h.lamps(0.008, (0.62, 1.16, l0, l1), (0.96, 1.16, l0, l1), None, None, None, b)
+    return k.join(h.k, at=(x, 0, 0), size=(size,) * 3)
 
 
 def frame(k, x0, x1, z, q, wide=0.42):
@@ -186,6 +191,12 @@ def mudguard(k, x, y, r, half, q, z):
     n = 8 if q == 2 else 4
     for s in (1, -1):
         a = [(x + r * math.cos(t), z + r * math.sin(t)) for t in (math.pi * (0.06 + 0.88 * i / n) for i in range(n + 1))]
+        if q != 2:  # Only its top and its outer edge.
+            for (x0, z0), (x1, z1) in zip(a, a[1:]):
+                for (y0, h0), (y1, h1) in (((y - half, 0), (y + half, 0)), ((y + half, 0), (y + half, -0.05))):
+                    p = [(x0, y0 * s, z0 + h0), (x0, y1 * s, z0 + h1), (x1, y1 * s, z1 + h1), (x1, y0 * s, z1 + h0)]
+                    k.face(p if s > 0 else p[::-1], "matte", BLACK)
+            continue
         rows = [[(px, (y - half) * s, pz), (px, (y + half) * s, pz), (px, (y + half) * s, pz - 0.03), (px, (y - half) * s, pz - 0.03)] for px, pz in a]
         k.loft(rows, "matte", BLACK)
 

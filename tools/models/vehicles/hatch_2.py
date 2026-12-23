@@ -46,6 +46,7 @@ class OldHatch(Car):
     shirt = 0xb5543c
     driver_at = (0.14, -0.36, 0.48)
     dirt = 1.2
+    far_pillar = -0.41
 
     def more(self, k, q):
         if q != 2:

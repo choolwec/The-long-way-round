@@ -69,16 +69,15 @@ class Taxi(Van):
         else:
             k.box((-0.50, -0.25, z + 0.13), (0.62, 0.62, 0.26), "matte", 0xc9b27c)
 
-    far_grid = ([1.0, 1.95, 2.35], 1, [1.13, 1.2, 1.86])
+    far_glass = [[(1.77, 1.20), (-2.46, 1.20), (-2.42, 1.83), (1.09, 1.83)]]
+    far_back, far_top = (0.78, 1.24, 1.84), ("matte", WHITE)
 
-    def far_look(self, c, n):
-        if 1.2 < c.z < 1.86 and (abs(n.y) > 0.8 and c.x < 1.9 or n.x < -0.8) or n.x > 0.4 and 1.1 < c.z < 1.95 and c.x < 2.1:
-            return "glass", GLASS
-        return ("matte", WHITE) if c.z > 1.13 else ("body", 0xffffff)
+    def far_paint(self, h, P):
+        h.side(P[:3] + P[6:]).side(P[2:7], "matte", WHITE)
 
-    def far_more(self, k, skin):
-        k.box((-1.95, 0, 2.42), (0.55, 1.15, 0.36), "matte", 0x7a7a72, top=(0.8, 0.8))
-        k.box((-1.0, 0, 2.38), (1.35, 1.2, 0.26), "matte", 0xa8785a, top=(0.8, 0.8))
+    def far_more(self, h):
+        h.lid(-2.25, -1.25, 1.20, 2.20, 2.68, "matte", 0x7a6a62, top=(0.85, 0.8))
+        h.lid(-1.25, 0.25, 1.15, 2.20, 2.50, "matte", 0xb39a74, top=(0.9, 0.85), open=((-1, 0),))
 
 
 if __name__ == "__main__":

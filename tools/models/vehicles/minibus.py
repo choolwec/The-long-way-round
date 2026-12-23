@@ -1,5 +1,5 @@
 """Shared taxi: a boxy, high-roofed van in blue and white. Replaces the built-in minibus."""
-from carkit import *
+from shell import *
 
 WHITE = 0xf1efe8
 L, W, Z0, Z1 = 2.75, 0.95, 0.27, 2.24
@@ -161,6 +161,8 @@ def cabin(k, skin):
 
 def build(q):
     main, skin, whole = body(q)
+    if q == 1:
+        main = lighten(finish(main, 0.45), 880)
     wheels(main, WHEELS, wheel(R, 0.10, q, "steel", 0.62, 0xc9ccce, dish=0.3), 0.845, R)
     finish(main, 0.45).occlude(0.6, reach=0.9)
     k = Kit()  # Small parts are shaded by themselves, or they would leave smears on the large panels.
@@ -177,19 +179,19 @@ def build(q):
 
 
 def far():
-    global BOW
-    BOW = 0.04  # Only two corners across: keep them where the middle of the nose is.
-    s = hull(((-L, L), (-W, W), (Z0, Z1)), ([1.8, 2.5], 1, [0.95, 1.2, 1.9]), 0.1, 0, shape)
-
-    def look(c, n):
-        if 1.2 < c.z < 1.9 and (abs(n.y) > 0.8 and c.x < 1.9 or n.x < -0.8 or n.x > 0.5):
-            return "glass", GLASS
-        return ("matte", WHITE) if 0.95 < c.z < 1.2 and n.x < 0.5 else ("body", 0xffffff)
-    skin = Skin(s)
-    k = finish(zones(s, look), 0.4)
-    lamps_far(k, skin, (0.4, 0.8, 0.72, 0.97), (0.76, 0.92, 0.72, 0.97), (0.74, 0.92, 0.78, 1.3), (0.74, 0.92, 0.98, 1.12))
-    wheels(k, WHEELS, wheel(R, 0.10, 0), 0.86, R)
-    return k.occlude(0.4, reach=0.9)
+    """60 to 90 triangles."""
+    h = Shell(lambda x, z: SIDE(z) * (1 - 0.05 * smooth(1.7, 2.75, x)), 0.45)
+    P = [(2.68, 0.29, 0.17), (2.74, 1.05, 0.17), (2.02, 1.95), (1.60, 2.22), (-2.58, 2.20), (-2.73, 1.03), (-2.68, 0.29)]
+    h.across(*P[:2]).across(P[1], P[2], mat="glass", col=GLASS).across(*P[2:5]).across(P[4], P[5], mat="matte", col=WHITE).across(*P[5:])
+    h.side([P[0], P[1], P[5], P[6]]).side(P[1:6], "matte", WHITE)
+    h.side([(2.10, 1.21), (-2.46, 1.21), (-2.42, 1.89), (1.70, 1.89)], "glass", GLASS, 0.014)
+    h.side([(2.45, 0.86), (-2.71, 0.86), (-2.71, 0.95), (2.45, 0.95)], "matte", WHITE, 0.014)
+    h.end([-2.72, -2.72, -2.636, -2.636], [(-0.74, 1.24), (0.74, 1.24), (0.69, 1.88), (-0.69, 1.88)], "glass", GLASS)
+    h.end(2.752, [(-0.38, 0.74), (0.38, 0.74), (0.38, 0.95), (-0.38, 0.95)], "matte", BLACK)
+    h.lamps(2.74, (0.42, 0.90, 0.71, 0.97), (0.72, 0.90, 0.71, 0.97), -2.73, (0.72, 0.93, 0.78, 1.30), (0.72, 0.93, 0.93, 1.18), 0.17)
+    h.lid(-0.83, -0.17, 0.62, 2.22, 2.30, "body", 0xe4e4e4)
+    h.tyres(WHEELS, W, R, 0x7f8386)
+    return h.done(0.9)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 A body starts as a smooth closed skin (hull). Windows, lamps, grilles, wheel arches and shut lines are then cut out of it,
 so that every edge follows the curve of the panel. Side is +y (left) or -y (right, where the driver sits).
 """
-import os, sys
+import heapq, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from kit import *
 from mathutils import noise
@@ -216,6 +216,132 @@ def unseen(k, solid, deep=0.004):
     return k
 
 
+def lighten(k, most, slack=1.0):
+    """The same body with at most this many triangles, for the near version. Joins corners where the surface is flattest.
+    Outlines of windows, lamps, stripes and openings stay where they are: their corners only ever slide along them."""
+    bm = k.bm.copy()
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=3e-4)
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.verts.index_update()
+    layer = bm.loops.layers.float_color["col"]
+    P = [np.array(v.co, float) for v in bm.verts]
+    F, look = {}, {}
+    for i, f in enumerate(bm.faces):
+        F[i] = [v.index for v in f.verts]
+        look[i] = (f.material_index, tuple(round(x, 2) for x in f.loops[0][layer][:3]))
+    bm.free()
+    at = [set() for _ in P]
+    for i, f in F.items():
+        for v in f:
+            at[v].add(i)
+    edges = {}
+    for i, f in F.items():
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            edges.setdefault(tuple(sorted((f[a], f[b]))), []).append(i)
+
+    def normal(f, u=None, to=None):
+        a, b, c = [P[to] if v == u else P[v] for v in f]
+        return np.cross(b - a, c - a)
+    Q = [np.zeros((4, 4)) for _ in P]
+
+    def plane(n, p, w, vs):
+        q = np.append(n, -n @ p)
+        for v in vs:
+            Q[v] += np.outer(q, q) * w
+    for i, f in F.items():
+        n = normal(f)
+        a = np.linalg.norm(n)
+        if a > 1e-10:
+            plane(n / a, P[f[0]], a / 2 + 0.002, f)
+    line = lambda u, v: len(fs := [i for i in at[u] if v in F[i]]) != 2 or look[fs[0]] != look[fs[1]]
+    for (u, v), fs in edges.items():
+        if len(fs) != 2 or look[fs[0]] != look[fs[1]]:
+            d = P[v] - P[u]
+            for i in fs:
+                n = np.cross(d, normal(F[i]))
+                a = np.linalg.norm(n)
+                if a > 1e-10:
+                    plane(n / a, P[u], 0.15 * np.linalg.norm(d) + 0.002, (u, v))
+    near = lambda u: {v for i in at[u] for v in F[i]} - {u}
+
+    def cost(u, v):
+        p = np.append(P[v], 1.0)
+        return float(p @ (Q[u] + Q[v]) @ p) + 1e-7 * float(np.sum((P[u] - P[v]) ** 2))
+    heap = [(cost(a, b), a, b) for e in edges for a, b in (e, e[::-1])]
+    heapq.heapify(heap)
+    while len(F) > most and heap:
+        c, u, v = heapq.heappop(heap)
+        if not at[u] or not at[v] or v not in near(u):
+            continue
+        now = cost(u, v)
+        if now > c * 1.0001 + 1e-12:
+            heapq.heappush(heap, (now, u, v))
+            continue
+        if now > 0.004 * slack:
+            break
+        marked = [w for w in near(u) if line(u, w)]
+        if marked and (len(marked) != 2 or v not in marked):
+            continue
+        shared = [i for i in at[u] if v in F[i]]
+        if len(near(u) & near(v)) != len(shared):
+            continue
+        ok = True
+        for i in at[u]:
+            if i in shared:
+                continue
+            a, b = normal(F[i]), normal(F[i], u, v)
+            la, lb = np.linalg.norm(a), np.linalg.norm(b)
+            if lb < 1e-7 or la > 1e-7 and a @ b < 0.6 * la * lb:
+                ok = False
+                break
+        if not ok:
+            continue
+        for i in shared:
+            for w in F.pop(i):
+                at[w].discard(i)
+        for i in at[u]:
+            F[i] = [v if w == u else w for w in F[i]]
+            at[v].add(i)
+        at[u] = set()
+        Q[v] += Q[u]
+        for w in near(v):
+            heapq.heappush(heap, (cost(v, w), v, w))
+            heapq.heappush(heap, (cost(w, v), w, v))
+    out, new = Kit(), {}
+    for i, f in F.items():
+        vs = [new.get(v) or new.setdefault(v, out.bm.verts.new(P[v])) for v in f]
+        g = out.bm.faces.new(vs)
+        g.material_index = look[i][0]
+        for l in g.loops:
+            l[out.col] = (*look[i][1], 1.0)
+    return out
+
+
+_save = save
+
+
+def seen(k):
+    """Without the triangles that nobody can see: from every side and from above, but not from below."""
+    bmesh.ops.triangulate(k.bm, faces=k.bm.faces)
+    k.bm.normal_update()
+    tree = BVHTree.FromBMesh(k.bm, epsilon=0.0)
+    dirs = [Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))) for e, n in ((-0.03, 24), (0.12, 24), (0.4, 16), (0.75, 12), (1.15, 6)) for a in [(i + e) / n * math.tau for i in range(n)]] + [Vector((0, 0, 1))]
+    dead = []
+    for f in k.bm.faces:
+        a, b, c = [v.co for v in f.verts]
+        spots = [a * x + b * y + c * (1 - x - y) + f.normal * 0.002 for x, y in ((1 / 3, 1 / 3), (0.9, 0.05), (0.05, 0.9), (0.05, 0.05), (0.48, 0.48), (0.48, 0.04), (0.04, 0.48))]
+        if not any(d.dot(f.normal) > 0.01 and tree.ray_cast(p, d)[0] is None for d in dirs for p in spots):
+            dead.append(f)
+    bmesh.ops.delete(k.bm, geom=dead, context="FACES")
+    return k
+
+
+def save(group, name, close, near, far, smooth):
+    _save(group, name, close=close, near=seen(near), far=seen(far), smooth=smooth)
+
+
 # --- outlines and cutters ---
 def rounded(pts, r, n=3):
     """Rounds the corners of a flat outline. r: one radius or one for each corner."""
@@ -360,7 +486,7 @@ def grooves(solid, view, *outlines, wide=0.012, deep=None, col=0x0c0d0e):
 
 
 # --- parts ---
-def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25, sides=24):
+def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25, sides=24, hide=0.5):
     """A wheel about the origin with its outer face to +y. q: 0 far, 1 near, 2 close. half: half the width of the tyre."""
     k = Kit()
     turn = (-math.pi / 2, 0, 0)
@@ -371,18 +497,24 @@ def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25, s
     n = sides if q == 2 else 12
     R = r * rim
     if q == 1:
-        k.lathe([(r, -half), (r, half * 0.75), (R, half * 0.9)], "matte", RUBBER, turn=turn, sides=n)
+        # The tyre runs on the ground only below: what the arch hides is left out, so these wheels are not turned.
+        k.lathe([(r, -half), (r, half * 0.85)], "matte", RUBBER, turn=turn, sides=n)
+        bmesh.ops.delete(k.bm, geom=[f for f in k.bm.faces if f.calc_center_median().z > r * hide], context="FACES")
+        k.lathe([(r, half * 0.85), (R, half * 0.95)], "matte", RUBBER, turn=turn, sides=n)
         if style == "alloy":
-            k.lathe([(R, half * 0.85), (R * 0.88, half * 0.72)], "metal", col, turn=turn, sides=n)
-            k.lathe([(R * 0.88, half * 0.72), (0, half * 0.5)], "matte", BLACK, turn=turn, sides=6)
+            k.lathe([(R, half * 0.95), (0, half * 0.5)], "matte", BLACK, turn=turn, sides=6)
             for i in range(spokes):
                 a = i / spokes * math.tau + 0.3
                 c, s = math.cos(a), math.sin(a)
-                w = R * 0.17
-                k.face([(c * R * 0.95 - s * w, half * 0.76, s * R * 0.95 + c * w), (c * R * 0.95 + s * w, half * 0.76, s * R * 0.95 - c * w), (s * w * 0.9, half * 0.8, -c * w * 0.9), (-s * w * 0.9, half * 0.8, c * w * 0.9)], "metal", col)
+                w, u = R * (1.3 if spokes < 7 else 1.0) / spokes, R * 0.97
+                k.face([(c * u - s * w, half * 0.97, s * u + c * w), (c * u + s * w, half * 0.97, s * u - c * w), (s * w * 0.6, half * 0.9, -c * w * 0.6), (-s * w * 0.6, half * 0.9, c * w * 0.6)], "metal", col)
         else:
-            k.lathe([(R, half * 0.9), (R * 0.84, half * 0.35)], "metal", shade(col, 0.72), turn=turn, sides=n)
-            k.lathe([(R * 0.84, half * 0.35), (0, half * (0.5 + dish))], "metal", col, turn=turn, sides=n)
+            disc = Kit().lathe([(R, half * min(0.9, 0.9 + dish)), (0, half * max(-0.4, 0.5 + dish))], "metal", col, turn=turn, sides=n)
+            for f in disc.bm.faces:
+                for l in f.loops:  # Darker towards the edge, where the dish is deepest.
+                    l[disc.col] = (*shade(col, 1.0 if l.vert.co.length < R * 0.7 else 0.55), 1.0)
+            k.join(disc)
+        k.still = True
         return k
     tread = [(r * 0.9, -half), (r, -half * 0.8), (r, half * 0.72), (r * 0.965, half * 0.93), (r * 0.87, half), (R * 1.02, half * 0.86)]
     k.lathe(tread, "matte", RUBBER, turn=turn, sides=n)
@@ -424,7 +556,7 @@ def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25, s
 def wheels(k, places, w, y, r):
     """Puts copies of a wheel at each x on both sides, its middle at y."""
     for i, x in enumerate(places):
-        spin = i * 0.4
+        spin = 0 if hasattr(w, "still") else i * 0.4
         a = Kit().join(w, turn=(0, spin, 0))
         k.join(a, at=(x, y, r))
         k.join(a, at=(x, -y, r), size=(1, -1, 1))

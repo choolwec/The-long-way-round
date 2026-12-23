@@ -55,7 +55,8 @@ class Pickup(Car):
         a, b, w, z = self.BED
         low = cut(low, Kit().box(((a + b) / 2, 0, z + 1), (b - a, w * 2, 2), "matte", 0x55585b))
         # The gap between the cab and the bed.
-        low = cut(low, Kit().box((-0.80, 0, 1.3), (0.03, 3, 1.4), "matte", BLACK))
+        gap = Kit().box((-0.80, 0, 1.3), (0.03, 3, 1.4), "matte", BLACK) if q == 2 else both(Kit().box((-0.80, 1.0, 1.3), (0.03, 0.26, 1.4), "matte", BLACK))
+        low = cut(low, gap)
         return low, high
 
     def load(self, k, q):
@@ -107,12 +108,10 @@ class Pickup(Car):
         k.box((-2.13, 0, 1.10), (0.06, 1.5, 0.02), "matte", TRIM, bevel=0.007, steps=1)
         k.sweep([self.top.side(0.98, 1.06, -1, 0.0), (0.88, -0.86, 1.5), (0.78, -0.88, 1.9)], [0.008, 0.005, 0.003], "matte", BLACK, sides=4)
 
-    far_grid = ([-0.8, 0.95], 2, 1)
-
-    def far_more(self, k):
+    def far_more(self, h):
         a, b, w, z = self.BED
-        k.face([(a, -w, 1.10), (b, -w, 1.10), (b, w, 1.10), (a, w, 1.10)], "matte", 0x5a5650)
-        k.box((-1.6, 0, 1.12), (0.75, 1.1, 0.1), "matte", 0xb8b098)
+        h.k.face([(a, -w, 1.10), (b, -w, 1.10), (b, w, 1.10), (a, w, 1.10)], "matte", 0x4a4743)
+        h.lid(-1.98, -1.22, 1.15, 1.06, 1.22, "matte", 0xc4bb9f, top=(0.8, 0.8))
 
 
 if __name__ == "__main__":

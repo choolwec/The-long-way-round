@@ -18,7 +18,7 @@ def ring(x, k=1.0, n=28):
 
 def tank(k, small, q):
     hi = q == 2
-    n = 28 if hi else 14
+    n = 28 if hi else 12
     ends = [(X0 - 0.17, 0.35), (X0 - 0.13, 0.70), (X0 - 0.06, 0.92), (X0, 1.0)] if hi else [(X0 - 0.14, 0.55), (X0, 1.0)]
     front = [(X1 + (X0 - x), s) for x, s in reversed(ends)]
     cuts = [X0 + (X1 - X0) * i / 6 for i in range(1, 6)] if hi else [X0 + (X1 - X0) / 2]
@@ -47,7 +47,7 @@ def tank(k, small, q):
             for x in cuts:
                 small.tube((x, 0.36 * s, top), (x, 0.36 * s, top + 0.26), 0.014, "metal", 0xb0b4b7, sides=5)
     for x in (-4.4, -2.0, 0.2, 2.3):
-        small.lathe([(0.27, 0.0), (0.27, 0.10), (0.24, 0.15), (0, 0.17)] if hi else [(0.27, 0.0), (0.25, 0.14), (0, 0.17)], "metal", 0xc4c8cb, at=(x, 0, top + 0.04), sides=16 if hi else 7)
+        small.lathe([(0.27, 0.0), (0.27, 0.10), (0.24, 0.15), (0, 0.17)] if hi else [(0.27, 0.0), (0.25, 0.14), (0, 0.17)], "metal", 0xc4c8cb, at=(x, 0, top + 0.04), sides=16 if hi else 6)
         if hi:
             small.box((x, 0, top + 0.20), (0.40, 0.05, 0.04), "matte", 0x6a6e71)
     # Ladder at the back.
@@ -82,18 +82,20 @@ class TankerCab(LorryCab):
 
 
 def far_tank():
-    k = Kit()
-    k.loft([ring(X0 - 0.1, 0.8, 6), ring(X0 + 0.1, 1.0, 6), ring(X1 - 0.1, 1.0, 6), ring(X1 + 0.1, 0.8, 6)], "metal", 0xe2e5e7)
-    for s in (1, -1):
-        p = [(X0 + 0.1, 1.17 * s, 1.75), (X1 - 0.1, 1.17 * s, 1.75), (X1 - 0.1, 1.17 * s, 2.3), (X0 + 0.1, 1.17 * s, 2.3)]
-        k.face(p if s < 0 else p[::-1], "body", 0xffffff)
-    k.box((-1.05, 0, ZT + RZ + 0.04), (8.2, 0.6, 0.12), "matte", 0x55595c)
-    k.box((-0.9, 0, 0.90), (9.4, 1.7, 0.6), "matte", FRAME)
-    k.face([(X0 - 0.12, 0.57, 1.57), (X0 - 0.12, 0.07, 1.57), (X0 - 0.12, 0.07, 1.93), (X0 - 0.12, 0.57, 1.93)], "matte", ORANGE)
-    back_lamps(k, -5.66, 0.86, 0.88, 1)
-    far_cab(LorryCab(), k, L)
-    truck_wheels(k, 0, (-3.75, 4.6))
-    return finish(k, 0.3).occlude(0.4, reach=1.0)
+    """At most 110 triangles."""
+    h = Shell(lambda x, z: RY)
+    # An oval of eight sides, open below, with flat ends.
+    ov = [(RY * 0.62, ZT - RZ * 0.94), (RY, ZT - RZ * 0.42), (RY, ZT + RZ * 0.42), (RY * 0.55, ZT + RZ * 0.98)]
+    ov += [(-y, z) for y, z in reversed(ov)]
+    a, b = X0 - 0.10, X1 + 0.10
+    for (y0, z0), (y1, z1) in zip(ov, ov[1:]):
+        h.k.face([(a, y0, z0), (a, y1, z1), (b, y1, z1), (b, y0, z0)], "metal", 0xe2e5e7)
+    h.end(a, ov, "metal", 0xd2d5d8).end(b, ov, "metal", 0xd2d5d8)
+    h.side([(b - 0.1, ZT - 0.42), (b - 0.1, ZT + 0.10), (a + 0.1, ZT + 0.10), (a + 0.1, ZT - 0.42)], "body", 0xffffff, 0.015)
+    h.k.face([(a + 0.3, -0.31, ZT + RZ + 0.05), (b - 0.3, -0.31, ZT + RZ + 0.05), (b - 0.3, 0.31, ZT + RZ + 0.05), (a + 0.3, 0.31, ZT + RZ + 0.05)], "matte", 0x55595c)
+    h.end(a - 0.02, [(0.07, 1.57), (0.57, 1.57), (0.57, 1.93), (0.07, 1.93)], "matte", ORANGE)
+    far_under(h, AXLES, 1.32)
+    return finish(far_cab(LorryCab(), h.k, L)).occlude(0.4, reach=1.0)
 
 
 if __name__ == "__main__":
