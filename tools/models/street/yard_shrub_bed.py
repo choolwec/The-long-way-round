@@ -32,9 +32,9 @@ def build(q):
         for i in range(k):
             j = (i + 1) % k
             m.face([ring[i], ring[j], top], "matte", shade(col, 0.95 + 0.25 * (i % 2)))
-            if i % 2 == 0 or i == 1:
+            if s == 6.0 and i % 2 == 0:
                 m.face([foot[i], foot[j], ring[j], ring[i]], "matte", shade(col, 0.62))
-    n = (0, 9, 60)[q]
+    n = (0, 6, 60)[q]
     for i in range(n):
         y = 1.6 * (2 * ((i * 0.618034) % 1) - 1)
         x = (0.42 + 0.14 * bump((i, 0, 0), 0.7)) * (1 if i % 2 else -1)
@@ -43,9 +43,9 @@ def build(q):
             flower(m, (x, y, z), 0.055, 2, "leaf", 0x8c8c8c if i % 3 else 0xb0b0b0, turn=i)
             m.face([(x - 0.01, y, H - 0.08), (x + 0.01, y, H - 0.08), (x, y, z)], "matte", 0x4f6f30, both=True)
         else:
-            r = 0.17
+            r = 0.2
             m.face([(x - r, y - r, z - 0.05), (x + r, y - r * 0.6, z + 0.02), (x, y + r, z)], "leaf", 0x909090 if i % 3 else 0xb0b0b0)
     return m
 
 
-finish("yard_shrub_bed", build, near=74, far=20, shadow=0.4, foot=0.12, dust=0.35, patch=0.05)
+finish("yard_shrub_bed", build, near=40, far=19, shadow=0.4, foot=0.12, dust=0.35, patch=0.05)

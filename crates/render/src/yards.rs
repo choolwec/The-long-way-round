@@ -370,13 +370,13 @@ fn around(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize, homes: 
                     let p = at(-d - 6.0, (i as f32 - 1.0) * 5.2 * s);
                     if flats && i < 2 {
                         put(parts, &mut used, "yard_washing", p, x, 2.4, Vec3::ONE, WHITE);
-                    } else if r.chance(0.5) {
+                    } else if r.chance(0.3) {
                         put(parts, &mut used, "yard_bench", p, -x, 1.0, Vec3::ONE, WHITE);
                     } else {
                         put(parts, &mut used, "yard_shrub_bed", p, x, 1.9, Vec3::ONE, rgb(bloom));
                     }
                 }
-                let cars = r.chance(0.18);
+                let cars = r.chance(if flats { 0.18 } else { 0.07 });
                 for i in 0..4 {
                     let p = at(-d - 9.5, (i as f32 - 1.5) * 2.7);
                     if cars && r.chance(0.7) && clear(p, 2.0) && !used.iter().any(|(q, r)| q.distance(p) < r + 1.0) {
@@ -423,7 +423,7 @@ fn around(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize, homes: 
         }
     }
     // The open ground between: shrubs, trees and a seat in the shade.
-    for _ in 0..if paved { 3 } else if town { 5 } else { 0 } {
+    for _ in 0..if paved { 2 } else if town { 5 } else { 0 } {
         let p = mid + vec2(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * STEP;
         let dir = Vec2::from_angle(r.range(0.0, 6.28));
         if paved {
@@ -530,7 +530,9 @@ fn build(kind: Kind, y: &mut Yard, (lo, hi): (f32, f32), r: &mut Rng, level: u8,
                 c = paint(vec3(c[0] as f32, c[1] as f32, c[2] as f32).lerp(turf * 255.0, 0.4) / 255.0);
             }
         }
-        f.put(false, Shape::Box, [0.0, 0.0, -deep], [a, b], deep, style, c, rgb(c2))
+        // The bank of a worn yard has round corners.
+        let k = if detail && worn { 0.94 } else { 1.0 };
+        f.put(false, Shape::Box, [0.0, 0.0, -deep], [a * k, b * k], deep, style, c, rgb(c2))
     };
     let mut tree = |px: f32, py: f32, kind: u8, r: &mut Rng| trees.push(TreeSpot { pos: world(px, py, -0.1), kind, size: r.range(0.75, 1.2), seed: r.u64() });
     let mut life = |px: f32, py: f32, l: Life, d: Vec2| spots.push(Spot { pos: world(px, py, 0.02), dir: d, life: l, size: vec2(a, b) });

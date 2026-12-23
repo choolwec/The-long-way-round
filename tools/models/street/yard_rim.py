@@ -4,8 +4,9 @@ of the land, so that no straight edge is left. `yard_rim` keeps close to the edg
 from yard_common import *
 
 
-def rim(lip, corner, wave, n, seed, blades, tint=0x808080):
-    """`lip`: how far the turf reaches in, as a share of half the plot; `corner`: how far it does in the corners."""
+def rim(lip, corner, wave, n, seed, blades, pull=0.0, tint=0x808080):
+    """`lip`: how far the turf reaches in, as a share of half the plot; `corner`: how far it does in the corners;
+    `pull`: how much the corners are rounded, for which the ground inside must be that much smaller."""
     def build(q):
         m = Kit()
         k = n[q]
@@ -15,14 +16,14 @@ def rim(lip, corner, wave, n, seed, blades, tint=0x808080):
             p = Vector((10, 10 * s, 0))
             t = abs(s) ** 6
             inn = lip * (1 + 0.9 * bump((s * 10, side * 7, seed), wave) + 0.35 * bump((s * 10, side * 7, seed + 3), wave * 0.4)) * (1 - t) + corner * t
-            out = 0.2 + 0.05 * bump((s * 10, side * 5, seed + 8), 2.0) - 0.13 * t
+            out = 0.2 + 0.05 * bump((s * 10, side * 5, seed + 8), 2.0) - (0.07 + 1.4 * pull) * t
             turn = Matrix.Rotation(side * math.pi / 2, 3, "Z")
-            top = 1.012 + 0.012 * t
+            top = 1.012 + 0.012 * t - pull * abs(s) ** 4
             row = [(p * (1 - max(0.006, inn)), -0.03), (p * (1 - max(0.004, inn) * 0.55), 0.05), (p * top, 0.02), (p * (top + out * 0.2), -0.17), (p * (top + out * 0.52), -0.52), (p * (1 + out), -1.12)]
             if q == 0:
                 row = [row[0], (p * (top + 0.01), 0.04), row[5]]
             elif q == 1:
-                row = [row[0], (p * (1 - max(0.004, inn) * 0.4), 0.05), (p * (top + out * 0.12), -0.02), row[5]]
+                row = [row[0], (p * (1 - max(0.004, inn) * 0.4), 0.05), (p * (top + 0.006), 0.035), row[5]]
             rings.append([turn @ Vector((v.x, v.y, z)) for v, z in row])
         tone = lambda p: shade(tint, 0.98 + 0.12 * bump(p, 2.3, seed) + 0.06 * bump(p, 0.8, seed))
         for i in range(4 * k):
