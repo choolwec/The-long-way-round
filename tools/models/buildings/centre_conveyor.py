@@ -8,14 +8,14 @@ A, B = Vector((7.0, 0, 1.6)), Vector((-8.0, 0, 13.0))
 COVER = 0xb9c0bf
 
 
-def build(fine):
+def build():
     m = Kit()
     d = (B - A).normalized()
     u = Vector((d.z, 0, -d.x)) * (1 if d.x < 0 else -1)
     if u.z < 0:
         u = -u
     side = Vector((0, 1, 0))
-    n = 10 if fine else 6
+    n = 10
     L = (B - A).length
     # Truss on both sides and the arched cover over the belt.
     for s in (-1, 1):
@@ -24,11 +24,11 @@ def build(fine):
         lean(m, A + y + u * 0.35, B + y + u * 0.35, 0.10, 0.12, "metal", 0x8a6a35)
         for i in range(n):
             p, q = A + d * (L * i / n), A + d * (L * (i + 1) / n)
-            m.tube(p + y - u * 0.55, q + y + u * 0.35, 0.035, "metal", 0x8a6a35, sides=4 if fine else 3, caps=False)
-            m.tube(q + y - u * 0.55, q + y + u * 0.35, 0.035, "metal", 0x8a6a35, sides=4 if fine else 3, caps=False)
-    k = 6 if fine else 3
+            m.tube(p + y - u * 0.55, q + y + u * 0.35, 0.035, "metal", 0x8a6a35, sides=4, caps=False)
+            m.tube(q + y - u * 0.55, q + y + u * 0.35, 0.035, "metal", 0x8a6a35, sides=4, caps=False)
+    k = 6
     ring = lambda p: [p + side * (0.75 * math.cos(math.pi * i / k)) + u * (0.35 + 0.55 * math.sin(math.pi * i / k)) for i in range(k + 1)]
-    parts = n if fine else 3
+    parts = n
     for i in range(parts):
         a, b = ring(A + d * (L * i / parts + 0.02)), ring(A + d * (L * (i + 1) / parts - 0.03))
         m.loft([a, b], "metal", shade(COVER, 0.93 + 0.1 * ((i * 0.618) % 1)))
@@ -38,22 +38,22 @@ def build(fine):
     lean(m, A + w - u * 0.5, B + w - u * 0.5, 0.6, 0.05, "metal", 0x767d81)
     up = Vector((0, 0, 1.0))
     w = side * 1.33
-    m.tube(A + w - u * 0.5 + up, B + w - u * 0.5 + up, 0.03, "metal", 0xc99a30, sides=5 if fine else 3)
+    m.tube(A + w - u * 0.5 + up, B + w - u * 0.5 + up, 0.03, "metal", 0xc99a30, sides=5)
     for i in range(n + 1):
         p = A + w + d * (L * i / n) - u * 0.5
-        m.tube(p, p + up, 0.025, "metal", 0xc99a30, sides=4 if fine else 3, caps=False)
+        m.tube(p, p + up, 0.025, "metal", 0xc99a30, sides=4, caps=False)
     # Trestles.
     for t in (0.36, 0.70):
         p = A + d * (L * t) - u * 0.6
         for s in (-1, 1):
-            m.tube((p.x, s * 1.3, 0), (p.x, s * 0.6, p.z), 0.11, "metal", 0x6f767a, sides=6 if fine else 4)
+            m.tube((p.x, s * 1.3, 0), (p.x, s * 0.6, p.z), 0.11, "metal", 0x6f767a, sides=6)
             m.box((p.x, s * 1.3, 0.1), (0.5, 0.5, 0.2), "concrete", 0x9c958a)
         j = int(p.z // 2.2)
         for i in range(j):
             z0, z1 = p.z * i / j, p.z * (i + 1) / j
             y0, y1 = 1.3 - 0.7 * i / j, 1.3 - 0.7 * (i + 1) / j
-            m.tube((p.x, -y0, z0), (p.x, y1, z1), 0.04, "metal", 0x6f767a, sides=4 if fine else 3, caps=False)
-            m.tube((p.x, -y1, z1), (p.x, y1, z1), 0.05, "metal", 0x6f767a, sides=4 if fine else 3, caps=False)
+            m.tube((p.x, -y0, z0), (p.x, y1, z1), 0.04, "metal", 0x6f767a, sides=4, caps=False)
+            m.tube((p.x, -y1, z1), (p.x, y1, z1), 0.05, "metal", 0x6f767a, sides=4, caps=False)
     # Hopper at the foot with grain in it, drive house at the head.
     ring = lambda r, z: [(7.4 + r, -r, z), (7.4 + r, r, z), (7.4 - r, r, z), (7.4 - r, -r, z)]
     m.loft([ring(0.45, 0.7), ring(1.35, 2.3), ring(1.35, 2.7)], "metal", 0xb0842c, caps=False)
@@ -63,10 +63,10 @@ def build(fine):
         for y in (-1.2, 1.2):
             m.box((x, y, 1.15), (0.14, 0.14, 2.3), "metal", 0x6f767a)
     e = B - d * 0.4
-    m.box((e.x, 0, e.z + 0.35), (1.9, 1.9, 1.7), "matte", COVER, bevel=0.03 if fine else 0)
+    m.box((e.x, 0, e.z + 0.35), (1.9, 1.9, 1.7), "matte", COVER, bevel=0.03)
     m.box((e.x, 0, e.z + 1.25), (2.1, 2.1, 0.12), "metal", 0x8d9396)
     m.box((e.x + 0.2, 0.98, e.z + 0.5), (0.7, 0.04, 0.6), "glass", GLASS)
-    m.tube((e.x - 0.5, 0, e.z - 0.4), (e.x - 0.7, 0, e.z - 1.5), 0.32, "metal", 0x8d9396, sides=8 if fine else 5)
+    m.tube((e.x - 0.5, 0, e.z - 0.4), (e.x - 0.7, 0, e.z - 1.5), 0.32, "metal", 0x8d9396, sides=8)
     m.occlude(reach=1.5, strength=0.5)
     grime(m, foot=0.15, high=0.8)
     m.box((e.x + 0.96, 0, e.z + 0.9), (0.06, 0.5, 0.2), "lamp", 0xffe8bc)
@@ -139,4 +139,4 @@ for t in (0.36, 0.70):
     p = A + d * ((B - A).length * t) - u * 0.5
     for s in (-1, 1) if t > 0.5 else (0,):
         far.face([(p.x, s * 1.3 - 0.16, 0), (p.x, s * 1.3 + 0.16, 0), (p.x, s * 0.6 + 0.13, p.z), (p.x, s * 0.6 - 0.13, p.z)], "metal", 0x6f767a, both=True)
-save("buildings", "centre_conveyor", close=build(True), near=middle(), far=far)
+save("buildings", "centre_conveyor", close=build(), near=middle(), far=far)

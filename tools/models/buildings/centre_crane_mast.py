@@ -8,9 +8,9 @@ R, H = 0.85, 6.0
 Y = 0xbb9136
 
 
-def build(fine):
+def build():
     m = Kit()
-    k = 4 if fine else 2
+    k = 4
     for x in (-R, R):
         for y in (-R, R):
             m.box((x, y, H / 2), (0.18, 0.18, H), "matte", Y)
@@ -19,15 +19,14 @@ def build(fine):
         z0, z1 = i * H / k, (i + 1) * H / k
         s.box((R, 0, z1 - 0.05), (0.1, 2 * R, 0.1), "matte", shade(Y, 0.95))
         a, b = (-R, R) if i % 2 else (R, -R)
-        s.tube((R, a, z0 + 0.05), (R, b, z1 - 0.1), 0.055, "matte", shade(Y, 0.92), sides=5 if fine else 3, caps=False)
+        s.tube((R, a, z0 + 0.05), (R, b, z1 - 0.1), 0.055, "matte", shade(Y, 0.92), sides=5, caps=False)
     for i in range(4):
         m.join(s, turn=(0, 0, i * math.pi / 2))
-    if fine:
-        for x in (-R, R):
-            for y in (-R, R):
-                m.box((x, y, 0.12), (0.26, 0.26, 0.24), "metal", DARK)
-        ladder(m, (-0.4, 0.3, 0.0), H, (1, 0), w=0.42, step=0.4, col=0xb4babc, sides=4)
-        m.box((0.1, -0.25, 3.0), (1.3, 0.9, 0.05), "metal", 0x868c90)
+    for x in (-R, R):
+        for y in (-R, R):
+            m.box((x, y, 0.12), (0.26, 0.26, 0.24), "metal", DARK)
+    ladder(m, (-0.4, 0.3, 0.0), H, (1, 0), w=0.42, step=0.4, col=0xb4babc, sides=4)
+    m.box((0.1, -0.25, 3.0), (1.3, 0.9, 0.05), "metal", 0x868c90)
     return m
 
 
@@ -54,4 +53,4 @@ for i in range(4):
         s.face([(R, y - 0.11, 0), (R, y + 0.11, 0), (R, y + 0.11, H), (R, y - 0.11, H)], "matte", Y)
     s.face([(R, -R, 0), (R, -R + 0.24, 0), (R, R, H), (R, R - 0.24, H)], "matte", shade(Y, 0.9))
     far.join(s, turn=(0, 0, i * math.pi / 2))
-save("buildings", "centre_crane_mast", close=build(True), near=middle(), far=far)
+save("buildings", "centre_crane_mast", close=build(), near=middle(), far=far)

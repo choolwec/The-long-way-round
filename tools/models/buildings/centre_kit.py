@@ -42,17 +42,6 @@ def fan(m, at, r, sides=20, blades=5, ring=STEEL, h=0.16):
         m.lathe([(r * 0.2, z + h * 0.3), (r * 0.2, z + h * 0.95), (0, z + h * 1.05)], "metal", DARK, at=(x, y, 0), sides=8)
 
 
-def light_fan(m, at, r, sides=8, ring=STEEL, h=0.16):
-    """The same fan for the middle distance: a ring, a dark well and three blades."""
-    x, y, z = at
-    m.lathe([(r * 1.1, z), (r * 1.04, z + h)], "metal", ring, at=(x, y, 0), sides=sides)
-    disc(m, (x, y, z + h * 0.8), r * 1.04, "matte", BLACK, sides)
-    for i in range(3):
-        a = i / 3 * math.tau
-        c, s, c2, s2 = math.cos(a), math.sin(a), math.cos(a + 0.6), math.sin(a + 0.6)
-        m.face([(x, y, z + h), (x + c * r * 0.9, y + s * r * 0.9, z + h), (x + c2 * r * 0.9, y + s2 * r * 0.9, z + h * 1.15)], "metal", 0x7d8488)
-
-
 def disc(m, at, r, mat, col, sides=8):
     m.face([(at[0] + r * math.cos(i / sides * math.tau), at[1] + r * math.sin(i / sides * math.tau), at[2]) for i in range(sides)], mat, col)
 

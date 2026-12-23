@@ -4,9 +4,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from centre_kit import *
 
 
-def dish(m, at, r, tilt, sides, fine):
+def dish(m, at, r, tilt, sides):
     d = Kit()
-    n = 5 if fine else 3
+    n = 5
     depth = r * 0.32
     inner = [(r * i / n, depth * (i / n) ** 2) for i in range(n, -1, -1)]
     # Bowl open to +z, then the back of it, and the arm with the receiver.
@@ -15,23 +15,22 @@ def dish(m, at, r, tilt, sides, fine):
     f = depth + r * 0.62
     for i in range(3):
         a = i / 3 * math.tau + 0.5
-        d.tube((r * 0.94 * math.cos(a), r * 0.94 * math.sin(a), depth), (0.03 * math.cos(a), 0.03 * math.sin(a), f), 0.02 * max(1, r), "metal", 0x7d8386, sides=5 if fine else 3, caps=False)
-    d.tube((0, 0, f - 0.12 * r), (0, 0, f + 0.1 * r), 0.09 * r, "matte", 0xd8d4c8, sides=8 if fine else 5)
+        d.tube((r * 0.94 * math.cos(a), r * 0.94 * math.sin(a), depth), (0.03 * math.cos(a), 0.03 * math.sin(a), f), 0.02 * max(1, r), "metal", 0x7d8386, sides=5, caps=False)
+    d.tube((0, 0, f - 0.12 * r), (0, 0, f + 0.1 * r), 0.09 * r, "matte", 0xd8d4c8, sides=8)
     d.tube((0, 0, -0.35 * r), (0, 0, 0.0), 0.12 * r, "metal", DARK, sides=6)
-    if fine:
-        for i in range(6):
-            a = i / 6 * math.tau
-            c, s = math.cos(a), math.sin(a)
-            d.face([(0.12 * r * c, 0.12 * r * s, -0.09), (0.7 * r * c, 0.7 * r * s, depth * 0.36), (0.7 * r * c, 0.7 * r * s, depth * 0.49 - 0.03), (0.12 * r * c, 0.12 * r * s, -0.03)], "matte", 0x9ea19d, both=True)
+    for i in range(6):
+        a = i / 6 * math.tau
+        c, s = math.cos(a), math.sin(a)
+        d.face([(0.12 * r * c, 0.12 * r * s, -0.09), (0.7 * r * c, 0.7 * r * s, depth * 0.36), (0.7 * r * c, 0.7 * r * s, depth * 0.49 - 0.03), (0.12 * r * c, 0.12 * r * s, -0.03)], "matte", 0x9ea19d, both=True)
     m.join(d, at=at, turn=(0, math.pi / 2 - tilt, 0))
 
 
 SET = [((0.1, -1.15, 2.05), 1.35, 0.95), ((0.2, 1.05, 1.55), 0.95, 0.8), ((0.35, 2.35, 1.2), 0.6, 0.7)]
 
 
-def build(fine):
+def build():
     m = Kit()
-    k = 8 if fine else 4
+    k = 8
     for s in (-1, 1):
         m.box((s * 1.0, 0.3, 0.10), (0.14, 5.4, 0.2), "metal", 0x7a8083)
     for y in (-2.2, -1.15, 1.05, 2.35, 2.9):
@@ -41,12 +40,11 @@ def build(fine):
         m.tube((bx, y, 0.2), (bx, y, z - 0.05 * r), 0.09 * max(0.8, r), "metal", 0x8d9396, sides=k)
         for s in (-1, 1):
             m.tube((bx + s * 0.75, y, 0.24), (bx, y, z * 0.62), 0.035, "metal", 0x8d9396, sides=k // 2 + 1)
-        dish(m, (x, y, z), r, t, 22 if fine else 10, fine)
-    m.box((-0.75, -2.0, 0.75), (0.5, 0.7, 1.05), "matte", 0xb9beb8, bevel=0.02 if fine else 0)
-    if fine:
-        for i in range(5):
-            m.box((-0.49, -2.0, 0.55 + i * 0.08), (0.02, 0.45, 0.03), "matte", 0x6a706c)
-        m.sweep([(-0.7, -1.6, 0.35), (-0.6, -0.4, 0.3), (-0.65, 0.9, 0.33), (-0.5, 2.2, 0.3)], 0.03, "matte", 0x2e3133, sides=5)
+        dish(m, (x, y, z), r, t, 22)
+    m.box((-0.75, -2.0, 0.75), (0.5, 0.7, 1.05), "matte", 0xb9beb8, bevel=0.02)
+    for i in range(5):
+        m.box((-0.49, -2.0, 0.55 + i * 0.08), (0.02, 0.45, 0.03), "matte", 0x6a706c)
+    m.sweep([(-0.7, -1.6, 0.35), (-0.6, -0.4, 0.3), (-0.65, 0.9, 0.33), (-0.5, 2.2, 0.3)], 0.03, "matte", 0x2e3133, sides=5)
     m.occlude(reach=1.0, strength=0.5)
     return grime(m, foot=0.1)
 
@@ -82,4 +80,4 @@ for n, ((x, y, z), r, t) in enumerate(SET):
     if n < 2:
         strip(far, (x - 0.45 * r, y, 0), (x - 0.3 * r, y, z), 0.24, "metal", 0x8d9396)
 far.face([(-1.0, -2.4, 0.2), (0.4, -2.4, 0.2), (0.4, 3.0, 0.2), (-1.0, 3.0, 0.2)], "metal", 0x5d6366)
-save("buildings", "centre_dishes", close=build(True), near=middle(), far=far)
+save("buildings", "centre_dishes", close=build(), near=middle(), far=far)
