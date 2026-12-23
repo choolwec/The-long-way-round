@@ -1,4 +1,4 @@
-"""The title card, the name over the city and the postscript. `python trailer/titles.py draft|final`"""
+"""The title card, the name over the city and the postscript. `python trailer/titles.py draft|final [title name label post]`"""
 import os, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -62,6 +62,10 @@ def name():
     f = ImageFont.truetype(f'{here}/../crates/app/assets/fonts/Inter-SemiBold.otf', 30); t = 'FOR WINDOWS 11'; wide = sum(f.getlength(c) + 9 for c in t) - 9; x = (W - wide) / 2; d = ImageDraw.Draw(im)
     for c in t: d.text((x, 880), c, font=f, fill=(226, 231, 237, 255)); x += f.getlength(c) + 9
     im.save(f'{out}/NAME.png')
+def label():
+    im = Image.new('RGBA', (W, H)); f = ImageFont.truetype(f'{here}/../crates/app/assets/fonts/Inter-Regular.otf', 28); at = (W / 2, H - 64)
+    ImageDraw.Draw(im).text(at, LABEL[0], font=f, fill=(0, 0, 0, 230), anchor='mm'); im = im.filter(ImageFilter.GaussianBlur(5))
+    ImageDraw.Draw(im).text(at, LABEL[0], font=f, fill=(236, 239, 242, 255), anchor='mm'); im.save(f'{out}/LABEL.png')
 def post():
     p, n = pipe('PS', END - b(43)); f = ImageFont.truetype(f'{here}/Caveat.ttf', 104); f.set_variation_by_axes([500])
     lines = [(w, at - b(43), k) for k, (_, m, at, w) in enumerate(x for x in WORDS if x[1].startswith('r4'))]
@@ -80,4 +84,6 @@ def post():
         if key[-1] > 0: im = Image.blend(im, Image.new('RGB', (W, H)), min(1, key[-1]))
         last = (key, im); send(p, im)
     p.stdin.close(); p.wait()
-title(); name(); post()
+only = sys.argv[2:]
+for n, f in dict(title=title, name=name, label=label, post=post).items():
+    if not only or n in only: f()

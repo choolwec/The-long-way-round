@@ -25,3 +25,5 @@ WORDS = [
  (R, 'r4', 112.9, "P.S. We have a new dog."), (R, 'r4b', 115.2, "He barks at buses."), (R, 'r4c', 117.2, "But only the late ones."),
 ]
 HONK = 119.25
+# Small print on the opening shot, and when it shows
+LABEL = ('All footage captured in-engine', 2.4, 5.8)

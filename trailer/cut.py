@@ -21,11 +21,13 @@ for i, (n, bar, skip) in enumerate(CUTS):
         # Blending limited to brightness keeps the colours
     if n[0].isdigit() and n not in UI: f += ',vignette=angle=PI/11'
     if n == '01-car': f += ',fade=t=in:st=0.3:d=2.2'
+    if n == '01-car':
+        f += f'[c{i}];[{len(CUTS)+2}:v]scale={size},format=yuva420p,fade=t=in:st={LABEL[1]}:d=0.4:alpha=1,fade=t=out:st={LABEL[2]-.4}:d=0.4:alpha=1[l];[c{i}][l]overlay=format=auto:shortest=1,trim=end_frame={k}'
     if n == '10-again': f += ',fade=t=in:st=0:d=0.7'
     if n == '12-name':
         f += f',eq=brightness=-0.05[c{i}];[{len(CUTS)}:v]scale={size},format=yuva420p,fade=t=in:st=0.05:d=0.7:alpha=1[n];[c{i}][n]overlay=format=auto:shortest=1,trim=end_frame={k},fade=t=out:st={k/FPS-.7:.2f}:d=0.7'
     chains.append(f + f',setsar=1,format=yuv420p,settb=1/{FPS}[v{i}]')
-inputs += ['-loop', '1', '-r', str(FPS), '-i', f'{W}/NAME.png', '-i', f'{here}/work/sound/mix.wav']
+inputs += ['-loop', '1', '-r', str(FPS), '-i', f'{W}/NAME.png', '-i', f'{here}/work/sound/mix.wav', '-loop', '1', '-r', str(FPS), '-i', f'{W}/LABEL.png']
 m = len(CUTS) + 1
 graph = ';'.join(chains) + ';' + ''.join(f'[v{i}]' for i in range(len(CUTS))) + f'concat=n={len(CUTS)}:v=1[v]'
 # Measure the loudness, then set it to -14 LUFS, as film sites expect.
