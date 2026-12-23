@@ -55,7 +55,7 @@ def build(q):
             continue
         n = 14 if q == 2 else 6
         if q == 1:
-            thicket(m, x, LONG, 0.1, 1.5, 0.3, 3, 0x727a60)
+            thicket(m, x, LONG, 0.1, 1.5, 0.3, 3, 0x868c72)
         for i in range(n):
             seed = r * 31 + i * 7.3
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.1 * bump((seed, 3, 0), 0.7)
@@ -63,5 +63,5 @@ def build(q):
     return m
 
 
-kits = [build(q).occlude(0.5, reach=0.9, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.57 + 0.3 * p.z)) for q in (2, 1, 0)]
+kits = [build(q).occlude(0.36, reach=0.9, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.42 + 0.23 * p.z)) for q in (2, 1, 0)]
 save("street", "yard_maize", close=kits[0], near=kits[1], far=kits[2])

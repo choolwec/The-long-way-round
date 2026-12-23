@@ -417,8 +417,9 @@ fn around(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize, homes: 
             laid(&mut f, false, "yard_bed", Vec3::Z * ((a + b) * 0.5 + 0.04), 0.0, ((b - a) / 12.0).atan(), green);
             for t in [-3.0f32, 3.0] {
                 let at = p + dir * t;
-                let name = ["yard_crop", "yard_maize"][(r.below(3) == 0) as usize];
-                Frame { out: parts, o: at.extend(ground.sample(at) + 0.08), x: side, seed: 0 }.prop(false, name, [0.0; 3], 0.0, vec3(0.9, 0.85, 1.0), green);
+                // Maize this close stands like a dark hedge, so it is kept for plots and fields.
+                let tall = if r.below(3) == 0 { 1.35 } else { 1.0 };
+                Frame { out: parts, o: at.extend(ground.sample(at) + 0.08), x: side, seed: 0 }.prop(false, "yard_crop", [0.0; 3], 0.0, vec3(0.9, 0.85, tall), green);
             }
         }
     }

@@ -34,7 +34,7 @@ fn clouds(sky_col: vec3f, d: vec3f) -> vec3f {
             c = mix(c, lit, k * mix(0.94, 0.80, cover));
         }
     }
-    if (night > 0.0) { c += vec3f(0.5) * step(0.9975, hash21(floor(d.xy / (d.z + 0.4) * 260.0))) * night * night * (1.0 - k) * (1.0 - cover); }
+    if (night > 0.0) { c += vec3f(0.5) * step(0.9975, hash21(floor(d.xy / (d.z + 0.4) * 260.0))) * night * night * (1.0 - k) * (1.0 - cover) * (1.0 - G.jitter.w); }
     return c;
 }
 @fragment fn fs_sky(i: SkyOut) -> @location(0) vec4f {
@@ -103,7 +103,10 @@ fn fine_water(i: WaterOut) -> vec4f {
     let sh = shadow_at(i.p, vec3f(0.0, 0.0, 1.0), dist);
     let day = G.zenith.rgb * 0.6 + G.horizon.rgb * 0.3 + G.sun_col.rgb * G.sun.w * max(G.sun.z, 0.0) * 0.6 * sh;
     var c = deep * day * (1.0 + (a.g + a.b - 1.0) * 0.35 * (1.0 - smoothstep(200.0, 900.0, dist)));
-    c = mix(c, near_sky(vec3f(r.xy, abs(r.z))), f);
+    var above = near_sky(vec3f(r.xy, abs(r.z)));
+    // Between a red horizon and a blue zenith the plain mean is purple. Real evening water goes from gold to steel instead.
+    above += vec3f(-0.5, 1.0, -0.5) * max((above.r + above.b) * 0.47 - above.g, 0.0) * G.jitter.w;
+    c = mix(c, above, f);
     let h = normalize(v + G.sun.xyz);
     // Glitter: wide and broken where the wind is, one clean mark where it is not.
     let facing = max(dot(n, h), 0.0);

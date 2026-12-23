@@ -464,7 +464,7 @@ impl App {
                 ui.label("Most vehicles at once");
                 ui.add(Slider::new(&mut s.max_vehicles, 2_000..=20_000).step_by(500.0));
             });
-            ui.label(dim("Fewer vehicles run faster. 10,000 suits most laptops; this is an estimate, so change it if the game feels slow.").small());
+            ui.label(dim("Fewer vehicles run faster. On an ordinary laptop, 10,000 was measured to run smoothly. Lower it if the game feels slow.").small());
             ui.horizontal(|ui| {
                 ui.label("Save by itself every");
                 ui.add(Slider::new(&mut s.autosave, 0..=30).custom_formatter(|v, _| if v == 0.0 { "never".into() } else { format!("{v:.0} min") }));

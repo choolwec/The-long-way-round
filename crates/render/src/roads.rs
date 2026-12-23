@@ -14,6 +14,8 @@ const CONCRETE: [u8; 4] = [158, 154, 146, 255];
 const KERBSTONE: [u8; 4] = [172, 168, 160, 255];
 const PAVING: [u8; 4] = [150, 138, 126, 255];
 const GRASS: [u8; 4] = [110, 118, 62, 255];
+/// The watered lawn on the island of a roundabout.
+const LAWN: [u8; 4] = [88, 122, 54, 255];
 
 /// Overlay ribbon: a lane or connector with its number, coloured from a table each frame.
 #[repr(C)]
@@ -1190,7 +1192,7 @@ impl Maker<'_> {
             let up = Vec3::Z * h;
             let (ia, ib) = (a.lerp(c, 0.12) + up, b.lerp(c, 0.12) + up);
             out.base.quad([a, b, ib, ia], Mat::Concrete, KERBSTONE);
-            out.base.tri([ia, ib, c + up * 1.6], if r < 6.0 { Mat::Paving } else { Mat::Grass }, if r < 6.0 { PAVING } else { GRASS });
+            out.base.tri([ia, ib, c + up * 1.6], if r < 6.0 { Mat::Paving } else { Mat::Grass }, if r < 6.0 { PAVING } else { LAWN });
         }
         if r > 9.0 {
             let n = (r / 4.0) as u64;
