@@ -243,8 +243,8 @@ fn fine_land(i: VOut, base: Surf, foot: f32, lod: f32, near: f32, close: f32) ->
         s.albedo *= select(vec3f(1.0), vec3f(0.80, 0.96, 0.94), verge) * (mix(vec3f(0.56, 0.68, 0.66), vec3f(1.08, 0.97, 0.94), saturate(dry * 3.6 - 1.6)) + tint);
         bare = saturate(bare + (0.5 - tuft) * 1.3 * near * bare);
         var earth = 0.80 + 0.3 * a.g;
-        // A dozen metres around a field the plough has turned the soil, in its rows.
-        if (i.uv.x > 26.0) {
+        // A dozen metres around a field the plough has turned the soil, in its rows. Strips and islands keep another measure there.
+        if (i.uv.x > 26.0 && !verge) {
             let soil = saturate((i.uv.x + (a.a - 0.5) * 16.0 - 27.0) * 0.11) * (0.75 + 0.15 * sin(i.uv.y * 4.4 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.08, 0.25, foot)));
             bare = max(bare, soil);
             earth -= 0.34 * soil;

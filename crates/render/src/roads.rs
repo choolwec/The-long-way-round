@@ -15,7 +15,7 @@ const KERBSTONE: [u8; 4] = [172, 168, 160, 255];
 const PAVING: [u8; 4] = [150, 138, 126, 255];
 const GRASS: [u8; 4] = [110, 118, 62, 255];
 /// The watered lawn on the island of a roundabout.
-const LAWN: [u8; 4] = [88, 122, 54, 255];
+const LAWN: [u8; 4] = [92, 112, 60, 255];
 
 /// Overlay ribbon: a lane or connector with its number, coloured from a table each frame.
 #[repr(C)]
