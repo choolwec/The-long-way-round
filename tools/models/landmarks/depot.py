@@ -12,7 +12,7 @@ def container(m, x, y, z, long, col, turn=0.0, doors=1):
     k = M(m.lod, m.r.randrange(1 << 30))
     f, w, h = long / 2, 1.22, 2.55
     if m.lod == FAR:
-        k.blk(-f, -w, 0, f, w, h, "matte", col, "tfblr", shade(col, 0.94))
+        k.blk(-f, -w, 0, f, w, h, "matte", shade(col, 0.86), "tfblr", shade(col, 0.88))
         return m.join(k, (x, y, z), (0, 0, turn))
     n = round(long / (0.62 if m.lod == CLOSE else 1.25))
     for s in (1, -1):

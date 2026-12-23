@@ -11,7 +11,7 @@ def thatch(m, a, b, c, d, courses, across=0.8, lift=0.12):
     a, b, c, d = map(Vector, (a, b, c, d))
     up = (b - a).cross(d - a).normalized()
     if m.lod == FAR:
-        courses, across, lift = max(1, courses // 3), 3.5, 0.05
+        courses, across, lift = max(1, courses // 2), 3.0, 0.08
     n = max(1, round((b - a).length / across))
     r = m.r
     for j in range(courses):
@@ -204,12 +204,12 @@ def build(lod):
     glaze = [(0.9 + i * 2.55, 0.9 + i * 2.55 + 2.1, fz + 0.05, 3.2, "glaze", DARKWOOD, 0.75, 3, 2) for i in range(7)]
     side = lambda s, n: glaze if s == "f" else [(1.2 + i * 2.9, 2.9 + i * 2.9, 1.5, 3.0, "win", DARKWOOD, 0.6, 2, 2) for i in range(int((n - 1) / 2.9))]
     m.walls(x0, -w, x1, w, fz, top, side, "concrete", CLAY, 0.2)
-    hip(m, x0, -w, x1, w, top - 0.35, 6.6, 1.5, 9 if lod else 5)
+    hip(m, x0, -w, x1, w, top - 0.35, 6.6, 1.5, 9 if lod else 8)
     # A lower wing to the left for the dining room, crossing the hall.
     wx0, wx1, wy0, wy1 = -7.4, 3.8, 8.0, 15.0
     m.blk(wx0 - 0.3, w, DOWN, wx1 + 0.3, wy1 + 0.3, fz, "concrete", ROCK, "fbl")
     m.walls(wx0, w, wx1, wy1, fz, 3.4, lambda s, n: [(0.7 + i * 2.3, 2.6 + i * 2.3, fz + 0.2, 3.0, "glaze", DARKWOOD, 0.8, 2, 2) for i in range(int((n - 0.6) / 2.3))], "concrete", CLAY, 0.2, only="fbl")
-    hip(m, wx0, wy0, wx1, wy1, 3.05, 4.3, 1.1, 6 if lod else 3, "x")
+    hip(m, wx0, wy0, wx1, wy1, 3.05, 4.3, 1.1, 6 if lod else 5, "x")
     # A chimney of rough stone.
     m.blk(-6.9, -w - 1.15, DOWN, -4.7, -w + 0.2, 4.4, "concrete", shade(ROCK, 0.95), "tfblr")
     m.blk(-6.5, -w - 0.95, 4.4, -5.1, -w + 0.05, 9.6, "concrete", ROCK, "tfblr", 0x3a342e)

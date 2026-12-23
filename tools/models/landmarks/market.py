@@ -15,7 +15,7 @@ def heap(m, x, y, z, r, c, h=None):
     n = 5
     a0 = m.r.uniform(0, 1)
     ring = [(x + r * math.cos(a0 + i / n * math.tau), y + r * math.sin(a0 + i / n * math.tau), z) for i in range(n)]
-    if m.lod == NEAR:
+    if m.lod == NEAR or r < 0.2:
         for i in range(n):
             m.poly([ring[i], ring[(i + 1) % n], (x, y, z + h)], "matte", m.jit(c, 0.24))
         return m
@@ -67,7 +67,7 @@ def table(m, x, y, long, wide, turn, theme, z=0.0):
             y0 = -long / 2 + i * long / n + 0.03
             for s in (0, 1):
                 z0, x0 = top, -wide / 2 + 0.06 + s * wide * 0.48
-                k = r.randint(1, 3) if m.lod == CLOSE else 1
+                k = r.randint(1, 2) if m.lod == CLOSE else 1
                 h = 0.13 if m.lod == CLOSE else r.uniform(0.15, 0.4)
                 for q in range(k):
                     t.blk(x0, y0, z0, x0 + wide * 0.42, y0 + long / n - 0.06, z0 + h, "matte", t.jit(r.choice(CLOTH), 0.1), "tfblr")
@@ -120,8 +120,8 @@ def hall(m, y0, y1, x0, x1, eave, rise, col, vent=False, seed=0):
         q = r.random()
         c = col if q < 0.72 else mix(col, 0x8a5236, 0.55) if q < 0.86 else mix(col, 0xb8b6ae, 0.6)
         return shade(c, r.uniform(0.86, 1.1))
-    n = round((x1 - x0) / (1.1 if lod else 3.6))
-    k = 3 if lod else 1
+    n = round((x1 - x0) / (1.1 if lod else 2.4))
+    k = 3 if lod else 2
     for s in (1, -1):
         for i in range(n):
             a, b = lerp(x0, x1, i / n), lerp(x0, x1, (i + 1) / n)

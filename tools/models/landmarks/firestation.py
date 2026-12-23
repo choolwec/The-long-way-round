@@ -22,8 +22,8 @@ def build(lod):
         # The front: a deep frame, the door, a glazed arch over it.
         z1 = 4.5
         p0, p1 = y0 + 0.62, y1 - 0.62
-        m.wall((x1, y0), (0, 1), wide, 0, 5.05, [(0.62, wide - 0.62, 0.02, z1, "hole")], "concrete", BRICK, 0.55)
-        inner = x1 - 0.5
+        m.wall((x1, y0), (0, 1), wide, 0, 5.05, [(0.62, wide - 0.62, 0.02, z1, "hole")] if lod or b == 1 else [], "concrete", BRICK, 0.55)
+        inner = x1 - 0.5 if lod or b == 1 else x1 + 0.06
         if b == 1:
             # The open one: a lit hall, the engine, the door rolled up.
             back = x0 + 0.4

@@ -64,6 +64,11 @@ def build(lod):
         for a in (-q, q):
             slab(a - g / 2, a + g / 2, zc - h * 0.36, zc + h * 0.36, 0.26, "lamp", 0x187a42)
         slab(-q + g / 2, q - g / 2, zc - g / 2, zc + g / 2, 0.26, "lamp", 0x187a42)
+    if not lod:
+        for y in (1.0, 3.0, 5.0):
+            m.poly([(tx1 + 0.06, y - 0.6, 4.6), (tx1 + 0.06, y + 0.6, 4.6), (tx1 + 0.06, y + 0.6, 15.6), (tx1 + 0.06, y - 0.6, 15.6)], "glass", 0x24383c)
+        for x, y in ((5, 17), (11, 17)):
+            m.poly([(x - 1, y - 1.6, 11.6), (x + 1, y - 1.6, 11.6), (x + 1, y + 1.6, 11.6), (x - 1, y + 1.6, 11.6)], "glass", 0x3a5a64)
     if lod:
         for y in (1.0, 3.0, 5.0):
             m.poly([(tx1 + 0.03, y - 0.6, 4.6), (tx1 + 0.03, y + 0.6, 4.6), (tx1 + 0.03, y + 0.6, 15.6), (tx1 + 0.03, y - 0.6, 15.6)], "glass", 0x24383c)
@@ -108,7 +113,7 @@ def build(lod):
         m.lathe([(0.38, 0), (0.2, 1.5)], "matte", 0xd8642a, at=(px + 5, py + pr + 1.7, top + 5.0), turn=(-math.pi / 2, 0, 0.6), sides=8)
         m.lathe([(0.2, 1.5), (0.38, 0)], "matte", 0x9a4a22, at=(px + 5, py + pr + 1.7, top + 5.0), turn=(-math.pi / 2, 0, 0.6), sides=8)
     # Plant on the rest of the roof.
-    m.panels(-18.6, 11.5, -10.2, 25.4, top)
+    m.panels(-18.6, 11.5, -10.2, 25.4, top if lod else top + 0.85)
     m.blk(-17.5, 2.6, top, -11.0, 8.4, top + 2.7, "concrete", 0xd8d2c4, "tfblr", 0xa8a498)
     if lod:
         for i in range(4):

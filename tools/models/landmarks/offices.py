@@ -7,7 +7,7 @@ STONE, PALE, COPPER, SLATE = 0xcdc0a4, 0xe8dec8, 0x558f7e, 0x7c7870
 
 def column(m, x, y, z0, z1, r, flutes=True, n=None):
     """A round column with base and capital, a little slimmer at the top."""
-    n = n or (5, 10, 20)[m.lod]
+    n = n or (5, 10, 16)[m.lod]
     if m.lod == FAR:
         m.rod((x, y, z0), (x, y, z1), r, "concrete", PALE, sides=5)
         return
@@ -35,7 +35,7 @@ def balustrade(m, a, b, z, h=0.95):
     for i in range(n):
         p = a.lerp(b, (i + 0.5) / n)
         if m.lod == CLOSE:
-            m.lathe([(0.09, 0.18), (0.13, 0.36), (0.06, 0.62), (0.09, h - 0.16)], "concrete", PALE, at=p, sides=6)
+            m.lathe([(0.1, 0.18), (0.13, 0.4), (0.07, h - 0.16)], "concrete", PALE, at=p, sides=5)
         else:
             m.bar(p + Vector((0, 0, 0.18)), p + Vector((0, 0, h - 0.16)), 0.17, 0.17, "concrete", PALE)
     for i in range(round(long / 5.4) + 1):
@@ -151,6 +151,8 @@ def build(lod):
     def patina(i, j):
         q = j / rows
         c = mix(0x639c89, 0x8fc4ae, 0.35 * m.r.random() + 0.25 * (1 - q))
+        if lod == FAR:
+            c = shade(c, 0.85)
         return mix(c, 0x7a5a3c, max(0.0, 0.3 * noise.noise(Vector((i * 0.9, j * 0.5, 3.0)))))
     m.sheet(bm, "roof", patina)
     for i in range(ribs):

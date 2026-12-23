@@ -27,7 +27,10 @@ def cladding(m, o, u, long, z0, z1, col, ops=(), step=1.15):
     for op in ops:
         a0, a1, b0, b1, kind = op[:5]
         if m.lod == FAR:
-            m._flat(P, op)
+            if kind in ("band", "gate"):
+                m._flat(P, (a0, a1, b0, b1, *(("win", None, 0.4) if kind == "band" else ("door", op[7] if len(op) > 7 else TRIM))))
+            else:
+                m.poly([P(a0, b0, 0.05), P(a1, b0, 0.05), P(a1, b1, 0.05), P(a0, b1, 0.05)], "lamp", 0x5a2814)
             continue
         # A frame proud of the sheets, and what it holds.
         t, d = 0.18, 0.14

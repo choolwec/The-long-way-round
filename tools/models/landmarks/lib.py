@@ -443,9 +443,9 @@ class M(Kit):
                 drop = Vector((0, 0, -0.5))
                 for g in (1, -1):
                     q = [mid[j], mid[j + 1], mid[j + 1] + s * g * w1 + drop * w1, mid[j] + s * g * w0 + drop * w0]
-                    self.poly(q if g < 0 else q[::-1], "leaf", c)
                     if self.lod:
-                        self.poly(q[::-1] if g < 0 else q, "leaf", shade(c, 0.7))
+                        self.poly(q if g < 0 else q[::-1], "leaf", shade(c, 0.7))
+                    self.poly(q[::-1] if g < 0 else q, "leaf", c)
         return self
 
     def ac(self, at, turn=0.0):
@@ -660,14 +660,14 @@ def write(name, levels, smooth=35):
             if m not in used:
                 used.append(m)
             pick = np.repeat(mi == m, 3)
-            rows = np.hstack([pos[pick].round(3), no[pick].round(2), (col[pick] * 2047).round()]).astype(np.float32)
+            rows = np.hstack([pos[pick].round(3), no[pick].round(2), (col[pick] * 255).round()]).astype(np.float32)
             rows, ix = np.unique(rows, axis=0, return_inverse=True)
-            c4 = np.hstack([rows[:, 6:9] / 2047, np.ones((len(rows), 1), np.float32)])
+            c4 = np.hstack([rows[:, 6:9], np.full((len(rows), 1), 255, np.float32)])
             small = len(rows) < 65536
             prims.append({"material": used.index(m), "attributes": {
                 "POSITION": put(rows[:, :3].copy(), "VEC3", 5126, 34962, min=rows[:, :3].min(0).tolist(), max=rows[:, :3].max(0).tolist()),
                 "NORMAL": put(rows[:, 3:6].copy(), "VEC3", 5126, 34962),
-                "COLOR_0": put((c4 * 65535).round().astype(np.uint16), "VEC4", 5123, 34962, normalized=True)},
+                "COLOR_0": put(c4.astype(np.uint8), "VEC4", 5121, 34962, normalized=True)},
                 "indices": put(ix.reshape(-1).astype(np.uint16 if small else np.uint32), "SCALAR", 5123 if small else 5125, 34963)})
         meshes.append({"name": word, "primitives": prims})
         nodes.append({"name": word, "mesh": len(meshes) - 1})

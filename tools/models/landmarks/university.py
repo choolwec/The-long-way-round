@@ -26,6 +26,8 @@ def lintels(m, side_wall, ops):
 def quoins(m, x, y, sx, sy, z1, z0=0.3):
     """Pale corner stones, long and short in turn."""
     if m.lod == FAR:
+        a, b = sorted((x + sx * 0.06, x - sx * 0.6)), sorted((y + sy * 0.06, y - sy * 0.6))
+        m.blk(a[0], b[0], z0, a[1], b[1], z1, "concrete", mix(STONE, BRICK, 0.25), ("f" if sx > 0 else "b") + ("l" if sy > 0 else "r"))
         return
     n = int((z1 - z0) / 0.55)
     for i in range(n):
@@ -158,7 +160,7 @@ def main(lod):
         if side == "b":
             return [(n / 2 - 1.1, n / 2 + 1.1, 7.4, 12.6, "arch", STONE, 0.5, 2, 4)]
         return [(n / 2 - 0.7, n / 2 + 0.7, 12.4, 14.0, "win", STONE, 0.6, 2, 2)]
-    m.walls(tx0, -q, tx1, q, 0, t1, tower, "concrete", shade(BRICK, 1.05), 0.5, rows=(6.9, 13.7, 14.9, 17.7) if lod else ())
+    m.walls(tx0, -q, tx1, q, 0, t1, tower, "concrete", shade(BRICK, 1.05 if lod else 1.4), 0.5, rows=(6.9, 13.7, 14.9, 17.7) if lod else ())
     # The gateway passage, with a lit wall at its end.
     if lod:
         m.poly([(tx1 - 4.5, -2.4, 0.05), (tx1 - 4.5, 2.4, 0.05), (tx1 - 4.5, 2.4, 6), (tx1 - 4.5, -2.4, 6)], "matte", 0x6a5236)
@@ -263,11 +265,9 @@ def wing(lod):
         m.poly([(i, -u * w, eave), (i, 0, eave + rise), (i, u * w, eave)], "concrete", shade(BRICK, 0.9))
         for s in (1, -1):
             A, B = (0, s * (w + 0.15), eave - 0.1), (0, 0, eave + rise + 0.05)
+            m.bar((x - u * 0.2, A[1], A[2]), (x - u * 0.2, B[1], B[2]), 0.62, 0.26, "concrete", STONE)
             if lod:
-                m.bar((x - u * 0.2, A[1], A[2]), (x - u * 0.2, B[1], B[2]), 0.62, 0.26, "concrete", STONE)
                 m.blk(x - 0.5, min(s * w, s * (w + 0.35)) - 0.1, eave - 0.6, x + 0.5, max(s * w, s * (w + 0.35)) + 0.1, eave + 0.25, "concrete", STONE)
-            else:
-                m.poly([(x - 0.35, *A[1:]), (x + 0.35, *A[1:]), (x + 0.35, *B[1:]), (x - 0.35, *B[1:])][::s], "concrete", STONE)
             quoins(m, x, s * w, u, s, eave - 0.6)
         if lod:
             m.lathe([(0.2, 0), (0.32, 0.3), (0.1, 0.62), (0, 0.8)], "concrete", STONE, at=(x - u * 0.2, 0, eave + rise + 0.1), sides=6)
