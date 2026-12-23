@@ -16,7 +16,7 @@ def plant(m, x, y, h, seed, q):
         d = Vector((math.cos(a), math.sin(a), 0))
         s = Vector((-math.sin(a), math.cos(a), 0))
         o = base + lean * t + Vector((0, 0, h * t))
-        ln = (0.62 - 0.22 * abs(t - 0.45)) * (1.3 if q == 1 else 1)
+        ln = (0.62 - 0.22 * abs(t - 0.45)) * (1.45 if q == 1 else 1)
         mid = o + d * ln * 0.5 + Vector((0, 0, 0.2))
         tip = o + d * ln + Vector((0, 0, -0.04 - 0.12 * (1 - t)))
         c = shade(0x86907c, 0.78 + 0.4 * t + 0.12 * bump((seed, i, 5), 0.7))
@@ -24,8 +24,8 @@ def plant(m, x, y, h, seed, q):
             m.face([o - s * 0.02, mid - s * 0.045, mid + s * 0.045, o + s * 0.02], "leaf", c, both=True)
             m.face([mid - s * 0.045, tip, mid + s * 0.045], "leaf", shade(c, 1.08), both=True)
         else:
-            m.face([o, mid - s * 0.13, mid + s * 0.13], "leaf", c)
-            m.face([mid - s * 0.13, tip, mid + s * 0.13], "leaf", shade(c, 1.12))
+            m.face([o, mid - s * 0.15, mid + s * 0.15], "leaf", c)
+            m.face([mid - s * 0.15, tip, mid + s * 0.15], "leaf", shade(c, 1.12))
     top = base + lean + Vector((0, 0, h))
     if q == 2:
         for i in range(3):
@@ -55,7 +55,7 @@ def build(q):
                     ps = [(x + s * p[0], p[1], p[2]) for p in (a0, a1, t1, t0)]
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a72)
             continue
-        n = 14 if q == 2 else 11
+        n = 14 if q == 2 else 9
         for i in range(n):
             seed = r * 31 + i * 7.3
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.1 * bump((seed, 3, 0), 0.7)

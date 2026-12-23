@@ -44,7 +44,7 @@ def build(q):
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a70)
                 m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "matte", (0xa0843a, 0x907638)[r % 2])
             continue
-        n = 12 if q == 2 else 10
+        n = 12 if q == 2 else 8
         for i in range(n):
             seed = r * 23 + i * 5.7
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.08 * bump((seed, 3, 0), 0.7)
@@ -63,11 +63,11 @@ def build(q):
                 b = o + Vector((0.08 * t, 0, h * t))
                 mid = b + d * 0.2 + Vector((0, 0, 0.09))
                 tip = b + d * 0.42 + Vector((0, 0, -0.03))
-                wide = 0.22 if q == 1 else 0.12
+                wide = 0.26 if q == 1 else 0.12
                 c = shade(0x868c70, 0.75 + 0.35 * t)
                 m.face([b, mid - s * wide, mid + s * wide], "leaf", c, both=q == 2)
                 m.face([mid - s * wide, tip, mid + s * wide], "leaf", shade(c, 1.1), both=q == 2)
-            head(m, top + Vector((0.03, 0, 0.02)), 0.2 + 0.03 * bump((seed, 8, 0), 0.7), q, seed)
+            head(m, top + Vector((0.03, 0, 0.02)), (0.2 if q == 2 else 0.23) + 0.03 * bump((seed, 8, 0), 0.7), q, seed)
     return m
 
 

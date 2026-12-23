@@ -16,12 +16,12 @@ def build(q):
                     ps = [(x + s * 0.36, y0, 0.02), (x + s * 0.36, y1, 0.02), (x, y1, z(y1)), (x, y0, z(y0))]
                     m.face(ps if s > 0 else ps[::-1], "leaf", shade(0x84886e, 0.92 + 0.2 * bump((x, i, 0), 0.7)))
             continue
-        n = 11
+        n = 11 if q == 2 else 9
         for i in range(n):
             seed = r * 17 + i * 3.1
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.06 * bump((seed, 0, 0), 0.7)
             o = Vector((x + 0.07 * bump((seed, 2, 0), 0.7), y, 0.03))
-            size = (0.36 if q == 2 else 0.42) * (1 + 0.35 * bump((seed, 5, 0), 0.7))
+            size = (0.36 if q == 2 else 0.47) * (1 + 0.35 * bump((seed, 5, 0), 0.7))
             k = 3 if q == 1 else 13
             for j in range(k):
                 # Broad leaves in a rosette, the inner ones upright.
