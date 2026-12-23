@@ -19,6 +19,11 @@ def fan(m, root, a, rise, stalk, wide, fingers, colours, rnd, thick=0.022, both=
     v = (u - UP * rnd.uniform(0.25, 0.55)).normalized()
     nn = v.cross(s).normalized()
     nn = nn if nn.z > 0 else -nn
+    if fingers == 1:
+        # From far away a leaf is one four-cornered face.
+        a, b, c = v * wide, s * wide * 0.86, nn * 0.2 * wide
+        m.poly([hub - a * 0.45, hub - b + a * 0.12 - c, hub + a * 0.95, hub + b + a * 0.12 - c], [inner, outer, outer, outer], (nn * 0.55 + UP * 0.45).normalized(), both=both)
+        return
     for i in range(fingers):
         g = (i / (fingers - 1) - 0.5) * math.radians(265)
         axis = (v * math.cos(g) + s * math.sin(g) - nn * 0.22 * abs(math.sin(g))).normalized()
@@ -42,7 +47,8 @@ def level(count, fingers, sides, rings, thick, dead, seed=8, height=6.3, lean=-0
     rnd = random.Random(seed)
     m = Tree()
     top = bole(m, height, lean, 0.17, 0.13, sides, rings, col=GREY, belly=0.05)
-    m.limb([top - UP * 0.35, top + UP * 0.05, top + UP * 0.35], [0.14, 0.22, 0.06], lambda p, t: shade(STRAW, 0.6 + 0.3 * t), sides=sides, mat="leaf")
+    if sides > 3:
+        m.limb([top - UP * 0.35, top + UP * 0.05, top + UP * 0.35], [0.14, 0.22, 0.06], lambda p, t: shade(STRAW, 0.6 + 0.3 * t), sides=sides, mat="leaf")
     for a, rise, t, turn, k in crown(random.Random(seed + 1), count, high=80, low=-28):
         fan(m, top + UP * (0.25 - 0.25 * t), a, rise, stalk * k * (0.85 + 0.15 * t), wide * k, fingers, shade3(t), rnd, thick)
     for i in range(dead):
@@ -53,7 +59,7 @@ def level(count, fingers, sides, rings, thick, dead, seed=8, height=6.3, lean=-0
 
 if __name__ == "__main__":
     close = level(22, 15, 10, 30, 0.022, 7).occlude(0.45, reach=0.9, rays=20)
-    near = level(17, 9, 6, 5, 0, 5).occlude(0.35, reach=0.9, rays=20).paint(lambda p, n, c, k: shade(c, 0.84))
-    far = level(8, 3, 3, 2, 0, 0, stalk=1.0, wide=1.35).paint(lambda p, n, c, k: shade(c, 0.76))
+    near = level(14, 9, 5, 4, 0, 4).occlude(0.35, reach=0.9, rays=20).paint(lambda p, n, c, k: shade(c, 0.84))
+    far = level(14, 1, 3, 1, 0, 0).paint(lambda p, n, c, k: shade(c, 0.8))
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", "palm_2", close=close, near=near, far=far)

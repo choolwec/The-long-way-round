@@ -295,11 +295,12 @@ def groups(clumps, n, seed=1):
     return [[i for i, o in enumerate(best[1]) if o == k] for k in range(n)]
 
 
-def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, fit=0.7, soft=0.3, rough=0.0, size=1.0):
-    """Part of the far crown: a skin of few faces drawn over some of the near one's clumps, in the colours found there.
-    `angles`: degrees from the top for each ring of corners between the two ends. `fit`: 0 clings to the deepest gaps, 1 to the furthest tips."""
-    bm, look = bmesh.new(), []
-    pts = []
+def shell(out, near, clumps, which, sides, angles, col=1.0, size=1.0, spread=0.16, fit=0.6, soft=0.3, turn=0.0, seed=3, lid=True, drop=0.0):
+    """Part of the far crown: a skin of few faces drawn round some of the near one's clumps, in the colours found there.
+    `angles`: degrees from the top for each ring of corners; the last ring is closed with one flat face,
+    unless `lid` is False: a far tree is hardly ever seen from below.
+    `drop`: how far the last ring hangs down, in metres. `fit`: 0 clings to the deepest gaps, 1 to the furthest tips. The light falls as if the clumps under the skin were still there."""
+    bm, look, pts = bmesh.new(), [], []
     for f in near.bm.faces:
         if f.material_index == LEAF and f[near.of] in which:
             bm.faces.new([bm.verts.new(v.co) for v in f.verts])
@@ -308,66 +309,56 @@ def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, 
             look.append(tuple(sum(x[i] for x in cs) / len(cs) for i in range(3)))
     tree = BVHTree.FromBMesh(bm)
     lo, hi = [Vector([g(p[i] for p in pts) for i in range(3)]) for g in (min, max)]
-    hull, middle = Clump((lo + hi) / 2, (hi - lo) / 2), sum((c.c for c in clumps), Vector()) / len(clumps)
+    hull = Clump((lo + hi) / 2, (hi - lo) / 2)
+    mine = [clumps[i] for i in which]
     rnd = random.Random(seed)
 
-    def touch(d):
+    def corner(t, a):
+        d = Vector((math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), math.cos(t)))
         ks, cs = [], []
-        for _ in range(60):
+        for _ in range(80):
             q = (d + Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))) * spread).normalized()
-            a, b = hull.on(q, 2.0), hull.c
-            hit = tree.ray_cast(a, (b - a).normalized(), (b - a).length)
+            far = hull.on(q, 2.0)
+            hit = tree.ray_cast(far, (hull.c - far).normalized(), (hull.c - far).length)
             if hit[0] is not None:
                 ks.append(hull.depth(hit[0]))
                 cs.append(look[hit[2]])
-        if not ks:
-            return 0.5, (0.2, 0.25, 0.12)
         ks.sort()
-        return ks[int((len(ks) - 1) * (fit - rnd.uniform(0, rough)))], tuple(sum(x[i] for x in cs) / len(cs) * col for i in range(3))
+        p = hull.on(d, ks[int((len(ks) - 1) * fit)] * size) if ks else hull.on(d, 0.6)
+        c = tuple(sum(x[i] for x in cs) / len(cs) * col for i in range(3)) if cs else (0.2, 0.25, 0.12)
+        k = min(mine, key=lambda c: c.depth(p))
+        e = p - k.c
+        n = k.out(Vector((e.x / k.r.x, e.y / k.r.y, e.z / k.r.z)).normalized())
+        return p, c, (n * 0.5 + hull.out(d) * 0.4 + UP * soft).normalized()
 
-    grid = []
-    for i, t in enumerate([0, *angles, 180]):
-        row = []
-        for j in range(1 if t in (0, 180) else sides):
-            a, t1 = (j + 0.5 * (i % 2)) / sides * math.tau, math.radians(t)
-            d = Vector((math.sin(t1) * math.cos(a), math.sin(t1) * math.sin(a), math.cos(t1)))
-            k, c = touch(d)
-            k *= size if 0 < i <= len(angles) else 1.0
-            p = hull.on(d, k)
-            c = shade(c, 1 + rnd.uniform(-0.5, 0.5) * rough)
-            row.append((p, c, (hull.out(d) * 0.7 + (p - middle).normalized() * 0.35 + UP * soft).normalized()))
-        grid.append(row)
-    for i, (a, b) in enumerate(zip(grid, grid[1:])):
+    put = lambda f: out.poly([x[0] for x in f], [x[1] for x in f], [x[2] for x in f])
+    rings = [[corner(math.radians(t), turn + (j + 0.5 * (i % 2)) / sides * math.tau) for j in range(sides)] for i, t in enumerate(angles)]
+    rings[-1] = [(p - UP * drop, shade(c, 1 - drop), n) for p, c, n in rings[-1]]
+    top = corner(0, 0)
+    for j in range(sides):
+        put([top, rings[0][j], rings[0][(j + 1) % sides]])
+    for i, (u, v) in enumerate(zip(rings, rings[1:])):
         for j in range(sides):
             n = (j + 1) % sides
-            if len(a) == 1:
-                fs = [[a[0], b[j], b[n]]]
-            elif len(b) == 1:
-                fs = [[a[j], b[0], a[n]]]
-            elif i % 2:
-                fs = [[a[j], b[n], a[n]], [a[j], b[j], b[n]]]
-            else:
-                fs = [[a[j], b[j], a[n]], [a[n], b[j], b[n]]]
-            for f in fs:
-                out.poly([x[0] for x in f], [x[1] for x in f], [x[2] for x in f])
+            for f in ([[u[j], v[n], u[n]], [u[j], v[j], v[n]]] if i % 2 else [[u[j], v[j], u[n]], [u[n], v[j], v[n]]]):
+                put(f)
+    if lid:
+        put(rings[-1][::-1])
     bm.free()
-    return out
 
 
-def fringe(out, count, long, wide, col, rnd, droop=0.15, level=0.0):
-    """Loose sprays on the outline of a far crown, so that it does not look cut out. `level` spreads them up and down."""
-    skin = [v.co.copy() for f in out.bm.faces if f.material_index == LEAF for v in f.verts]
-    middle = sum(skin, Vector()) / len(skin)
+def fringe(out, count, long, wide, col, rnd, level=0.5, both=0.0):
+    """A few loose tips on the outline of a far crown, one face each, so that it does not look cut out. `level` spreads them up and down."""
+    skin = [(l.vert.co.copy(), tuple(l[out.col])[:3]) for f in out.bm.faces if f.material_index == LEAF for l in f.loops]
+    middle = sum((x[0] for x in skin), Vector()) / len(skin)
     for i in range(count):
         a = (i + rnd.uniform(-0.3, 0.3)) / count * math.tau
-        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.4, 1.0) * level)).normalized()
-        p = max(skin, key=lambda p: (p - middle).dot(d))
-        n = (UP * (1.2 - level) + d * (0.3 + level) + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))).normalized()
-        axis = (d + Vector((-d.y, d.x, 0)) * rnd.uniform(-0.9, 0.9) - UP * droop).normalized()
-        side = axis.cross(n).normalized()
-        k = rnd.uniform(0.8, 1.2)
-        inner, outer = col(p, n, rnd)
-        out.leaflet(p + UP * 0.03 - axis * long * 0.6 * k, axis, side, long * k, wide * k, n, inner, outer, fold=0.1)
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.4, 0.8) * level)).normalized()
+        p, c = max(skin, key=lambda x: (x[0] - middle).dot(d))
+        s = d.cross(UP).normalized() * wide / 2
+        n = (UP * 0.8 + d * 0.6).normalized()
+        q = [p - d * long * 0.4 - s, p - d * long * 0.4 + s, p + d * long * 0.5 - UP * 0.12]
+        out.poly(q if (q[1] - q[0]).cross(q[2] - q[0]).z > 0 else q[::-1], [shade(c, col)] * 3, n, both=both)
 
 
 def leaf_mean(kit):
