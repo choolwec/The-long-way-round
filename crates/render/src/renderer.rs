@@ -171,6 +171,8 @@ pub struct Renderer {
     pub counts: Counts,
     /// Times each pass, while speed is being measured.
     pub timer: Option<crate::timer::Timer>,
+    /// Triangles by model and level, when asked for.
+    pub tally: Option<std::sync::Mutex<std::collections::BTreeMap<(usize, usize), (u64, u64)>>>,
     /// Draws this variant of everything, for looking at models one by one.
     pub only: Option<usize>,
     pipes: Pipes,
@@ -417,7 +419,7 @@ impl Renderer {
         let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
         let (apron, water) = (pair(), pair());
         let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
-        Self { pipes, globals, bind0, layout0, noise, grit, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), timer: None, only: None, device, queue }
+        Self { pipes, globals, bind0, layout0, noise, grit, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), timer: None, tally: None, only: None, device, queue }
     }
     #[allow(clippy::too_many_arguments)]
     fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: [&TextureView; 2], wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
@@ -1106,6 +1108,11 @@ impl Renderer {
     fn thing(&self, p: &mut RenderPass, model: usize, sort: usize, level: usize, range: std::ops::Range<u32>, n: &mut Counts) {
         let l = &self.models[model][sort];
         if let Some(m) = l[level].as_ref().or(l[NEAR].as_ref()) {
+            if let Some(t) = &self.tally {
+                let mut t = t.lock().unwrap();
+                let e = t.entry((model, level)).or_default();
+                *e = (e.0 + m[1].count as u64 / 3 * range.len() as u64, e.1 + range.len() as u64);
+            }
             inst_draw(p, m, range, n);
         }
     }

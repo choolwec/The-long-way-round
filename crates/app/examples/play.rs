@@ -41,13 +41,25 @@ impl Rig {
                 let v = self.tex.create_view(&Default::default());
                 self.paint.city.cut();
                 let copy = full.shapes.clone();
-                for _ in 0..4 {
+                for k in 0..4 {
+                    // The last of the four, by itself.
+                    self.paint.city.tally = (k == 3 && std::env::var("TALLY").is_ok()).then(Default::default);
                     full.shapes = copy.clone();
                     self.paint.paint(&v, self.size, &self.app, &self.ctx, &mut full);
                     full.textures_delta = Default::default();
                 }
                 save_picture(&self.paint.city.device, &self.paint.city.queue, &self.tex, std::path::Path::new(name)).unwrap();
                 println!("{name}: {} triangles, {} draws", self.paint.city.counts.triangles, self.paint.city.counts.draws);
+                if let Some(t) = self.paint.city.tally.take() {
+                    // Where the triangles are, shadows included. Levels: 0 near, 1 far, 2 close.
+                    let mut v: Vec<_> = t.into_inner().unwrap().into_iter().collect();
+                    v.sort_by_key(|x| std::cmp::Reverse(x.1.0));
+                    let count = lwr_render::Model::COUNT;
+                    for ((m, l), (n, k)) in v.into_iter().take(28) {
+                        let name = if m >= count { lwr_render::assets::kit().props[m - count].0.clone() } else { format!("{:?}", lwr_render::Model::ALL[m]) };
+                        println!("    {n:>8} triangles, {k:>6} times: {name}, level {l}");
+                    }
+                }
             }
         }
     }
