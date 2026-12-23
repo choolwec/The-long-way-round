@@ -117,10 +117,10 @@ class Tree(Kit):
     def cores(self, clumps, k, col, sides=7, rings=4, rnd=None, low=0.6):
         """The dark inside of each clump, so that no daylight shows through it."""
         for self.now, c in enumerate(clumps):
-            self.core(c, k, col, sides, rings, rnd, low)
+            self.core(c, k, col, sides, rings, rnd, low, [o for o in clumps if o is not c])
         return self
 
-    def core(self, c, k, col, sides, rings, rnd, low):
+    def core(self, c, k, col, sides, rings, rnd, low, others):
         tone = [[1 + (rnd.uniform(-0.16, 0.16) if rnd else 0) for _ in range(sides)] for _ in range(rings + 1)]
         grid = []
         for i in range(rings + 1):
@@ -132,7 +132,8 @@ class Tree(Kit):
             for j in range(sides):
                 q = [put(i, j), put(i + 1, j), put(i + 1, (j + 1) % sides), put(i, (j + 1) % sides)]
                 q = q[:3] if i == 0 else q[:2] + q[3:] if i == rings - 1 else q
-                self.poly([x[0] for x in q], [x[1] for x in q], [x[2] for x in q])
+                if not any(all(o.depth(x[0]) < k * 0.86 for x in q) for o in others):
+                    self.poly([x[0] for x in q], [x[1] for x in q], [x[2] for x in q])
         return self
 
     def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None):
@@ -140,29 +141,32 @@ class Tree(Kit):
         `under`: how much of the underside gets leaves. `up`: how far the light treats the crown as one soft mass."""
         middle = middle or sum((c.c for c in clumps), Vector()) / len(clumps)
         size = [(c.r.x * c.r.y) ** 0.8 + (c.r.x * c.r.z) ** 0.8 * 2 for c in clumps]
-        for self.now, (c, s) in enumerate(zip(clumps, size)):
-            for d in ball(max(6, round(count * s / sum(size))), rnd, 0.5):
-                if d.z < -0.25 and rnd.random() > under:
-                    continue
-                p = c.on(d, rnd.uniform(0.8, 1.02))
-                if any(o is not c and o.depth(p) < bury for o in clumps):
-                    continue
-                n = c.out(d)
-                t = n.orthogonal().normalized()
-                t = Matrix.Rotation(rnd.uniform(0, math.tau), 3, n) @ t
-                axis = (t + n * rnd.uniform(0.2, 1.0) * lift * 2 - UP * droop * rnd.uniform(0.4, 1.6)).normalized()
-                side = axis.cross(n).normalized()
-                side = (side + n * rnd.uniform(-0.45, 0.45)).normalized()
-                away = p - middle
-                soft = (n * 0.55 + (away.normalized() if away.length > 0.1 else UP) * 0.35 + UP * up).normalized()
-                k = rnd.uniform(0.8, 1.2)
-                inner, outer = col(p, n, rnd)
-                for i in range(fan):
-                    a = (i - (fan - 1) / 2) * spread + rnd.uniform(-0.12, 0.12)
-                    ax = (axis * math.cos(a) + side * math.sin(a)).normalized()
-                    sd = (side * math.cos(a) - axis * math.sin(a)).normalized()
-                    m = k * rnd.uniform(0.82, 1.1) * (1 - 0.12 * abs(i - (fan - 1) / 2))
-                    self.leaflet(p - axis * long * k * 0.4, ax, sd, long * m, wide * m, soft, inner, outer, fold=fold, bend=bend * rnd.uniform(0, 1.6), both=both)
+        def places(count):
+            for i, (c, s) in enumerate(zip(clumps, size)):
+                for d in ball(max(6, round(count * s / sum(size))), rnd, 0.5):
+                    p = c.on(d, rnd.uniform(0.8, 1.02))
+                    if (d.z > -0.25 or rnd.random() < under) and not any(o is not c and o.depth(p) < bury for o in clumps):
+                        yield i, c, d, p
+
+        # Many places are inside a neighbour, so try as many as it takes to be left with about `count`.
+        tries = count * count / max(1, sum(1 for _ in places(count)))
+        for self.now, c, d, p in places(tries):
+            n = c.out(d)
+            t = n.orthogonal().normalized()
+            t = Matrix.Rotation(rnd.uniform(0, math.tau), 3, n) @ t
+            axis = (t + n * rnd.uniform(0.2, 1.0) * lift * 2 - UP * droop * rnd.uniform(0.4, 1.6)).normalized()
+            side = axis.cross(n).normalized()
+            side = (side + n * rnd.uniform(-0.45, 0.45)).normalized()
+            away = p - middle
+            soft = (n * 0.55 + (away.normalized() if away.length > 0.1 else UP) * 0.35 + UP * up).normalized()
+            k = rnd.uniform(0.8, 1.2)
+            inner, outer = col(p, n, rnd)
+            for i in range(fan):
+                a = (i - (fan - 1) / 2) * spread + rnd.uniform(-0.12, 0.12)
+                ax = (axis * math.cos(a) + side * math.sin(a)).normalized()
+                sd = (side * math.cos(a) - axis * math.sin(a)).normalized()
+                m = k * rnd.uniform(0.82, 1.1) * (1 - 0.12 * abs(i - (fan - 1) / 2))
+                self.leaflet(p - axis * long * k * 0.4, ax, sd, long * m, wide * m, soft, inner, outer, fold=fold, bend=bend * rnd.uniform(0, 1.6), both=both)
         return self
 
     def _arrays(self, smooth):
@@ -265,7 +269,7 @@ def groups(clumps, n, seed=1):
     return [[i for i, o in enumerate(best[1]) if o == k] for k in range(n)]
 
 
-def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, fit=0.7, soft=0.3):
+def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, fit=0.7, soft=0.3, rough=0.0, size=1.0):
     """Part of the far crown: a skin of few faces drawn over some of the near one's clumps, in the colours found there.
     `angles`: degrees from the top for each ring of corners between the two ends. `fit`: 0 clings to the deepest gaps, 1 to the furthest tips."""
     bm, look = bmesh.new(), []
@@ -293,7 +297,7 @@ def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, 
         if not ks:
             return 0.5, (0.2, 0.25, 0.12)
         ks.sort()
-        return ks[int((len(ks) - 1) * fit)], tuple(sum(x[i] for x in cs) / len(cs) * col for i in range(3))
+        return ks[int((len(ks) - 1) * (fit - rnd.uniform(0, rough)))], tuple(sum(x[i] for x in cs) / len(cs) * col for i in range(3))
 
     grid = []
     for i, t in enumerate([0, *angles, 180]):
@@ -302,7 +306,9 @@ def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, 
             a, t1 = (j + 0.5 * (i % 2)) / sides * math.tau, math.radians(t)
             d = Vector((math.sin(t1) * math.cos(a), math.sin(t1) * math.sin(a), math.cos(t1)))
             k, c = touch(d)
+            k *= size if 0 < i <= len(angles) else 1.0
             p = hull.on(d, k)
+            c = shade(c, 1 + rnd.uniform(-0.5, 0.5) * rough)
             row.append((p, c, (hull.out(d) * 0.7 + (p - middle).normalized() * 0.35 + UP * soft).normalized()))
         grid.append(row)
     for i, (a, b) in enumerate(zip(grid, grid[1:])):
@@ -322,19 +328,20 @@ def shell(out, near, clumps, which, sides, angles, col=1.0, seed=3, spread=0.2, 
     return out
 
 
-def fringe(out, clumps, count, long, wide, col, rnd, level=0.0, droop=0.15):
-    """Loose sprays round the outline of a far crown, so that it does not look cut out."""
-    middle = sum((c.c for c in clumps), Vector()) / len(clumps)
+def fringe(out, count, long, wide, col, rnd, droop=0.15, level=0.0):
+    """Loose sprays on the outline of a far crown, so that it does not look cut out. `level` spreads them up and down."""
+    skin = [v.co.copy() for f in out.bm.faces if f.material_index == LEAF for v in f.verts]
+    middle = sum(skin, Vector()) / len(skin)
     for i in range(count):
         a = (i + rnd.uniform(-0.3, 0.3)) / count * math.tau
-        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.2, 0.5) * level)).normalized()
-        c = max(clumps, key=lambda c: (c.on(d) - middle).dot(d))
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.4, 1.0) * level)).normalized()
+        p = max(skin, key=lambda p: (p - middle).dot(d))
         n = (UP * (1.2 - level) + d * (0.3 + level) + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))).normalized()
         axis = (d + Vector((-d.y, d.x, 0)) * rnd.uniform(-0.9, 0.9) - UP * droop).normalized()
         side = axis.cross(n).normalized()
         k = rnd.uniform(0.8, 1.2)
-        inner, outer = col(c.on(d), n, rnd)
-        out.leaflet(c.on(d, 0.93) - axis * long * 0.62 * k, axis, side, long * k, wide * k, n, inner, outer, fold=0.1)
+        inner, outer = col(p, n, rnd)
+        out.leaflet(p + UP * 0.03 - axis * long * 0.6 * k, axis, side, long * k, wide * k, n, inner, outer, fold=0.1)
 
 
 def leaf_mean(kit):

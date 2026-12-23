@@ -44,19 +44,18 @@ def acacia(name, seed, pads):
     close = Tree()
     wood(close, limbs, seed, (10, 6))
     close.cores(clumps, 0.7, mix(DEEP, GREEN, 0.25), sides=9, rings=4, rnd=r(1), low=0.4)
-    close.dress(clumps, 2650, 0.31, 0.105, colours, r(2), fan=2, spread=0.9, lift=0.24, droop=0.05, under=0.3, bury=0.78)
+    close.dress(clumps, 1890, 0.31, 0.105, colours, r(2), fan=2, spread=0.9, lift=0.24, droop=0.05, under=0.3, bury=0.78)
     close.occlude(0.42, reach=1.0, rays=20)
     near = Tree()
     wood(near, limbs, seed, (5, 3), least=0.03, skip=3)
     near.cores(clumps, 0.8, mix(DEEP, GREEN, 0.6), sides=7, rings=3, rnd=r(1), low=0.4)
-    near.dress(clumps, 470, 0.45, 0.27, colours, r(3), fan=1, lift=0.2, droop=0.04, under=0.25, bury=0.78)
+    near.dress(clumps, 340, 0.45, 0.27, colours, r(3), fan=1, lift=0.2, droop=0.04, under=0.25, bury=0.78)
     near.occlude(0.42, reach=1.0, rays=20)
     far = Tree()
-    for g in groups(clumps, 4):
-        shell(far, near, clumps, g, 6, (55, 88), col=1.12, fit=0.85)
-    fringe(far, clumps, 8, 0.8, 0.5, colours, r(4))
-    zs = [c.c.z for c in clumps]
-    far.limb([(0, 0, -0.15), trunk[-1], (0, 0, zs[0])], [0.2, 0.12, 0.08], shade(BARK, 0.8), sides=3, tip=False)
+    for g in groups(clumps, 5):
+        shell(far, near, clumps, g, 5, (52, 90), col=0.95, fit=0.9, rough=0.25, size=1.12)
+    fringe(far, 5, 0.9, 0.55, lambda *a: [shade(c, 0.75) for c in colours(*a)], r(4))
+    far.limb([(0, 0, -0.15), limbs[0][0][4], limbs[0][0][-1]], [0.2, 0.14, 0.07], shade(BARK, 0.8), sides=3, tip=False)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 
