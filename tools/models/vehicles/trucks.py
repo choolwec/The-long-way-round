@@ -128,6 +128,8 @@ class Cab:
 def place(cab, q, at, size=1.0):
     """Cab and its small parts at a place."""
     k, small, skin = cab.build(q)
+    if q == 1:
+        k = lighten(finish(k), 300)
     s = (size, size, size)
     return Kit().join(finish(k), at=at, size=s), Kit().join(small, at=at, size=s)
 
@@ -189,6 +191,12 @@ def mudguard(k, x, y, r, half, q, z):
     n = 8 if q == 2 else 4
     for s in (1, -1):
         a = [(x + r * math.cos(t), z + r * math.sin(t)) for t in (math.pi * (0.06 + 0.88 * i / n) for i in range(n + 1))]
+        if q != 2:  # Only its top and its outer edge.
+            for (x0, z0), (x1, z1) in zip(a, a[1:]):
+                for (y0, h0), (y1, h1) in (((y - half, 0), (y + half, 0)), ((y + half, 0), (y + half, -0.05))):
+                    p = [(x0, y0 * s, z0 + h0), (x0, y1 * s, z0 + h1), (x1, y1 * s, z1 + h1), (x1, y0 * s, z1 + h0)]
+                    k.face(p if s > 0 else p[::-1], "matte", BLACK)
+            continue
         rows = [[(px, (y - half) * s, pz), (px, (y + half) * s, pz), (px, (y + half) * s, pz - 0.03), (px, (y - half) * s, pz - 0.03)] for px, pz in a]
         k.loft(rows, "matte", BLACK)
 

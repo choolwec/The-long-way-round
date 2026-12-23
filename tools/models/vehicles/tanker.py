@@ -18,7 +18,7 @@ def ring(x, k=1.0, n=28):
 
 def tank(k, small, q):
     hi = q == 2
-    n = 28 if hi else 14
+    n = 28 if hi else 12
     ends = [(X0 - 0.17, 0.35), (X0 - 0.13, 0.70), (X0 - 0.06, 0.92), (X0, 1.0)] if hi else [(X0 - 0.14, 0.55), (X0, 1.0)]
     front = [(X1 + (X0 - x), s) for x, s in reversed(ends)]
     cuts = [X0 + (X1 - X0) * i / 6 for i in range(1, 6)] if hi else [X0 + (X1 - X0) / 2]
@@ -47,7 +47,7 @@ def tank(k, small, q):
             for x in cuts:
                 small.tube((x, 0.36 * s, top), (x, 0.36 * s, top + 0.26), 0.014, "metal", 0xb0b4b7, sides=5)
     for x in (-4.4, -2.0, 0.2, 2.3):
-        small.lathe([(0.27, 0.0), (0.27, 0.10), (0.24, 0.15), (0, 0.17)] if hi else [(0.27, 0.0), (0.25, 0.14), (0, 0.17)], "metal", 0xc4c8cb, at=(x, 0, top + 0.04), sides=16 if hi else 7)
+        small.lathe([(0.27, 0.0), (0.27, 0.10), (0.24, 0.15), (0, 0.17)] if hi else [(0.27, 0.0), (0.25, 0.14), (0, 0.17)], "metal", 0xc4c8cb, at=(x, 0, top + 0.04), sides=16 if hi else 6)
         if hi:
             small.box((x, 0, top + 0.20), (0.40, 0.05, 0.04), "matte", 0x6a6e71)
     # Ladder at the back.

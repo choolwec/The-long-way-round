@@ -36,7 +36,7 @@ def limb(k, pts, rs, col, sides, mat="matte"):
 
 
 def guard(k, x, r, half, a0, a1, q):
-    n = 8 if q == 2 else 4
+    n = 8 if q == 2 else 3
     rows = []
     for i in range(n + 1):
         a = a0 + (a1 - a0) * i / n

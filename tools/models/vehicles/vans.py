@@ -34,6 +34,7 @@ class Van:
     grid_close = ([-2.2, -1.7, -1.2, -0.2, 0.6, 1.0, 1.4, 1.72, 2.1, 2.4], 7, 11)
     grid_near = ([-1.0, 0.8, 1.6, 2.2], 3, [0.6, 0.95, 1.18, 1.85])
     dirt = 0.9
+    near_body = 720  # triangles for the body of the near version, without wheels and small parts
 
     def shape(self, x, y, z):
         v, up = y / self.wide, (z - self.z0) / (self.z1 - self.z0)
@@ -174,6 +175,8 @@ class Van:
 
     def build(self, q):
         main = self.body(q)
+        if q == 1:
+            main = lighten(finish(main, self.z0 + 0.14), self.near_body)
         wheels(main, self.wheels_at, wheel(self.tyre, self.tyre_half, q, **self.wheel_style), self.wide - self.tyre_half - 0.02, self.tyre)
         finish(main, self.z0 + 0.14).occlude(0.6, reach=0.9)
         k = Kit()
@@ -220,7 +223,7 @@ class Van:
             y0, z2, z3 = self.grille[2][0], self.grille[0][1], self.grille[2][1]
             h.end(P[1][0] + 0.012, [(-y0, z2 - 0.02), (y0, z2 - 0.02), (y0, z3 + 0.03), (-y0, z3 + 0.03)], "matte", BLACK)
         self.far_more(h)
-        h.tyres(self.wheels_at, self.wide - 0.005, self.tyre, 0x9a9ea1)
+        h.tyres(self.wheels_at, self.wide - 0.005, self.tyre, 0x7f8386)
         return h.done(0.9)
 
     def save(self, name):

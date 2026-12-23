@@ -41,7 +41,8 @@ class Delivery(Van):
                 k.tube((x - 0.03, -0.45, z + 0.06), (x + 0.03, -0.45, z + 0.06), 0.095, "matte", 0xb8432e, sides=14)
 
     def far_more(self, h):
-        h.lid(-2.25, 0.80, 0.42, 2.17, 2.33, "metal", 0xb59a50, y=0.37)
+        for y, wide, col in ((0.37, 0.20, 0xb59a50), (-0.45, 0.15, 0x9a9ea1)):  # The ladder and the pipe.
+            h.lid(-2.20, 0.70, wide, 2.22, 2.34, "metal", col, y=y, open=((1, 0), (-1, 0)))
 
 
 if __name__ == "__main__":

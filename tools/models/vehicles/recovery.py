@@ -99,7 +99,7 @@ def build(q):
             # Work lamps on a hoop behind the cab, and dollies on the deck.
             small.box((1.28, 0.72 * s, 2.52), (0.10, 0.18, 0.13), "matte", BLACK, bevel=0.015, steps=1)
             small.box((1.222, 0.72 * s, 2.52), (0.02, 0.14, 0.09), "lamp", 0xfff0cc)
-            t = wheel(0.19, 0.06, 1, "steel", 0.55, 0xb0b4b7)
+            t = wheel(0.19, 0.06, 1, "steel", 0.55, 0xb0b4b7, hide=9)
             for x in (-0.55, -1.05):
                 small.join(t, at=(x, 0.45 * s, 1.08), size=(1, s, 1))
     if hi:
@@ -143,7 +143,7 @@ def far():
     h.lamps(None, None, None, -3.43, (0.50, 1.06, 1.05, 1.28), (0.75, 1.06, 1.05, 1.28))
     far_cab(RecoveryCab(), h.k, L, SIZE)
     h.lid(L - 1.04, L - 0.76, 1.35, 2.42, 2.63, "siren", 0xf09a18)
-    h.tyres(AXLES, HALF - 0.01, R, 0x9a9ea1)
+    h.tyres(AXLES, HALF - 0.01, R, 0x7f8386)
     return finish(h.k).occlude(0.4, reach=0.9)
 
 

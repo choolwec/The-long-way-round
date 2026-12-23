@@ -109,6 +109,8 @@ def build(q):
         s, g = grooves(s, "back", [(-0.90, 0.66), (0.90, 0.66), (0.90, 1.60), (-0.90, 1.60), (-0.90, 0.66)], deep=-5.4, wide=0.016)
         k.join(g)
     k.join(s)
+    if not hi:
+        k = lighten(finish(k, 0.45), 880)
     w = wheel(R, 0.15, q, "steel", 0.60, 0xb9bcbf, dish=-0.1)
     wheels(k, WHEELS, w, 1.06, R)
     finish(k, 0.45).occlude(0.6, reach=1.0)
@@ -174,11 +176,11 @@ def far():
     """At most 110 triangles."""
     h = Shell(lambda x, z: SIDE(z) * (1 - 0.03 * smooth(4.8, 5.9, x)), 0.5)
     P = [(5.80, 0.34, 0.22), (5.90, 1.22, 0.22), (5.75, 2.52, 0.18), (5.62, 3.04), (-5.72, 3.04), (-5.90, 1.35), (-5.82, 0.34)]
-    h.across(*P[:2]).across(P[1], P[2], mat="glass", col=GLASS).across(*P[2:])
+    h.across(*P[:2]).across(P[1], P[2], mat="glass", col=GLASS).across(*P[2:5]).across(P[4], P[5], mat="matte", col=CREAM).across(*P[5:])
     h.side([P[0], P[1], P[2], P[3], P[4], P[5], P[6]])
     h.side([(5.12, LOW - 0.03), (-5.58, LOW - 0.03), (-5.58, HIGH + 0.03), (5.12, HIGH + 0.03)], "glass", GLASS, 0.014)
-    h.side([(5.0, 0.86), (5.0, 1.20), (-3.6, 1.20), (-4.7, 0.86)], "matte", CREAM, 0.014)  # The cream belt, which sweeps up at the back.
-    h.side([(-3.6, 1.20), (-4.7, 2.60), (-5.80, 2.60), (-5.86, 1.45), (-4.7, 0.86)], "matte", CREAM, 0.045)
+    h.side([(5.0, 0.86), (5.0, 1.20), (-5.88, 1.28), (-5.88, 0.86)], "matte", CREAM, 0.014)  # The cream belt, and the cream back above it.
+    h.side([(5.0, 0.76), (5.0, 0.83), (-4.6, 0.83), (-4.6, 0.76)], "matte", YELLOW, 0.014)
     for a, b in DOORS:
         h.side([(a, 0.42), (b, 0.42), (b, 2.48), (a, 2.48)], "glass", 0x25323a, 0.03, sides=(1,))
     h.end([-5.866, -5.866, -5.79, -5.79], [(-0.95, 1.72), (0.95, 1.72), (0.92, 2.48), (-0.92, 2.48)], "glass", GLASS)
@@ -188,7 +190,7 @@ def far():
     h.lid(-3.45, -0.95, 1.6, 3.02, 3.24, "matte", 0xd9dbd8, top=(0.92, 0.88))
     for x in (1.0, 3.4):
         h.k.face([(x - 0.42, -0.36, 3.08), (x + 0.42, -0.36, 3.08), (x + 0.42, 0.36, 3.08), (x - 0.42, 0.36, 3.08)], "matte", 0xc9cccb)
-    h.tyres(WHEELS, W + 0.035, R, 0x9a9ea1)
+    h.tyres(WHEELS, W + 0.035, R, 0x7f8386)
     return h.done(1.0)
 
 

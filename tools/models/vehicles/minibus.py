@@ -161,6 +161,8 @@ def cabin(k, skin):
 
 def build(q):
     main, skin, whole = body(q)
+    if q == 1:
+        main = lighten(finish(main, 0.45), 880)
     wheels(main, WHEELS, wheel(R, 0.10, q, "steel", 0.62, 0xc9ccce, dish=0.3), 0.845, R)
     finish(main, 0.45).occlude(0.6, reach=0.9)
     k = Kit()  # Small parts are shaded by themselves, or they would leave smears on the large panels.
@@ -188,7 +190,7 @@ def far():
     h.end(2.752, [(-0.38, 0.74), (0.38, 0.74), (0.38, 0.95), (-0.38, 0.95)], "matte", BLACK)
     h.lamps(2.74, (0.42, 0.90, 0.71, 0.97), (0.72, 0.90, 0.71, 0.97), -2.73, (0.72, 0.93, 0.78, 1.30), (0.72, 0.93, 0.93, 1.18), 0.17)
     h.lid(-0.83, -0.17, 0.62, 2.22, 2.30, "body", 0xe4e4e4)
-    h.tyres(WHEELS, W, R, 0xa4a8ab)
+    h.tyres(WHEELS, W, R, 0x7f8386)
     return h.done(0.9)
 
 

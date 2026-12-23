@@ -45,6 +45,7 @@ class Car:
     grid_close = ([-1.95, -1.7, -1.32, -0.9, -0.3, 0.4, 0.95, 1.36, 1.7, 1.95], 6, 6)
     grid_near = ([-1.75, -0.9, 0.9, 1.75], 2, 2)
     cabin_close, cabin_near = (8, 6, 5), (3, 2, 2)
+    near_body = 760  # triangles for the body of the near version, without wheels and small parts
 
     def low(self, x, y, z):
         v, t = y / self.wide, (z - self.floor) / (1 - self.floor)
@@ -171,6 +172,8 @@ class Car:
         hi = q == 2
         body = self.body(q)
         skin, top = self.skin, self.top
+        if not hi:
+            body = lighten(finish(body, self.floor + 0.12), self.near_body)
         wheels(body, self.wheels_at, wheel(self.tyre, self.tyre_half, q, **self.wheel_style), self.wide - self.tyre_half - 0.02, self.tyre)
         finish(body, self.floor + 0.12).occlude(0.62, reach=0.7)
         k = Kit()  # Small parts are shaded by themselves, or they would leave smears on the large panels.
@@ -221,7 +224,7 @@ class Car:
     # The far version.
     far_glass = None  # side glass (x, z) from the outlines of the windows, or its four corners
     far_pillar = None  # a pillar between the side windows, at this x
-    far_hub = 0x8f9396
+    far_hub = 0x7f8386
     far_rear = None  # where the back of the cabin stands, at its foot and at the roof, if not where rear() says
 
     def far(self):

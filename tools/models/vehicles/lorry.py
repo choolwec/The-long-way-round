@@ -136,7 +136,7 @@ def far_under(h, wheels=AXLES, high=1.14):
     h.side([(3.6, 0.55), (3.6, high), (-5.6, high), (-5.6, 0.55)], "matte", FRAME)
     h.end(-5.655, [(-1.15, 0.55), (1.15, 0.55), (1.15, high), (-1.15, high)], "matte", FRAME)
     h.lamps(None, None, None, -5.655, (0.56, 1.14, 0.76, 1.0), (0.80, 1.14, 0.76, 1.0))
-    h.tyres(wheels, HALF - 0.09, R, 0x9a9ea1)
+    h.tyres(wheels, HALF - 0.09, R, 0x7f8386)
 
 
 def far():

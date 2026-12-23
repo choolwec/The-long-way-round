@@ -45,6 +45,7 @@ class OldSuv(Car):
     handle_col = TRIM
     mirror = (0.80, 1.24)
     dirt = 1.5
+    near_body = 660
     grid_close = ([-1.7, -1.34, -0.9, 0.0, 0.9, 1.40, 1.8], 4, 5)
 
     def rack(self, k, q):
@@ -66,7 +67,7 @@ class OldSuv(Car):
             k.box((-0.675, 0, z + 0.02), (2.45, 1.40, 0.04), "matte", TRIM)
             for s in (1, -1):
                 k.box((-0.675, 0.70 * s, z + 0.12), (2.45, 0.025, 0.03), "matte", BLACK)
-                for x in (-1.85, -0.675, 0.50):
+                for x in (-1.85, 0.50):
                     k.box((x, 0.70 * s, 1.98), (0.04, 0.03, 0.28), "matte", BLACK)
         # On it: a roll of bedding, two cans and a box.
         k.tube((-1.55, -0.48, z + 0.16), (-1.55, 0.48, z + 0.16), 0.15, "matte", 0x5f6a50, sides=14 if hi else 6)
@@ -81,7 +82,7 @@ class OldSuv(Car):
         hi = q == 2
         self.rack(k, q)
         # Spare wheel on the back door, bumpers of plain steel, wings with a step in them.
-        w = wheel(0.38, 0.11, q, **self.wheel_style)
+        w = wheel(0.38, 0.11, q, hide=9, **self.wheel_style)
         k.join(w, at=(-2.17, -0.10, 1.02), turn=(0, 0, math.pi / 2))
         k.box((2.20, 0, 0.62), (0.10, 1.74, 0.17), "matte", 0x33373a, bevel=0.02 if hi else 0, steps=1)
         for s in (1, -1):
