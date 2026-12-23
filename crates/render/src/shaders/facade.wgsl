@@ -367,10 +367,15 @@ fn fine_front(i: VOut) -> Surf {
 
     // Plaster: never one flat colour, red dust at the foot, dark runs from the top and below the sills.
     let dirt = textureSample(noise_tex, wrap, (vec2f(u, z) + seed * 3.1) / 17.0);
-    let runs = textureSampleLevel(grit_tex, wrap, vec2f(u / 11.0 + seed * 0.37, z / 38.0), log2(max(w.x * 512.0 / 11.0, w.y * 512.0 / 38.0))).b;
-    s.albedo = i.col * (0.80 + 0.30 * dirt.r);
+    let mid = 1.0 - smoothstep(350.0, 520.0, dist);
+    var runs = 0.5;
+    if (mid > 0.0) {
+        runs = mix(0.5, textureSampleLevel(grit_tex, wrap, vec2f(u / 11.0 + seed * 0.37, z / 38.0), log2(max(w.x * 512.0 / 11.0, w.y * 512.0 / 38.0))).b, mid);
+    }
+    // The end of a tiled gable is wall, not roof.
+    s.albedo = select(i.col, i.col2, style == 9u) * (0.80 + 0.30 * dirt.r);
     s.albedo = mix(s.albedo, s.albedo * vec3f(0.90, 0.88, 0.80), smoothstep(0.40, 0.70, dirt.b));
-    let dusty = exp(-max(ground, 0.0) * (1.1 + dirt.g * 1.6)) * (0.35 + 0.45 * dirt.b);
+    let dusty = exp(-max(ground, 0.0) * (1.1 + dirt.g * 1.6)) * (0.35 + 0.45 * dirt.b) * select(1.0, select(0.0, 0.5, style == 8u), style == 9u || style == 8u);
     s.albedo = mix(s.albedo, vec3f(0.33, 0.175, 0.095), dusty * 0.62);
     let run = smoothstep(0.42, 0.85, runs);
     s.albedo *= 1.0 - 0.38 * run * exp(-max(tall - z, 0.0) * 0.55);
@@ -679,7 +684,7 @@ fn fine_front(i: VOut) -> Surf {
                 }
                 cover = clamp(cover, 0.0, 1.0);
                 // By day a room is dark behind its window. A curtain catches the sun.
-                let day = mix(inside * select(0.13, 0.34, kind == 3), stuff * 0.42 * shade, cover);
+                let day = mix(inside * select(0.13, 0.34, kind == 3), stuff * 0.32 * shade, cover);
                 c = mix(c, day, near * select(1.0, 0.45, kind == 5));
                 g = mix(g, warm * mix(inside * 2.0, stuff * 0.8, cover) * (0.75 + 1.0 * more(who, 31.0)), near);
             }
@@ -860,8 +865,16 @@ fn fine_roof(i: VOut) -> Surf {
             let line = min(min(e.x, e.y), min(abs(p.x) + step(h.y * 0.55, abs(p.y)) * 9.0, abs(abs(p.y) - h.y * 0.55)));
             s.albedo = mix(i.col2, s.albedo * (0.84 + dirt.r * 0.24 + (fine.r - 0.5) * 0.16), max(smoothstep(0.05, 0.12 + foot * 2.0, line), 1.0 - inside));
             s.gloss = 0.1;
-            // Dark blue ones are solar panels, which are glass.
-            if (i.col.b > i.col.r * 2.2 && i.col.b < 0.1) { s.gloss = 0.8; }
+            // Dark blue ones are solar panels: glass over cells, in frames.
+            if (i.col.b > i.col.r * 2.2 && i.col.b < 0.1) {
+                let k = q / vec2f(1.65, 1.0);
+                let g = abs(fract(k) - 0.5);
+                let gap = max(smoothstep(0.5 - 0.02 - foot / 1.65, 0.5, g.x), smoothstep(0.5 - 0.03 - foot, 0.5, g.y));
+                let small = max(smoothstep(0.42, 0.5, abs(fract(k.x * 10.0) - 0.5)), smoothstep(0.42, 0.5, abs(fract(k.y * 6.0) - 0.5))) * (1.0 - smoothstep(0.02, 0.07, foot));
+                s.albedo = mix(vec3f(0.010, 0.020, 0.052) * (0.8 + 0.5 * hash21(floor(k) + seed)), vec3f(0.05, 0.07, 0.11), small);
+                s.albedo = mix(s.albedo, vec3f(0.36, 0.38, 0.40), gap * (1.0 - 0.7 * smoothstep(0.1, 0.5, foot)));
+                s.gloss = 0.9 * (1.0 - gap);
+            }
         }
         default: {
             // Flat roofs: felt laid in strips, bare screed, or silver paint, by building.

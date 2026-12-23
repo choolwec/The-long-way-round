@@ -80,7 +80,9 @@ fn fine_ground(i: VOut, dist: f32) -> Surf {
     let foot = foot_of(i.p);
     let near = 1.0 - smoothstep(45.0, 120.0, dist);
     let mid = 1.0 - smoothstep(180.0, 420.0, dist);
-    let a = nz(p, 9.0);
+    // Seen from far off this pattern is one even tone.
+    var a = vec4f(0.5);
+    if (foot < 5.0) { a = broad(p, 9.0, foot); }
     let b = nz(p, 97.0);
     switch (i.mat) {
         case 0u: {

@@ -7,6 +7,33 @@ struct SkyOut { @builtin(position) clip: vec4f, @location(0) ndc: vec2f };
     o.ndc = p;
     return o;
 }
+// Heaps of cloud with a bright side and a grey foot, and thin streaks high above them.
+fn heap(q: vec2f, t: f32) -> f32 {
+    let a = textureSampleLevel(noise_tex, wrap, q * 0.055 + t, 1.0).r;
+    let b = textureSampleLevel(noise_tex, wrap, q * 0.21 - t * 0.4, 1.0).b;
+    return a * 0.72 + b * 0.28;
+}
+fn clouds(sky_col: vec3f, d: vec3f) -> vec3f {
+    var c = sky_col;
+    let night = G.sun_col.w;
+    let cover = G.zenith.w;
+    let t = G.cam.w * 0.0012;
+    let q = d.xy / (d.z + 0.10);
+    let high = textureSampleLevel(noise_tex, wrap, vec2f(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6) * vec2f(0.05, 0.19) + t * 0.5, 0.0).g;
+    let rise = smoothstep(0.02, 0.18, d.z);
+    let sun = G.sun_col.rgb * mix(1.0, 0.25, night);
+    c = mix(c, G.horizon.rgb * 0.75 + sun * 0.30 * (1.0 - cover), smoothstep(0.50, 0.92, high) * 0.42 * rise * (1.0 - night * 0.7));
+    let n = heap(q, t);
+    // Thickness towards the sun decides how bright this side is.
+    let on = heap(q + normalize(G.sun.xy + 1e-4) * 0.55, t);
+    let k = smoothstep(0.60 - cover * 0.42, 0.74 - cover * 0.26, n) * rise;
+    let side = clamp(0.62 + (n - on) * 3.2 - smoothstep(0.66, 0.95, n) * 0.45, 0.0, 1.0);
+    let lit = mix(G.horizon.rgb * 0.62 + G.zenith.rgb * 0.12, G.horizon.rgb * 0.62 + sun * (0.62 - 0.45 * cover), side);
+    c = mix(c, lit, k * mix(0.94, 0.80, cover));
+    let star = step(0.9975, hash21(floor(d.xy / (d.z + 0.4) * 260.0)));
+    c += vec3f(0.5) * star * night * night * (1.0 - k);
+    return c;
+}
 @fragment fn fs_sky(i: SkyOut) -> @location(0) vec4f {
     let a = G.inv_view_proj * vec4f(i.ndc, 0.5, 1.0);
     let d = normalize(a.xyz / a.w - G.cam.xyz);
@@ -14,8 +41,11 @@ struct SkyOut { @builtin(position) clip: vec4f, @location(0) ndc: vec2f };
     let night = G.sun_col.w;
     let disc = smoothstep(0.99985, 0.99993, dot(d, G.sun.xyz));
     c += mix(vec3f(30.0, 26.0, 20.0), vec3f(1.6, 1.7, 1.9), night) * disc * (1.0 - G.zenith.w * 0.8) * mix(vec3f(1.0), vec3f(0.20, 0.105, 0.035), G.fine.z);
-    c += G.sun_col.rgb * G.fine.z * smoothstep(0.985, 1.0, dot(d, G.sun.xyz)) * smoothstep(0.985, 1.0, dot(d, G.sun.xyz)) * 0.9;
-    if (d.z > 0.0) {
+    let halo = smoothstep(0.97, 1.0, dot(d, G.sun.xyz));
+    c += vec3f(0.95, 0.50, 0.16) * (G.fine.z * halo * halo * 0.8);
+    if (d.z > 0.0 && G.fine.x > 0.5) {
+        c = clouds(c, d);
+    } else if (d.z > 0.0) {
         // Two sheets of cloud.
         let q = d.xy / (d.z + 0.12);
         let t = G.cam.w * 0.0016;
@@ -188,7 +218,7 @@ struct WearOut {
     return o;
 }
 const DUST_ON_TAR = vec3f(2.9, 1.75, 1.05);
-const DUST_ON_GRASS = vec3f(2.2, 1.12, 2.0);
+const DUST_ON_GRASS = vec3f(1.85, 1.10, 1.22);
 @fragment fn fs_wear(i: WearOut) -> @location(0) vec4f {
     let foot = foot_of(i.p);
     let n = textureSample(noise_tex, wrap, i.p.xy / 23.0).rgb;
@@ -221,7 +251,7 @@ const DUST_ON_GRASS = vec3f(2.2, 1.12, 2.0);
             let off = (abs(i.at.x + wander) - 0.78) / 0.30;
             let rut = exp(-off * off);
             let edge = exp(-(abs(off) - 1.4) * (abs(off) - 1.4) * 3.0);
-            k = vec3f(1.0) - vec3f(0.24, 0.27, 0.30) * rut * (0.5 + n.r) + 0.13 * edge;
+            k = vec3f(1.0) - vec3f(0.20, 0.23, 0.26) * rut * (0.2 + 1.3 * n.r) + 0.07 * edge * n.g;
             let tuft = smoothstep(0.52, 0.72, n.g * 0.6 + grit(i.p.xy, 4.0, foot).a * 0.4) * exp(-pow(max(x - 0.1, 0.0) * 2.4, 2.0));
             k = mix(k, vec3f(0.55, 0.85, 0.55), tuft * 0.55);
         }
