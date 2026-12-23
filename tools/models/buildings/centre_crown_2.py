@@ -62,16 +62,48 @@ def build(fine):
     return m
 
 
+def middle():
+    m = Kit()
+    for s, z in ((10, 0), (7.8, 2.6)):
+        slab(m, (-s, s), (-s, s), (z, z + 2.6), "body", 0xe8e6e0, "b", {"t": 0x9a9790})
+        o = s + 0.28
+        slab(m, (-o, o), (-o, o), (z + 2.1, z + 2.52), "body", TRIM, "", {"b": 0x8d8a84})
+    for s, z in ((9.2, 2.6), (7.0, 5.2)):
+        for x in (-1, 1):
+            for y in (-1, 1):
+                slab(m, (x * s - 0.65, x * s + 0.65), (y * s - 0.65, y * s + 0.65), (z, z + 1.5), "body", TRIM, "tb")
+                m.lathe([(0.95, z + 1.5), (0, z + 2.5)], "metal", COPPER, at=(x * s, y * s, 0), turn=(0, 0, math.pi / 4), sides=4)
+    E, z0, z1 = 5.4, 5.2, 9.2
+    slab(m, (-E + 0.4, E - 0.4), (-E + 0.4, E - 0.4), (z0, z1), "lamp", 0x6e6654, "bt")
+    for i in range(4):
+        s = Kit()
+        for k in range(4):
+            y = -E + 0.05 + k * E / 2
+            r = 0.21 if k else 0.33
+            slab(s, (E - 0.45, E + 0.25), (y - r, y + r), (z0, z1), "body", TRIM, "tbk")
+        slab(s, (E - 0.45, E + 0.45), (-E - 0.35, E + 0.35), (z0, z0 + 0.5), "body", 0xd6d3cc, "bklr")
+        m.join(s, turn=(0, 0, i * math.pi / 2))
+    o = E + 0.7
+    slab(m, (-o, o), (-o, o), (z1 - 0.1, z1 + 0.45), "body", TRIM, "", {"b": 0x8d8a84})
+    r2 = math.sqrt(2)
+    m.lathe([((E + 0.45) * r2, z1 + 0.45), (4.3 * r2, z1 + 2.1), (2.55 * r2, z1 + 4.3), (0.85 * r2, z1 + 6.4)], "metal", COPPER, turn=(0, 0, math.pi / 4), sides=4)
+    m.lathe([(1.15, z1 + 6.3), (0.85, z1 + 7.6), (0.25, z1 + 8.6), (0.06, z1 + 11.6)], "metal", 0xc7b27a, sides=5)
+    m.occlude(reach=1.8, strength=0.4)
+    grime(m, foot=0, blot=0.16, size=3.0)
+    m.lathe([(0, z1 + 11.45), (0.18, z1 + 11.7), (0, z1 + 11.95)], "lamp", 0xff2a18, sides=4)
+    return m
+
+
 far = Kit()
-for s, z, h in ((10.2, 0, 2.6), (8.0, 2.6, 2.6)):
-    slab(far, (-s, s), (-s, s), (z, z + h), "body", 0xe4e2dc, "b", {"t": 0xa09d96})
+for s, z in ((10.2, 0), (8.0, 2.6)):
+    slab(far, (-s, s), (-s, s), (z, z + 2.6), "body", 0xe4e2dc, "b", {"t": 0xa09d96})
 slab(far, (-5, 5), (-5, 5), (5.2, 9.2), "lamp", 0x6e6654, "bt")
 for i in range(4):
     s = Kit()
-    for y in (-5.0, -1.7, 1.7):
-        s.face([(5.25, y - 0.35, 5.2), (5.25, y + 0.35, 5.2), (5.25, y + 0.35, 9.2), (5.25, y - 0.35, 9.2)], "body", TRIM)
+    for y in (-4.7, 0):
+        flat(s, (5.25, y, 5.2), (5.25, y, 9.2), 0.9, (1, 0, 0), "body", TRIM)
     far.join(s, turn=(0, 0, i * math.pi / 2))
-slab(far, (-6.1, 6.1), (-6.1, 6.1), (9.1, 9.65), "body", TRIM, "t")
-far.lathe([(8.3, 9.65), (6.0, 11.4), (1.2, 15.6), (0.6, 17.6), (0.1, 20.8)], "metal", COPPER, turn=(0, 0, math.pi / 4), sides=4)
-far.lathe([(0.22, 20.7), (0, 21.15)], "lamp", 0xff2a18, sides=3)
-save("buildings", "centre_crown_2", close=build(True), near=build(False), far=far)
+slab(far, (-6.1, 6.1), (-6.1, 6.1), (9.1, 9.65), "body", TRIM, "tb")
+far.lathe([(8.3, 9.65), (5.0, 12.2), (0.6, 17.0), (0, 20.8)], "metal", COPPER, turn=(0, 0, math.pi / 4), sides=4)
+far.lathe([(0.3, 20.6), (0, 21.15)], "lamp", 0xff2a18, sides=3)
+save("buildings", "centre_crown_2", close=build(True), near=middle(), far=far)

@@ -56,16 +56,44 @@ def build(fine):
     return m
 
 
+def middle():
+    m = Kit()
+    for x in (-4.3, -2.7):
+        slab(m, (x - 0.07, x + 0.07), (-3.5, 3.5), (0, 0.16), "metal", 0x767c80, "blr")
+    slab(m, (-4.55, -2.45), (-1.35, 1.35), (0.15, 0.72), "matte", GRY, "b")
+    m.lathe([(0.75, 0.7), (0.75, 0.96)], "metal", DARK, at=(-3.5, 0, 0), sides=6)
+    slab(m, (-4.9, -2.7), (-0.75, 0.75), (0.95, 2.55), "matte", YEL, "b")
+    slab(m, (-5.4, -4.88), (-0.75, 0.75), (1.0, 2.1), "concrete", 0x8d8880, "f")
+    for s in (-1, 1):
+        q = [(s * -0.45 - 3.6, s * 0.77, 1.55), (s * -0.45 - 3.6, s * 0.77, 2.25), (s * 0.45 - 3.6, s * 0.77, 2.25), (s * 0.45 - 3.6, s * 0.77, 1.55)]
+        m.face(q, "matte", 0x4a4a40)
+    slab(m, (-3.38, -2.82), (-0.28, 0.28), (2.5, 3.8), "matte", GRY, "bt")
+    lean(m, (-3.9, 0, 3.75), (1.0, 0, 4.15), 0.42, 0.46, "matte", YEL)
+    slab(m, (0.85, 1.25), (-1.8, 1.8), (3.96, 4.28), "matte", YEL, "")
+    for s in (-1, 1):
+        m.tube((1.05, s * 1.6, 3.96), (1.05, s * 1.58, -1.5), 0.045, "metal", 0x50565a, sides=3, caps=False)
+    z = -2.7
+    slab(m, (0.68, 1.42), (-1.85, 1.85), (z - 0.05, z + 0.25), "matte", YEL, "")
+    for x in (0.7, 1.4):
+        strip(m, (x, -1.85, z + 1.1), (x, 1.85, z + 1.1), 0.07, "metal", YEL)
+        strip(m, (x, -1.85, z + 0.65), (x, 1.85, z + 0.65), 0.06, "metal", YEL)
+        for y in (-1.85, 0, 1.85):
+            strip(m, (x, y, z), (x, y, z + 1.1), 0.07, "metal", YEL)
+    for s in (-1, 1):
+        strip(m, (0.7, s * 1.85, z + 1.1), (1.4, s * 1.85, z + 1.1), 0.07, "metal", YEL)
+        slab(m, (0.9, 1.2), (s * 1.55 - 0.13, s * 1.55 + 0.13), (z + 1.0, z + 1.4), "matte", GRY, "b")
+    m.occlude(reach=0.9, strength=0.35, ground=False)
+    m.lathe([(0.14, 2.55), (0, 2.8)], "lamp", 0xff9a28, at=(-4.7, 0, 0), sides=4)
+    return m
+
+
 far = Kit()
-for x in (-4.3, -2.7):
-    slab(far, (x - 0.08, x + 0.08), (-3.5, 3.5), (0, 0.16), "metal", 0x767c80, "bfk")
-slab(far, (-4.4, -2.5), (-1.35, 1.35), (0.1, 0.75), "matte", GRY, "b")
-slab(far, (-5.3, -2.7), (-0.75, 0.75), (0.75, 2.55), "matte", YEL, "b", {"k": 0x8d8880})
-slab(far, (-3.4, -2.8), (-0.3, 0.3), (2.5, 3.8), "matte", GRY, "bt")
-lean(far, (-3.9, 0, 3.75), (1.1, 0, 4.15), 0.45, 0.5, "matte", YEL)
-slab(far, (0.85, 1.25), (-1.8, 1.8), (3.95, 4.28), "matte", YEL, "")
+slab(far, (-5.3, -2.6), (-0.9, 0.9), (0, 2.55), "matte", YEL, "b", {"k": 0x8d8880})
+far.face([(-4.4, -3.5, 0.1), (-2.6, -3.5, 0.1), (-2.6, 3.5, 0.1), (-4.4, 3.5, 0.1)], "metal", 0x767c80)
+strip(far, (-3.1, 0, 2.5), (-3.1, 0, 3.8), 0.55, "matte", GRY)
+slab(far, (-3.9, 1.0), (-0.22, 0.22), (3.65, 4.2), "matte", YEL, "bk")
+slab(far, (0.85, 1.25), (-1.8, 1.8), (3.95, 4.28), "matte", YEL, "blr")
 for s in (-1, 1):
-    far.tube((1.05, s * 1.6, 3.9), (1.05, s * 1.6, -1.9), 0.04, "metal", 0x50565a, sides=3, caps=False)
-slab(far, (0.68, 1.42), (-1.88, 1.88), (-2.75, -2.25), "matte", YEL, "t")
-slab(far, (0.68, 1.42), (-1.88, 1.88), (-1.7, -1.58), "matte", YEL, "")
-save("buildings", "centre_cleaning_crane", close=build(True), near=build(False), far=far)
+    flat(far, (1.05, s * 1.6, 3.9), (1.05, s * 1.6, -1.9), 0.1, (1, 0, 0), "metal", 0x50565a)
+slab(far, (0.68, 1.42), (-1.88, 1.88), (-2.75, -1.7), "matte", YEL, "")
+save("buildings", "centre_cleaning_crane", close=build(True), near=middle(), far=far)

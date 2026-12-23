@@ -108,7 +108,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     let turn = FRAC_PI_2;
                     f.prop(true, "centre_plant", [-d * 0.2, -w * 0.42, z], turn, Vec3::splat((w * 0.7 / 6.0).min(1.2)), NONE);
                     f.prop(true, "centre_lift_house", [-d * 0.45, w * 0.42, h], 0.0, Vec3::splat((w * 0.13).clamp(0.7, 1.1)), stone);
-                    f.prop(true, "centre_cleaning_crane", [d * 0.8, w * 0.42, h + 0.1], 0.0, Vec3::splat((w * 0.7 / 7.0).min(1.15)), NONE);
+                    f.prop(false, "centre_cleaning_crane", [d * 0.8, w * 0.42, h + 0.1], 0.0, Vec3::splat((w * 0.7 / 7.0).min(1.15)), NONE);
                     f.prop(true, "centre_mast", [-d * 0.68, w * 0.62, h], 0.0, vec3(1.0, 1.0, 0.9), NONE);
                     return;
                 }
@@ -163,7 +163,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                 }
                 parapet(f, [0.0, 0.0], d * 0.55, w * 0.55, h * 1.12, stone);
                 units(f, [d * 0.7, 0.0], [0.5, w * 0.3], h, 4, own);
-                f.prop(true, "centre_dishes", [d * 0.2, -w * 0.18, h * 1.12], 0.0, Vec3::ONE, NONE);
+                f.prop(false, "centre_dishes", [d * 0.2, -w * 0.18, h * 1.12], 0.0, Vec3::ONE, NONE);
                 if !f.prop(true, "centre_mast", [-d * 0.2, w * 0.2, h * 1.12], 0.0, vec3(1.3, 1.3, h * 0.13 / 12.0), NONE) {
                     f.plain(false, [0.0, 0.0, h * 1.12], [0.12, 0.12], h * 0.12, 0xc9ccd0);
                 }
@@ -173,10 +173,10 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                 f.prop(true, "centre_crown", [0.0, 0.0, h], 0.0, vec3((a + 0.1) / 10.1, (b + 0.1) / 10.1, (h * 0.055 / 5.5).clamp(0.7, 1.1)), stone);
                 f.prop(true, "centre_plant", [-a * 0.15, -b * 0.42, h], FRAC_PI_2, Vec3::ONE, NONE);
                 f.prop(true, "centre_lift_house", [-a * 0.2, b * 0.45, h], 0.0, vec3(1.0, 1.0, 1.1), stone);
-                f.prop(true, "centre_dishes", [a * 0.5, b * 0.4, h], 0.0, Vec3::splat(0.9), NONE);
+                f.prop(false, "centre_dishes", [a * 0.5, b * 0.4, h], 0.0, Vec3::splat(0.9), NONE);
             } else {
                 roof_kit(f, d * 0.84, w * 0.84, h, stone, r);
-                f.prop(true, "centre_cleaning_crane", [d * 0.84, w * 0.3, h + 0.1], 0.0, Vec3::ONE, NONE);
+                f.prop(false, "centre_cleaning_crane", [d * 0.84, w * 0.3, h + 0.1], 0.0, Vec3::ONE, NONE);
             }
         }
         6 => {
@@ -199,7 +199,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             }
             for i in 0..r.int(1, 3) {
                 let y = -w * 0.6 + i as f32 * w * 0.5;
-                if !saw && !f.prop(true, "centre_vent", [0.0, y, h + 0.4 + pitch], 0.0, Vec3::ONE, NONE) {
+                if !saw && !f.prop(false, "centre_vent", [0.0, y, h + 0.4 + pitch], 0.0, Vec3::ONE, NONE) {
                     f.plain(true, [0.0, y, h + d * 0.12], [0.8, 0.8], 1.4, 0x8b9094);
                 }
             }
@@ -208,7 +208,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             let n = (w * 2.0 / 9.0).floor().max(1.0);
             let bay = 2.0 * w / n;
             let gap = ((w * 1.6 / bay).round() * bay - w).min(w - 1.4);
-            if !f.prop(true, "centre_container", [d + 5.0, gap, FOOT], 0.0, Vec3::ONE, c) {
+            if !f.prop(false, "centre_container", [d + 5.0, gap, FOOT], 0.0, Vec3::ONE, c) {
                 f.put(true, Shape::Box, [d + 5.0, w * 0.6, 0.35], [2.4, 1.2], 2.6, SHEET, c, rgb(0x444444));
             }
             for k in 0..n as i32 {
@@ -349,7 +349,7 @@ pub(super) fn roof(f: &mut Frame, at: [f32; 2], d: f32, w: f32, z: f32, kind: us
                         continue;
                     }
                     let p = [at[0] - a + (i as f32 + 0.5) * 2.0 * a / rows, at[1] - b + (k as f32 + 0.5) * 2.0 * b / n, z];
-                    f.prop(true, "centre_solar_row", p, 0.0, vec3(1.0, 2.0 * b / n / 6.12, 1.0), NONE);
+                    f.prop(false, "centre_solar_row", p, 0.0, vec3(1.0, 2.0 * b / n / 6.12, 1.0), NONE);
                 }
             }
         }
@@ -386,21 +386,21 @@ fn roof_kit_of(mut f: Frame, d: f32, w: f32, z: f32, wall: [u8; 4]) {
         f.prop(true, "centre_plant", [-d * 0.12, -s * w * 0.38, z], if own.chance(0.5) { 0.0 } else { PI }, Vec3::splat(k), NONE);
     } else if large {
         for i in 0..3 {
-            f.prop(true, "centre_solar_row", [-d + 2.4 + i as f32 * 2.7, -s * (w - 4.3), z], 0.0, Vec3::ONE, NONE);
+            f.prop(false, "centre_solar_row", [-d + 2.4 + i as f32 * 2.7, -s * (w - 4.3), z], 0.0, Vec3::ONE, NONE);
         }
     }
     let n = own.int(2, if large { 5 } else { 3 });
     units(f, [d * 0.62, s * w * 0.35], [0.5, w * 0.4], z, n, own);
     if large {
         if own.chance(0.6) {
-            f.prop(true, "centre_skylight", [d * 0.42, -s * w * 0.4, z], if d > 10.0 { 0.0 } else { FRAC_PI_2 }, Vec3::ONE, NONE);
+            f.prop(false, "centre_skylight", [d * 0.42, -s * w * 0.4, z], if d > 10.0 { 0.0 } else { FRAC_PI_2 }, Vec3::ONE, NONE);
         }
         match own.below(3) {
             0 => {
-                f.prop(true, "centre_dishes", [d * 0.78, -s * w * 0.45, z], 0.0, Vec3::splat(0.8), NONE);
+                f.prop(false, "centre_dishes", [d * 0.78, -s * w * 0.45, z], 0.0, Vec3::splat(0.8), NONE);
             }
             1 => {
-                f.prop(true, "centre_mast", [back + 3.4, s * (w - 1.6), z], 0.0, vec3(0.8, 0.8, 0.62), NONE);
+                f.prop(false, "centre_mast", [back + 3.4, s * (w - 1.6), z], 0.0, vec3(0.8, 0.8, 0.62), NONE);
             }
             _ => {}
         }

@@ -54,14 +54,36 @@ def build(fine):
     return grime(m, foot=0, blot=0.2)
 
 
+SPOTS = [(x, y) for x in (-3, 3) for y in (-3, 1.2)]
+
+
+def middle():
+    m = Kit()
+    for i, (x, y) in enumerate(SPOTS):
+        cast = i % 2 == 0
+        r, h = (0.22, 1.5) if cast else (0.33, 2.7)
+        slab(m, (x - r, x + r), (y - r, y + r), (0, h), "concrete" if cast else "matte", CONC if cast else BOARD, "b")
+        for s in (-1, 1):
+            strip(m, (x + s * 0.13, y + s * 0.1, h), (x + s * 0.13, y - s * 0.1, h + 1.05), 0.07, "matte", RUST)
+            if not cast:
+                flat(m, (x + s * 0.92, y, 0.02), (x + s * 0.3, y, 1.9), 0.09, (s, 0, 0.3), "metal", 0xb8862e)
+    for i in range(4):
+        y, x = -1.9 + i * 0.75, -1.6 + i * 1.05
+        flat(m, (-1.9, y, 0.08), (1.9, y, 0.08), 0.07, (0, 0, 1), "matte", RUST)
+        flat(m, (x, -2.1, 0.1), (x, 0.7, 0.1), 0.07, (0, 0, 1), "matte", RUST)
+    slab(m, (-2.3, 0.7), (2.35, 3.45), (0, 0.45), "matte", BOARD, "b")
+    slab(m, (1.75, 2.75), (2.45, 3.45), (0, 1.05), "concrete", 0xa59e92, "b")
+    for y in (-4, 0, 4):
+        strip(m, (3.85, y, 0), (3.85, y, 1.1), 0.07, "metal", 0xa4aaad)
+    strip(m, (3.85, -4, 1.05), (3.85, 4, 1.05), 0.08, "metal", 0xb8862e)
+    strip(m, (3.86, -4, 0.1), (3.86, 4, 0.1), 0.2, "matte", BOARD)
+    m.occlude(reach=0.8, strength=0.35)
+    return grime(m, foot=0, blot=0.2)
+
+
 far = Kit()
-slab(far, (-3.9, -3.7), (-3.2, 1.4), (0, 0.12), "matte", BOARD, "b")
-for i, (x, y) in enumerate([(x, y) for x in (-3, 3) for y in (-3, 1.2)]):
-    c = i % 2 == 0
-    r, h = (0.25, 1.5) if c else (0.34, 2.7)
-    slab(far, (x - r, x + r), (y - r, y + r), (0, h), "matte", CONC if c else BOARD, "b")
-    slab(far, (x - 0.14, x + 0.14), (y - 0.14, y + 0.14), (h, h + 0.95), "matte", 0x9a6a50, "bt")
-slab(far, (-2.3, 0.7), (2.35, 3.45), (0, 0.5), "matte", BOARD, "b")
-slab(far, (1.75, 2.75), (2.45, 3.45), (0, 1.05), "concrete", 0xa59e92, "b")
+for i, (x, y) in enumerate(SPOTS):
+    r, h = (0.25, 1.9) if i % 2 == 0 else (0.34, 3.1)
+    slab(far, (x - r, x + r), (y - r, y + r), (0, h), "matte", CONC if i % 2 == 0 else BOARD, "bt")
 strip(far, (3.85, -4, 0.8), (3.85, 4, 0.8), 0.5, "metal", 0xb08a4a)
-save("buildings", "centre_site_deck", close=build(True), near=build(False), far=far)
+save("buildings", "centre_site_deck", close=build(True), near=middle(), far=far)

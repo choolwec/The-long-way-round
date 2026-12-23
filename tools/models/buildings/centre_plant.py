@@ -74,52 +74,46 @@ def build(fine):
 def middle():
     m = Kit()
     L = 6.4
-    m.face([(-0.5, -3.7, 0.05), (2.4, -3.7, 0.05), (2.4, 3.7, 0.05), (-0.5, 3.7, 0.05)], "concrete", 0x948f87)
-    slab(m, (0.05, 1.95), (-L / 2, L / 2), (0.1, 0.96), "matte", 0xc9ccc6, "b")
+    slab(m, (0.05, 1.95), (-L / 2, L / 2), (0, 0.96), "matte", 0xc9ccc6, "bt")
+    # Coils as a dark V, with a few uprights.
+    e = L / 2 - 0.05
     ring = lambda y: [(0.55, y, 0.96), (1.45, y, 0.96), (2.05, y, 2.1), (-0.05, y, 2.1)]
-    m.loft([ring(L / 2 - 0.05), ring(-L / 2 + 0.05)], "matte", 0x34393b)
-    for i in range(5):
-        y = -L / 2 + 0.1 + i * (L - 0.2) / 4
-        for s in (-1, 1):
-            q = [(1 + s * 0.48, y - 0.06, 0.95), (1 + s * 0.48, y + 0.06, 0.95), (1 + s * 1.09, y + 0.06, 2.1), (1 + s * 1.09, y - 0.06, 2.1)]
-            m.face(q if s > 0 else q[::-1], "metal", 0xc4c8c8)
-    slab(m, (-0.12, 2.12), (-L / 2 - 0.05, L / 2 + 0.05), (2.09, 2.31), "matte", 0xd6d8d2, "")
+    a, b = ring(-e), ring(e)
+    for q in ([a[1], b[1], b[2], a[2]], [b[0], a[0], a[3], b[3]], a, b[::-1]):
+        m.face(q, "matte", 0x34393b)
+    for y in (-3.05, 0.0, 3.05):
+        flat(m, (1.49, y, 0.95), (2.1, y, 2.1), 0.14, (1, 0, -0.5), "metal", 0xc4c8c8)
+        flat(m, (0.51, y, 0.95), (-0.1, y, 2.1), 0.14, (-1, 0, -0.5), "metal", 0xc4c8c8)
+    slab(m, (-0.12, 2.12), (-L / 2 - 0.05, L / 2 + 0.05), (2.09, 2.31), "matte", 0xd6d8d2, "b")
     for i in range(4):
-        light_fan(m, (1.0, -L / 2 + (i + 0.5) * L / 4, 2.31), 0.62, 8, 0xb4b9ba, 0.2)
-    slab(m, (0.4, 1.6), (L / 2, L / 2 + 0.33), (0.25, 1.55), "matte", 0xb7bbb4, "b")
-    # Duct with its flanges, cowl and legs.
+        y = -L / 2 + (i + 0.5) * L / 4
+        m.lathe([(0.68, 2.31), (0.64, 2.51)], "metal", 0xb4b9ba, at=(1.0, y, 0), sides=6)
+        disc(m, (1.0, y, 2.46), 0.65, "matte", BLACK, 6)
+    slab(m, (0.4, 1.6), (L / 2, L / 2 + 0.33), (0.0, 1.55), "matte", 0xb7bbb4, "bkr")
+    # Duct with a riser at one end and a branch to the machine.
     c = 0xb7bcbe
-    slab(m, (-2.4, -1.4), (-2.9, 2.6), (0.87, 1.63), "metal", c, "")
+    slab(m, (-2.4, -1.4), (-3.2, 2.6), (0.87, 1.63), "metal", c, "l", {"b": 0x7f8587, "r": BLACK})
     slab(m, (-2.4, -1.4), (2.55, 3.45), (0, 1.72), "metal", c, "b")
-    slab(m, (-1.4, 0.0), (-1.7, -0.9), (0.95, 1.55), "metal", c, "fk")
-    for y in (-1.9, 0.1, 2.1):
-        slab(m, (-2.45, -1.35), (y - 0.04, y + 0.04), (0.82, 1.68), "metal", 0x8f9598, "b")
-    m.face([(-2.3, -2.92, 0.95), (-1.5, -2.92, 0.95), (-1.5, -2.92, 1.55), (-2.3, -2.92, 1.55)], "matte", BLACK)
-    m.face([(-2.5, -3.3, 1.45), (-1.3, -3.3, 1.45), (-1.3, -2.85, 1.72), (-2.5, -2.85, 1.72)], "metal", 0xaab0b2, both=True)
-    for y in (-1.6, 1.9):
-        for x in (-2.35, -1.45):
-            strip(m, (x, y, 0), (x, y, 0.88), 0.09, "metal", 0x6b7175)
-    for i, (x, col) in enumerate(((-0.35, 0xe0e2de), (-0.65, 0xc9cbc6))):
-        m.sweep([(0.1, 2.6 - i * 0.4, 0.6), (x, 2.5 - i * 0.4, 0.42), (x, -2.8, 0.42), (x, -2.9, 0.0)], 0.12, "matte", col, sides=3)
-    slab(m, (2.5, 3.2), (-3.4, 3.4), (0.3, 0.38), "metal", 0x7b8184, "b")
-    for z in (0.9, 1.38):
-        strip(m, (3.15, -3.35, z), (3.15, 3.35, z), 0.05, "metal", 0xc9992e)
-    for y in (-3.35, -1.1, 1.1, 3.35):
-        strip(m, (3.15, y, 0.38), (3.15, y, 1.38), 0.05, "metal", 0xc9992e)
-    m.occlude(reach=1.6)
+    slab(m, (-1.4, 0.0), (-1.7, -0.9), (0.95, 1.55), "metal", c, "fkb")
+    slab(m, (-2.45, -1.35), (0.0, 0.1), (0.82, 1.68), "metal", 0x8f9598, "blr")
+    for y in (-2.4, 1.2):
+        m.face([(-2.35, y, 0), (-1.45, y, 0), (-1.45, y, 0.88), (-2.35, y, 0.88)], "metal", 0x6b7175, both=True)
+    for i, col in enumerate((0xe0e2de, 0xc9cbc6)):
+        m.tube((-0.35 - i * 0.3, 2.4, 0.42), (-0.35 - i * 0.3, -2.9, 0.42), 0.13, "matte", col, sides=3, caps=False)
+    slab(m, (2.5, 3.2), (-3.4, 3.4), (0, 0.38), "metal", 0x7b8184, "bklr")
+    strip(m, (3.15, -3.35, 1.38), (3.15, 3.35, 1.38), 0.06, "metal", 0xc9992e)
+    for y in (-3.35, 0, 3.35):
+        strip(m, (3.15, y, 0.38), (3.15, y, 1.38), 0.06, "metal", 0xc9992e)
+    m.occlude(reach=1.0, strength=0.45)
     return grime(m, foot=0.15, high=0.5)
 
 
 far = Kit()
-slab(far, (0.05, 1.95), (-3.2, 3.2), (0.1, 0.98), "matte", 0xb4b7b1, "bt")
-for s in (-1, 1):
-    p = [(1 + s * 0.6, -3.15, 0.98), (1 + s * 0.6, 3.15, 0.98), (1 + s * 1.05, 3.15, 2.1), (1 + s * 1.05, -3.15, 2.1)]
-    far.face(p if s > 0 else p[::-1], "matte", 0x4a5053)
-slab(far, (-0.12, 2.12), (-3.25, 3.25), (2.08, 2.34), "matte", 0xd2d4ce, "b")
+slab(far, (0.0, 2.0), (-3.2, 3.2), (0, 2.1), "matte", 0x73797a, "bt")
+slab(far, (-0.12, 2.12), (-3.25, 3.25), (2.08, 2.4), "matte", 0xd2d4ce, "b")
 for i in range(4):
-    disc(far, (1, -3.2 + (i + 0.5) * 1.6, 2.38), 0.64, "matte", 0x2c3032, 8)
-slab(far, (-2.4, -1.4), (-2.9, 2.6), (0.85, 1.65), "metal", 0xa8adaf, "b")
-slab(far, (-2.4, -1.4), (2.5, 3.45), (0, 1.72), "metal", 0x9da3a5, "b")
-slab(far, (-1.4, 0.05), (-1.7, -0.9), (0.95, 1.55), "metal", 0xa8adaf, "bfk")
-slab(far, (3.12, 3.2), (-3.35, 3.35), (1.32, 1.4), "metal", 0xc9992e, "blr")
+    disc(far, (1, -3.2 + (i + 0.5) * 1.6, 2.44), 0.68, "matte", 0x2c3032, 4)
+slab(far, (-2.4, -1.4), (-3.1, 2.6), (0.5, 1.65), "metal", 0xa8adaf, "blf")
+slab(far, (-2.4, -1.4), (2.5, 3.45), (0, 1.72), "metal", 0x9da3a5, "bfr")
+slab(far, (2.6, 3.2), (-3.35, 3.35), (0.1, 0.4), "metal", 0x8a8a78, "bfklr")
 save("buildings", "centre_plant", close=build(True), near=middle(), far=far)

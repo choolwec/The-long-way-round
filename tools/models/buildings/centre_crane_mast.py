@@ -31,12 +31,27 @@ def build(fine):
     return m
 
 
+def middle():
+    m = Kit()
+    for x in (-R, R):
+        for y in (-R, R):
+            slab(m, (x - 0.1, x + 0.1), (y - 0.1, y + 0.1), (0, H), "matte", Y, "tb")
+    s = Kit()
+    for i in range(2):
+        z0, z1 = i * H / 2, (i + 1) * H / 2
+        strip(s, (R, -R, z1 - 0.05), (R, R, z1 - 0.05), 0.12, "matte", shade(Y, 0.95))
+        a, b = (-R, R) if i % 2 else (R, -R)
+        strip(s, (R, a, z0 + 0.05), (R, b, z1 - 0.1), 0.12, "matte", shade(Y, 0.92))
+    for i in range(4):
+        m.join(s, turn=(0, 0, i * math.pi / 2))
+    return m
+
+
 far = Kit()
 for i in range(4):
     s = Kit()
     for y in (-R, R):
         s.face([(R, y - 0.11, 0), (R, y + 0.11, 0), (R, y + 0.11, H), (R, y - 0.11, H)], "matte", Y)
-    s.face([(R, -R, 0), (R, -R + 0.24, 0), (R, R, H / 2), (R, R - 0.24, H / 2)], "matte", shade(Y, 0.9))
-    s.face([(R, R - 0.24, H / 2), (R, R, H / 2), (R, -R + 0.24, H), (R, -R, H)], "matte", shade(Y, 0.9))
+    s.face([(R, -R, 0), (R, -R + 0.24, 0), (R, R, H), (R, R - 0.24, H)], "matte", shade(Y, 0.9))
     far.join(s, turn=(0, 0, i * math.pi / 2))
-save("buildings", "centre_crane_mast", close=build(True), near=build(False), far=far)
+save("buildings", "centre_crane_mast", close=build(True), near=middle(), far=far)

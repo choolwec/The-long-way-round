@@ -20,7 +20,6 @@ def build(prof, fine):
 W, C, F = 0xeceae4, 0xffffff, 0x4d4a46
 fine = [(0.12, 0.0, "body", 0xd8d5ce), (0.12, 0.70, "body", 0x9a968f), (0.19, 0.72, "body", C), (0.19, 0.84, "body", C), (0.17, 0.87, "body", 0xf6f5f2), (-0.18, 0.83, "body", 0xd8d6d0),
         (-0.20, 0.80, "body", 0xc8c5be), (-0.20, 0.72, "body", 0x8d8982), (-0.12, 0.72, "body", 0xb8b5ae), (-0.12, 0.32, "metal", 0x8a8e90), (-0.15, 0.31, "matte", F), (-0.15, 0.12, "matte", F), (-0.30, 0.0, None, 0)]
-near = [(0.12, 0.0, "body", 0xd8d5ce), (0.12, 0.71, "body", 0x9a968f), (0.19, 0.72, "body", C), (0.18, 0.87, "body", 0xf2f1ee), (-0.20, 0.82, "body", 0xc0bdb6), (-0.13, 0.70, "body", 0xb0ada6), (-0.13, 0.30, "matte", F), (-0.30, 0.0, None, 0)]
-far = Kit()
-slab(far, (-0.2, 0.19), (-0.5, 0.5), (0, 0.85), "body", 0xe0ddd6, "blr", {"t": 0xfafaf8, "k": 0xb0ada6})
-save("buildings", "centre_parapet", close=build(fine, True), near=build(near, False), far=far)
+near = [(0.12, 0.0, "body", 0xd2cfc8), (0.17, 0.70, "body", C), (0.19, 0.87, "body", 0xf4f3f0), (-0.20, 0.82, "body", 0x9d9a94), (-0.16, 0.0, None, 0)]
+far = [(0.15, 0.0, "body", 0xe4e1da), (0.19, 0.87, "body", 0xecebe7), (-0.24, 0.0, None, 0)]
+save("buildings", "centre_parapet", close=build(fine, True), near=build(near, False), far=build(far, False))

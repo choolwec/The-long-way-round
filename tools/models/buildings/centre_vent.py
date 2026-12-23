@@ -38,9 +38,19 @@ def build(fine):
     return m
 
 
-far = Kit()
-slab(far, (-0.65, 0.65), (-1.5, 1.5), (-0.7, 1.0), "metal", 0x868d90, "tb")
-r = [(1.0, 0.95), (0.6, 1.42), (-0.6, 1.42), (-1.0, 0.95)]
-far.loft([[(x, 1.68, z) for x, z in r], [(x, -1.68, z) for x, z in r]], "metal", 0xccd0d0)
-far.lathe([(0.36, -0.4), (0.6, 0.7), (0.5, 1.08), (0, 1.22)], "metal", 0xb9bebe, at=(0, -2.6, 0), sides=6)
-save("buildings", "centre_vent", close=build(True), near=build(False), far=far)
+def light(arc, sides, slats):
+    m = Kit()
+    slab(m, (-0.7, 0.7), (-1.5, 1.5), (-0.7, 0.45), "metal", 0xa2a9ab, "tb")
+    slab(m, (-0.58, 0.58), (-1.46, 1.46), (0.45, 1.1), "matte", 0x4a5053, "tb")
+    for s in (-1, 1) if slats else ():
+        for z in (0.56, 0.86):
+            q = [(s * 0.78, -1.5, z - 0.08), (s * 0.78, 1.5, z - 0.08), (s * 0.58, 1.5, z + 0.1), (s * 0.58, -1.5, z + 0.1)]
+            m.face(q if s > 0 else q[::-1], "metal", 0xb9bfc0)
+    t = [math.pi * (0.06 + 0.88 * i / arc) for i in range(arc + 1)]
+    ring = lambda y: [(1.0 * math.cos(a), y, 0.92 + 0.62 * math.sin(a)) for a in t]
+    m.loft([ring(1.68), ring(-1.68)], "metal", 0xd2d6d6)
+    m.lathe([(0.36, -0.4), (0.38, 0.45), (0.62, 0.85), (0, 1.22)] if slats else [(0.36, -0.4), (0.6, 0.85), (0, 1.22)], "metal", 0xc4c8c8, at=(0, -2.6, 0), sides=sides)
+    return m
+
+
+save("buildings", "centre_vent", close=build(True), near=light(5, 7, True).occlude(reach=0.7, strength=0.4, ground=False), far=light(3, 3, False))

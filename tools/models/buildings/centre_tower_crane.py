@@ -75,25 +75,64 @@ def build(fine):
     return m
 
 
-far = Kit()
-n = 6
-for i in range(n):
-    a, b = 0.9 + (J - 0.9) * i / n, 0.9 + (J - 0.9) * (i + 1) / n
-    c = (a + b) / 2
+def lattice(m, n, w, both):
+    """The jib in flat bars: two rails below, one above and slanting bars between."""
     for s in (-1, 1):
-        # Slanting bars as flat strips, one side of the beam each.
-        q = [(a, s * 0.65, Z), (a + 0.34, s * 0.65, Z), (c + 0.17, 0, Z + 1.35), (c - 0.17, 0, Z + 1.35)]
-        far.face(q if s < 0 else q[::-1], "matte", Y)
-        q = [(b - 0.34, s * 0.65, Z), (b, s * 0.65, Z), (c + 0.17, 0, Z + 1.35), (c - 0.17, 0, Z + 1.35)]
-        far.face(q if s < 0 else q[::-1], "matte", Y)
-slab(far, (0.9, J), (-0.75, 0.75), (Z - 0.1, Z + 0.1), "matte", Y, "kf")
-far.tube((0.9, 0, Z + 1.35), (J - 0.6, 0, Z + 1.35), 0.12, "matte", Y, sides=3, caps=False)
+        m.tube((0.9, s * 0.65, Z), (J, s * 0.65, Z), w * 0.95, "matte", Y, sides=3, caps=False)
+    m.tube((0.9, 0, Z + 1.35), (J - 0.6, 0, Z + 1.35), w * 0.95, "matte", Y, sides=3, caps=False)
+    for i in range(n):
+        a, b = 0.9 + (J - 0.9) * i / n, 0.9 + (J - 0.9) * (i + 1) / n
+        c = (a + b) / 2
+        for s in (-1, 1):
+            for x in (a, b):
+                q = [(x - w * 0.7, s * 0.65, Z), (x + w * 0.7, s * 0.65, Z), (c + w * 0.7, 0, Z + 1.35), (c - w * 0.7, 0, Z + 1.35)]
+                m.face(q[::-s], "matte", shade(Y, 0.95), both=both)
+
+
+def middle():
+    m = Kit()
+    slab(m, (-1, 1), (-1, 1), (0, 0.7), "matte", Y, "b")
+    m.lathe([(1.2, 0.7), (1.2, 1.2)], "metal", 0x5a6266, sides=8)
+    slab(m, (-0.95, 0.95), (-0.85, 0.85), (1.15, 1.95), "matte", Y, "")
+    for s in (-1, 1):
+        for x in (-0.7, 0.7):
+            m.tube((x, s * 0.7, 1.9), (0, s * 0.12, TOP), 0.12, "matte", Y, sides=3, caps=False)
+        strip(m, (-0.7, s * 0.7, 1.9), (0.35, s * 0.4, 5.2), 0.1, "matte", Y)
+        strip(m, (0.35, s * 0.4, 5.2), (-0.12, s * 0.2, 7.4), 0.1, "matte", Y)
+    lattice(m, 8, 0.1, True)
+    slab(m, (-B + 0.0, -0.6), (-0.85, 0.85), (Z - 0.17, Z + 0.17), "matte", Y, "f", {"t": 0x868c90})
+    for s in (-1, 1):
+        strip(m, (-0.9, s * 0.82, Z + 1.1), (-7.4, s * 0.82, Z + 1.1), 0.07, "metal", Y)
+        for x in (-0.9, -4.0, -7.4):
+            strip(m, (x, s * 0.82, Z + 0.1), (x, s * 0.82, Z + 1.1), 0.07, "metal", Y)
+    slab(m, (-6.9, -5.1), (-0.55, 0.55), (Z + 0.15, Z + 1.2), "matte", 0x4f7f8a, "b")
+    for i in range(3):
+        slab(m, (-9.13 - i * 0.95, -8.27 - i * 0.95), (-0.62, 0.62), (Z - 1.4, Z + 1.1), "concrete", (0xb0a99d, 0xa59e92, 0xb6afa3)[i], "")
+    for x, zz in ((J * 0.36, Z + 1.35), (J * 0.74, Z + 1.35), (-B + 1.2, Z + 0.1)):
+        strip(m, (0, 0, TOP), (x, 0, zz), 0.11, "metal", 0x7d8488)
+    slab(m, (0.7, 2.4), (-2.05, -0.85), (0.6, 2.5), "matte", GRY, "", {"b": 0x8a8d8a})
+    m.face([(2.42, -1.95, 0.95), (2.42, -0.95, 0.95), (2.42, -0.95, 2.35), (2.42, -1.95, 2.35)], "glass", GLASS)
+    m.face([(1.2, -2.07, 1.35), (2.3, -2.07, 1.35), (2.3, -2.07, 2.25), (1.2, -2.07, 2.25)], "glass", GLASS)
+    x = 21.0
+    slab(m, (x - 0.75, x + 0.75), (-0.67, 0.67), (Z - 0.3, Z - 0.1), "metal", 0x5a6266, "")
+    for dx in (-0.3, 0.3):
+        strip(m, (x + dx, 0, Z - 0.3), (x + dx * 0.5, 0, -1.7), 0.08, "metal", 0x3a3f42)
+    slab(m, (x - 0.28, x + 0.28), (-0.17, 0.17), (-2.25, -1.65), "matte", RED, "")
+    strip(m, (x, 0, -2.25), (x, 0, -2.8), 0.2, "metal", 0x33383b)
+    m.occlude(reach=0.8, strength=0.3, ground=False)
+    for p in ((0, 0, TOP), (J - 0.3, 0, Z + 0.2), (-B + 0.3, 0, Z + 1.1)):
+        m.lathe([(0, 0), (0.18, 0.2), (0, 0.4)], "lamp", 0xff2a18, at=p, sides=3)
+    return m
+
+
+far = Kit()
+lattice(far, 5, 0.2, False)
 slab(far, (-B, -0.8), (-0.85, 0.85), (Z - 0.16, Z + 0.2), "matte", Y, "f")
 slab(far, (-11.1, -8.2), (-0.62, 0.62), (Z - 1.4, Z + 1.1), "concrete", 0xa8a195, "")
 far.tube((0, 0, 0), (0, 0, TOP), 0.95, "matte", Y, sides=4, r2=0.2, caps=False)
 slab(far, (0.7, 2.42), (-2.05, -0.85), (0.6, 2.5), "matte", GRY, "bkl", {"f": 0x2c3a42})
 for x, zz in ((J * 0.74, Z + 1.35), (-B + 1.2, Z + 0.1)):
-    far.face([(0, 0, TOP + 0.08), (0, 0, TOP - 0.08), (x, 0, zz - 0.08), (x, 0, zz + 0.08)], "metal", 0x7d8488, both=True)
-far.face([(20.7, 0, Z), (21.3, 0, Z), (21.1, 0, -2.8), (20.9, 0, -2.8)], "metal", 0x3a3f42, both=True)
+    strip(far, (0, 0, TOP), (x, 0, zz), 0.16, "metal", 0x7d8488)
+strip(far, (21.0, 0, Z), (21.0, 0, -2.8), 0.3, "metal", 0x3a3f42)
 far.lathe([(0.24, TOP), (0, TOP + 0.5)], "lamp", 0xff2a18, sides=3)
-save("buildings", "centre_tower_crane", close=build(True), near=build(False), far=far)
+save("buildings", "centre_tower_crane", close=build(True), near=middle(), far=far)

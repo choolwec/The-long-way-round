@@ -38,14 +38,28 @@ def build(fine):
     return m
 
 
-far = Kit()
-for i in range(4):
+def light(n, inside):
+    """The same screen with n blades a side; `inside` for the parts that are only seen from near."""
+    m = Kit()
     s = Kit()
-    slab(s, (S - 0.35, S + 0.1), (-S, S), (0, 0.75), "body", 0xdedcd6, "blr")
-    slab(s, (S - 0.4, S + 0.36), (-S - 0.36, S + 0.36), (5.2, 5.54), "body", 0xffffff, "lrb")
-    s.face([(S - 0.3, -S, 0.80), (S - 0.3, S, 0.80), (S - 0.3, S, 1.4), (S - 0.3, -S, 1.4)], "lamp", 0x5f584a)
-    for k in range(4):
-        y = -S + (k + 0.5) * 2 * S / 4 if k else -S + 0.05
-        s.face([(S + 0.2, y - 0.16, 0.75), (S + 0.2, y + 0.16, 0.75), (S + 0.2, y + 0.16, 5.2), (S + 0.2, y - 0.16, 5.2)], "body", 0xf0eeea, both=k > 0)
-    far.join(s, turn=(0, 0, i * math.pi / 2))
-save("buildings", "centre_crown", close=build(True), near=build(False), far=far)
+    slab(s, (S - 0.35, S + 0.1), (-S - 0.1, S + 0.1), (0, 0.75), "body", 0xe0deda, "blr" if inside else "blrk", {"t": 0xc8c6c0})
+    s.face([(S - 0.3, -S, 0.80), (S - 0.3, S, 0.80), (S - 0.3, S, 1.5), (S - 0.3, -S, 1.5)], "lamp", 0x5f584a, both=inside)
+    if inside:
+        s.face([(S - 0.12, -S + 0.2, 0.77), (S + 0.0, -S + 0.2, 0.77), (S + 0.0, S - 0.2, 0.77), (S - 0.12, S - 0.2, 0.77)], "lamp", 0xffd08a)
+        strip(s, (S + 0.05, -S, 2.98), (S + 0.05, S, 2.98), 0.2, "body", 0xffffff)
+    for i in range(n):
+        y = -S + (i + 0.5) * 2 * S / n
+        if inside:
+            slab(s, (S - 0.33, S + 0.29), (y - 0.09, y + 0.09), (0.75, 5.2), "body", 0xf4f3ef, "tbk")
+        else:
+            flat(s, (S + 0.2, y, 0.75), (S + 0.2, y, 5.2), 0.34, (1, 0, 0), "body", 0xf0eeea)
+    slab(s, (S - 0.4, S + 0.36), (-S - 0.36, S + 0.36), (5.2, 5.54), "body", 0xffffff, "lr" if inside else "blr", {"b": 0xa09d97, "t": 0xe6e4de})
+    for i in range(4):
+        m.join(s, turn=(0, 0, i * math.pi / 2))
+    for x in (-1, 1) if inside else ():
+        for y in (-1, 1):
+            slab(m, (x * S - 0.31, x * S + 0.31), (y * S - 0.31, y * S + 0.31), (0, H + 0.1), "body", 0xf4f3ef, "b")
+    return m
+
+
+save("buildings", "centre_crown", close=build(True), near=light(7, True), far=light(4, False))
