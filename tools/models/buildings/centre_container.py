@@ -7,11 +7,11 @@ from centre_kit import *
 L, W, H = 6.06, 2.44, 2.59
 
 
-def build(fine):
+def build():
     m = Kit()
     x1, y1 = L / 2, W / 2
     # Ribbed sides: a zigzag of flat and sloping strips.
-    n = 20 if fine else 9
+    n = 20
     step = (L - 0.36) / n
     prof = []
     for i in range(n):
@@ -23,7 +23,7 @@ def build(fine):
             q = [(xb, s * (y1 - 0.03 - ib), 0.3), (xa, s * (y1 - 0.03 - ia), 0.3), (xa, s * (y1 - 0.03 - ia), H - 0.1), (xb, s * (y1 - 0.03 - ib), H - 0.1)]
             tone = 0xf2f2ee if ia == ib == 0 else (0xdededa if ia == ib else 0xc2c2be)
             m.face(q if s > 0 else q[::-1], "body", tone)
-    k = 10 if fine else 5
+    k = 10
     for i in range(k):
         a, b = -x1 + 0.18 + i * (L - 0.36) / k, -x1 + 0.18 + (i + 1) * (L - 0.36) / k
         c = (a + b) / 2
@@ -31,16 +31,14 @@ def build(fine):
         m.face([(c, -y1 + 0.05, H - 0.055), (b, -y1 + 0.05, H - 0.03), (b, y1 - 0.05, H - 0.03), (c, y1 - 0.05, H - 0.055)], "body", 0xccccc8)
     # Blank end, rails, posts, corner castings.
     m.face([(-x1 + 0.05, y1, 0.2), (-x1 + 0.05, -y1, 0.2), (-x1 + 0.05, -y1, H), (-x1 + 0.05, y1, H)], "body", 0xe2e2de)
-    if fine:
-        for i in range(8):
-            m.box((-x1 + 0.03, -y1 + 0.3 + i * 0.262, H / 2 + 0.05), (0.05, 0.12, H - 0.5), "body", 0xf2f2ee)
-    b = 0.015 if fine else 0
+    for i in range(8):
+        m.box((-x1 + 0.03, -y1 + 0.3 + i * 0.262, H / 2 + 0.05), (0.05, 0.12, H - 0.5), "body", 0xf2f2ee)
+    b = 0.015
     for y in (-y1 + 0.05, y1 - 0.05):
         m.box((0, y, H - 0.06), (L, 0.1, 0.12), "body", 0xffffff)
         m.box((0, y, 0.22), (L, 0.1, 0.18), "body", 0xe6e6e2)
-        if fine:
-            for x in (-0.95, 0.95):
-                m.box((x, y, 0.21), (0.34, 0.11, 0.11), "matte", 0x25282a)
+        for x in (-0.95, 0.95):
+            m.box((x, y, 0.21), (0.34, 0.11, 0.11), "matte", 0x25282a)
         for x in (-x1 + 0.08, x1 - 0.08):
             m.box((x, y, H / 2 + 0.05), (0.16, 0.12, H - 0.2), "body", 0xf4f4f0)
             for z in (0.12, H - 0.06):
@@ -53,14 +51,12 @@ def build(fine):
     for s in (-1, 1):
         m.box((x1 - 0.02, s * 0.57, H / 2 + 0.05), (0.07, 1.1, H - 0.42), "body", 0xeeeeea, bevel=b)
         for y in (0.28, 0.82):
-            m.tube((x1 + 0.05, s * y, 0.2), (x1 + 0.05, s * y, H - 0.1), 0.022, "metal", 0xc4c8c8, sides=6 if fine else 3)
+            m.tube((x1 + 0.05, s * y, 0.2), (x1 + 0.05, s * y, H - 0.1), 0.022, "metal", 0xc4c8c8, sides=6)
             m.box((x1 + 0.07, s * (y - 0.12), 1.15), (0.03, 0.34, 0.05), "metal", 0xd4d8d8)
-            if fine:
-                for z in (0.32, 0.9, 1.7, H - 0.2):
-                    m.box((x1 + 0.04, s * y, z), (0.05, 0.14, 0.06), "metal", 0x8d9396)
-        if fine:
-            for z in (0.5, 1.0, 1.6, 2.1):
-                m.box((x1 + 0.02, s * 1.12, z), (0.05, 0.14, 0.1), "body", 0xc8c8c4)
+            for z in (0.32, 0.9, 1.7, H - 0.2):
+                m.box((x1 + 0.04, s * y, z), (0.05, 0.14, 0.06), "metal", 0x8d9396)
+        for z in (0.5, 1.0, 1.6, 2.1):
+            m.box((x1 + 0.02, s * 1.12, z), (0.05, 0.14, 0.1), "body", 0xc8c8c4)
     m.box((x1 + 0.017, 0.58, 1.95), (0.01, 0.42, 0.3), "matte", 0xe8e6de)
     m.occlude(reach=1.0, strength=0.45)
 
@@ -104,4 +100,4 @@ def middle():
 far = Kit()
 slab(far, (-L / 2, L / 2), (-W / 2, W / 2), (0.1, H), "body", 0xd4d4d0, "b", {"t": 0xdcdcd8, "f": 0xe0e0dc})
 far.face([(L / 2 + 0.03, -0.07, 0.2), (L / 2 + 0.03, 0.07, 0.2), (L / 2 + 0.03, 0.07, H - 0.1), (L / 2 + 0.03, -0.07, H - 0.1)], "body", 0x8a8a86)
-save("buildings", "centre_container", close=build(True), near=middle(), far=far)
+save("buildings", "centre_container", close=build(), near=middle(), far=far)

@@ -15,9 +15,9 @@ def panes(m, n, gap):
             m.face(q if s > 0 else q[::-1], "lamp" if lit else "glass", 0x4c5450 if lit else shade(0x3a5058, 0.8 + 0.5 * ((i * 0.618 + s * 0.2) % 1)))
 
 
-def build(fine):
+def build():
     m = Kit()
-    n = 8 if fine else 4
+    n = 8
     for s in (-1, 1):
         slab(m, (s * D - 0.08, s * D + 0.08), (-L - 0.08, L + 0.08), (0, K + 0.03), "matte", 0xcfd0ca, "b")
         slab(m, (-D, D), (s * L - 0.08, s * L + 0.08), (0, K + 0.03), "matte", 0xcfd0ca, "bfk")
@@ -28,16 +28,11 @@ def build(fine):
     for s in (-1, 1):
         for i in range(n + 1):
             y = -L + 0.08 + i * (2 * L - 0.16) / n
-            if fine:
-                m.tube((s * (D - 0.06), y, K + 0.03), (0, y, T + 0.02), 0.035, "metal", 0xd4d8d8, sides=4, caps=False)
-            else:
-                q = [(s * (D - 0.06), y - 0.04, K + 0.03), (s * (D - 0.06), y + 0.04, K + 0.03), (0, y + 0.04, T + 0.03), (0, y - 0.04, T + 0.03)]
-                m.face(q if s > 0 else q[::-1], "metal", 0xd4d8d8)
-    if fine:
-        m.tube((0, -L, T + 0.02), (0, L, T + 0.02), 0.06, "metal", 0xd4d8d8, sides=6)
-        # One pane stands open on a stay.
-        m.face([(D - 0.02, 0.8, K + 0.42), (D - 0.02, 1.5, K + 0.42), (0.05, 1.5, T + 0.08), (0.05, 0.8, T + 0.08)], "glass", 0x4a6068, both=True)
-        m.tube((D - 0.1, 1.15, K), (D - 0.05, 1.15, K + 0.42), 0.015, "metal", STEEL, sides=4)
+            m.tube((s * (D - 0.06), y, K + 0.03), (0, y, T + 0.02), 0.035, "metal", 0xd4d8d8, sides=4, caps=False)
+    m.tube((0, -L, T + 0.02), (0, L, T + 0.02), 0.06, "metal", 0xd4d8d8, sides=6)
+    # One pane stands open on a stay.
+    m.face([(D - 0.02, 0.8, K + 0.42), (D - 0.02, 1.5, K + 0.42), (0.05, 1.5, T + 0.08), (0.05, 0.8, T + 0.08)], "glass", 0x4a6068, both=True)
+    m.tube((D - 0.1, 1.15, K), (D - 0.05, 1.15, K + 0.42), 0.015, "metal", STEEL, sides=4)
     m.occlude(reach=0.8, strength=0.45)
     return grime(m, foot=0.2, high=0.4)
 
@@ -59,4 +54,4 @@ def light(n, bars):
     return m
 
 
-save("buildings", "centre_skylight", close=build(True), near=light(4, True).occlude(reach=0.8, strength=0.3), far=light(2, False))
+save("buildings", "centre_skylight", close=build(), near=light(4, True).occlude(reach=0.8, strength=0.3), far=light(2, False))
