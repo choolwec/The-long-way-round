@@ -170,7 +170,7 @@ class Tree(Kit):
                 if plain:
                     # One face for each leaf: twice as many for the same cost.
                     a, b = p - ax * long * m * 0.4, p + ax * long * m * 0.6
-                    self.poly([a + sd * wide * m * 0.5, b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [mix(inner, outer, 0.35), outer, mix(inner, outer, 0.35)], soft, both=both)
+                    self.poly([a + sd * wide * m * 0.5, b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [mix(inner, outer, 0.3 + 0.3 * (i + d.z > 0)), mix(inner, outer, 0.85), mix(inner, outer, 0.1)], soft, both=both)
                     continue
                 self.leaflet(p - axis * long * k * 0.4, ax, sd, long * m, wide * m, soft, inner, outer, fold=fold, bend=bend * rnd.uniform(0, 1.6), both=both)
         return self

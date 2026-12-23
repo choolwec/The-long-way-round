@@ -42,7 +42,7 @@ def paints(green, deep, light, old, low, high):
         k = clamp(0.42 + 0.4 * n.z + 0.3 * (p.z - low) / (high - low)) * rnd.uniform(0.84, 1.14)
         hue = rnd.random()
         base = mix(green, old, 0.45) if hue < 0.1 else mix(green, light, 0.4) if hue > 0.86 else green
-        return shade(mix(deep, base, 0.3 + 0.45 * k), 0.9), shade(mix(base, light, 0.6 * k), 0.62 + 0.44 * k)
+        return shade(mix(deep, base, 0.3 + 0.45 * k), 0.9), shade(mix(base, light, 0.46 * k), 0.62 + 0.42 * k)
     return colours
 
 
@@ -58,9 +58,9 @@ def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45)
     close.occlude(0.5, reach=1.2, rays=20)
     near = Tree()
     wood(near, limbs[:boughs], seed, (5, 3), least=0.04, skip=3)
-    near.cores(clumps, 0.86, mix(deep, green, 0.75), sides=6, rings=3, rnd=r(1), low=0.35)
-    near.dress(clumps, sprays[1], leaf[0] * 1.75, leaf[1] * 2.7, colours, r(3), fan=1, plain=True, lift=0.4, droop=0.35, under=0.45, bury=0.86, up=up)
-    near.occlude(0.5, reach=1.2, rays=20)
+    near.cores(clumps, 0.86, mix(deep, green, 0.82), sides=6, rings=3, rnd=r(1), low=0.5)
+    near.dress(clumps, sprays[1], leaf[0] * 1.3, leaf[1] * 2.5, colours, r(3), fan=1, plain=True, lift=0.24, droop=0.35, under=0.45, bury=0.86, up=up)
+    near.occlude(0.36, reach=1.2, rays=20)
     far = Tree()
     for g in groups(clumps, parts):
         shell(far, near, clumps, g, sides, (50, 105), col=tone, fit=fit[0], rough=fit[1], size=fit[2])
