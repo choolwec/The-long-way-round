@@ -35,7 +35,9 @@ def tussock(blades, steps, wide, heads, seed=4, spread=0.62, tall=1.0):
         a, t = i * 2.399963 + 1, (i + 0.5) / heads
         d = Vector((math.cos(a), math.sin(a), 0))
         top = d * (0.08 + 0.36 * t) + UP * rnd.uniform(1.25, 1.5) * (1 - 0.12 * t)
-        if steps > 1:
+        if steps == 2:
+            m.poly([d * 0.05, top + d.cross(UP) * 0.013, top - d.cross(UP) * 0.013], [shade(STRAW, 0.8), STRAW, STRAW], (UP + d).normalized(), both=0.85)
+        elif steps > 2:
             m.limb([d * 0.05, d * (0.05 + 0.12 * t) + UP * 0.7, top], [0.008, 0.006, 0.004], STRAW, sides=3, mat="leaf", tip=False)
         axis = (d * 0.8 + UP * rnd.uniform(-0.1, 0.8)).normalized()
         for r in range(3 if steps > 2 else 1):
@@ -45,7 +47,7 @@ def tussock(blades, steps, wide, heads, seed=4, spread=0.62, tall=1.0):
 
 
 close = tussock(150, 4, 0.013, 30).occlude(0.35, reach=0.4, rays=16)
-near = tussock(60, 2, 0.026, 14).occlude(0.25, reach=0.4, rays=16)
-far = tussock(22, 1, 0.07, 0, spread=0.72, tall=1.22)
+near = tussock(36, 2, 0.04, 9).occlude(0.25, reach=0.4, rays=16)
+far = tussock(15, 1, 0.082, 0, spread=0.66, tall=1.18)
 print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
 save("trees", "tree_grass", close=close, near=near, far=far)
