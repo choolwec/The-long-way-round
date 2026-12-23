@@ -1,0 +1,74 @@
+"""A full, uneven crown over a forked trunk: mango and fig in green, and jacaranda where the game tints it purple.
+broadleaf_2 and broadleaf_3 are made with it too."""
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+from wood import *
+
+BARK, GREEN, DEEP, LIGHT = 0x84725f, 0x648a4c, 0x3c5630, 0x98bc6c
+
+
+def plan(seed, count, middle, size, lean=0.15, low=-0.5, r=(0.95, 1.35), fork=1.35, heart=0.55, follow=0.3, split=0.5, foot=0.21):
+    """Clumps spread over an egg, pushed about, and the wood that carries them."""
+    rnd = random.Random(seed)
+    egg = Clump(middle, size)
+    clumps = [Clump(egg.on(Vector((0, 0, 0.12))), [x * heart for x in size])]
+    for d in ball(count, rnd, 0.35):
+        if d.z < low:
+            continue
+        k = rnd.uniform(*r) * (1.0 - 0.18 * max(0, d.z))
+        clumps.append(Clump(egg.on(d, rnd.uniform(0.86, 1.08)) - egg.out(d) * k * 0.78, (k, k * rnd.uniform(0.88, 1.1), k * rnd.uniform(0.72, 0.88))))
+    a = towards(clumps, fork) + rnd.uniform(-0.4, 0.4)
+    top = Vector((lean * math.cos(a), lean * math.sin(a), fork))
+    trunk = [(0, 0, -0.15), (0, 0, 0.15), (top.x * 0.4, top.y * 0.2, fork * 0.5), top]
+    ends = [c.c - UP * c.r.z * 0.2 for c in clumps]
+    return clumps, grow(trunk, ends, rnd, foot, twig=0.025, sag=0.35, steps=6, wander=0.02, forks_from=0.7, follow=follow, split=split), trunk
+
+
+def wood(m, limbs, seed, sides, least=0.0, skip=1):
+    rnd = random.Random(seed + 5)
+    for i, (path, rs) in enumerate(limbs):
+        if i == 0:
+            rs = [rs[0] * 1.6, rs[0] * 1.15] + rs[2:]
+            path, rs = coarse(path, rs, skip, 4)
+            m.limb(path, rs, lambda p, t: shade(BARK, 0.72 + 0.28 * clamp(p.z / 0.8) - 0.4 * clamp((p.z - 2.6) / 1.5)), sides=sides[0], rough=0.15, rnd=rnd)
+            continue
+        path, rs = coarse(path, [max(r, least) for r in rs], skip)
+        m.limb(path, rs, lambda p, t: shade(BARK, 1.0 - 0.45 * clamp((p.z - 2.2) / 1.8)), sides=sides[1], rough=0.1, rnd=rnd, tip=False)
+
+
+def paints(green, deep, light, old, low, high):
+    """Darker inside and low down, brighter on top and at the tips; a few sprays old or young."""
+    def colours(p, n, rnd):
+        k = clamp(0.42 + 0.4 * n.z + 0.3 * (p.z - low) / (high - low)) * rnd.uniform(0.84, 1.14)
+        hue = rnd.random()
+        base = mix(green, old, 0.45) if hue < 0.1 else mix(green, light, 0.4) if hue > 0.86 else green
+        return shade(mix(deep, base, 0.3 + 0.45 * k), 0.9), shade(mix(base, light, 0.6 * k), 0.62 + 0.44 * k)
+    return colours
+
+
+def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 700), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=5, parts=5, tone=0.9, fit=(0.9, 0.25, 1.12), boughs=9, up=0.3, **how):
+    clumps, limbs, trunk = plan(seed, count, middle, size, **how)
+    green, deep, light = look
+    colours = paints(green, deep, light, old, middle[2] - size[2], middle[2] + size[2])
+    r = lambda k: random.Random(seed + k)
+    close = Tree()
+    wood(close, limbs, seed, (10, 6))
+    close.cores(clumps, 0.78, mix(deep, green, 0.4), sides=8, rings=5, rnd=r(1), low=0.35)
+    close.dress(clumps, sprays[0], *leaf, colours, r(2), fan=2, spread=0.8, lift=0.4, droop=0.35, under=0.55, bury=0.86, bend=0.2, up=up)
+    close.occlude(0.5, reach=1.2, rays=20)
+    near = Tree()
+    wood(near, limbs[:boughs], seed, (5, 3), least=0.04, skip=3)
+    near.cores(clumps, 0.86, mix(deep, green, 0.75), sides=6, rings=3, rnd=r(1), low=0.35)
+    near.dress(clumps, sprays[1], leaf[0] * 1.75, leaf[1] * 2.7, colours, r(3), fan=1, plain=True, lift=0.4, droop=0.35, under=0.45, bury=0.86, up=up)
+    near.occlude(0.5, reach=1.2, rays=20)
+    far = Tree()
+    for g in groups(clumps, parts):
+        shell(far, near, clumps, g, sides, (50, 105), col=tone, fit=fit[0], rough=fit[1], size=fit[2])
+    fringe(far, 5, 1.0, 0.6, lambda *a: [shade(c, 0.75) for c in colours(*a)], r(4), level=0.6)
+    far.limb([(0, 0, -0.15), limbs[0][0][3], limbs[0][0][6], limbs[0][0][-1]], [0.27, 0.19, 0.15, 0.08], shade(BARK, 0.75), sides=3, tip=False)
+    print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
+    save("trees", name, close=close, near=near, far=far)
+
+
+if __name__ == "__main__":
+    broadleaf("broadleaf", 3)
