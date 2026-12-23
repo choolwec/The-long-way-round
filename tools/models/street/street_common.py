@@ -30,6 +30,31 @@ def finish(m, earth=0.5, high=0.45, uneven=0.07, strength=0.6, reach=None):
     return m.paint(fn)
 
 
+# --- for near and far: few triangles, spent on the outline. A street holds hundreds of these things. ---
+SIDES = {
+    "X": ((1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)), "x": ((-1, 1, -1), (-1, -1, -1), (-1, -1, 1), (-1, 1, 1)),
+    "Y": ((1, 1, -1), (-1, 1, -1), (-1, 1, 1), (1, 1, 1)), "y": ((-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)),
+    "Z": ((-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)), "z": ((-1, 1, -1), (1, 1, -1), (1, -1, -1), (-1, -1, -1)),
+}
+
+
+def hull(m, at, size, mat, col, faces="xXyYZ", top=(1, 1)):
+    """A box without the sides that nobody sees. Capitals are the far sides: X is front, Y left, Z top."""
+    for f in faces:
+        m.face([tuple(at[i] + s[i] * size[i] / 2 * (top[i] if i < 2 and s[2] > 0 else 1) for i in range(3)) for s in SIDES[f]], mat, col)
+    return m
+
+
+def rod(m, a, b, r, mat, col, r2=None):
+    """A bar with three sides and no ends."""
+    return m.tube(a, b, r, mat, col, sides=3, r2=r2, caps=False)
+
+
+def lite(m):
+    """The finish for models with few corners, where strong shade would run along a whole side."""
+    return finish(m, earth=0.22, high=0.3, strength=0.4, uneven=0.03)
+
+
 def post(m, h, r0, r1=None, sides=8, mat="metal", col=STEEL, at=(0, 0), z=0.0, cap=True):
     r1 = r0 if r1 is None else r1
     r = lambda t: r0 + (r1 - r0) * t / h
@@ -102,6 +127,18 @@ def plate(m, outline, bands, at, thick=0.012, back=0x9d978c, mat="matte"):
     return m
 
 
+def card(m, layers, at, back=0x9d978c):
+    """A sign as flat shapes one before the other, from the back to the front: [(outline, colour), ...]."""
+    m.face([on_face(u, v, 0, at) for u, v in layers[0][0]][::-1], "metal", back)
+    for i, (out, c) in enumerate(layers):
+        m.face([on_face(u, v, -0.012 - 0.006 * i, at) for u, v in out], "matte", c)
+    return m
+
+
+def scaled(outline, k):
+    return [(u * k, v * k) for u, v in outline]
+
+
 def stroke(m, path, width, x, at, mat, col, closed=False):
     """A flat line of even width on the face of a sign, for letters, figures and arrows."""
     p = [Vector(q) for q in path]
@@ -126,8 +163,27 @@ def arc(cx, cy, rx, ry, a, b, n):
     return [(cx + rx * math.cos(math.radians(a + (b - a) * i / n)), cy + ry * math.sin(math.radians(a + (b - a) * i / n))) for i in range(n + 1)]
 
 
+PLAIN = {
+    "0": [([(0.05, 0), (0.55, 0), (0.55, 1), (0.05, 1)], True)],
+    "1": [([(0.34, 1), (0.34, 0)], False)],
+    "2": [([(0, 0.85), (0.3, 1), (0.58, 0.75), (0.03, 0), (0.6, 0)], False)],
+    "3": [([(0, 1), (0.56, 0.9), (0.2, 0.53), (0.58, 0.25), (0, 0)], False)],
+    "4": [([(0.47, 0), (0.47, 1), (0, 0.3), (0.62, 0.3)], False)],
+    "5": [([(0.55, 1), (0.08, 1), (0.06, 0.55), (0.56, 0.5), (0.5, 0), (0, 0)], False)],
+    "6": [([(0.03, 0), (0.57, 0), (0.57, 0.5), (0.03, 0.5)], True), ([(0.05, 0.45), (0.45, 1)], False)],
+    "7": [([(0, 1), (0.58, 1), (0.2, 0)], False)],
+    "8": [([(0.03, 0), (0.57, 0), (0.57, 1), (0.03, 1)], True), ([(0.03, 0.5), (0.57, 0.5)], False)],
+    "S": [([(0.56, 1), (0.05, 1), (0.05, 0.52), (0.55, 0.48), (0.55, 0), (0.02, 0)], False)],
+    "T": [([(0, 1), (0.6, 1)], False), ([(0.3, 1), (0.3, 0)], False)],
+    "P": [([(0.04, 0), (0.04, 1), (0.56, 1), (0.56, 0.46), (0.04, 0.46)], False)],
+}
+PLAIN["O"] = PLAIN["0"]
+
+
 def glyph(ch, n=5):
-    """Strokes in a box 0.6 wide and 1 high: a list of (points, closed)."""
+    """Strokes in a box 0.6 wide and 1 high: a list of (points, closed). With n = 0 only straight ones."""
+    if n == 0:
+        return PLAIN[ch]
     g = {
         "0": [(arc(0.3, 0.7, 0.3, 0.3, 0, 180, 2 * n) + arc(0.3, 0.3, 0.3, 0.3, 180, 360, 2 * n), True)],
         "1": [([(0.1, 0.8), (0.34, 1.0), (0.34, 0.0)], False)],
@@ -156,13 +212,12 @@ def write(m, text, height, width, gap, line, x, at, col, n=5, mat="matte"):
     return m
 
 
-def sign_post(m, top, close=True, sides=8, z_plate=None, wide=0.5):
+def sign_post(m, top, sides=8, z_plate=None, wide=0.5):
     """A round post behind a plate, with the two rails that hold it."""
     post(m, top, 0.034, sides=sides, at=(0.045, 0))
-    if close:
-        m.lathe([(0.12, 0), (0.11, 0.03), (0.05, 0.05)], "concrete", 0xa39c90, at=(0.045, 0, 0), sides=10)
-        for dz in (0.17, -0.17):
-            z = z_plate + dz
-            m.box((0.006, 0, z), (0.012, wide, 0.04), "metal", shade(STEEL, 0.85))
-            m.lathe([(0.037, z - 0.015), (0.044, z - 0.015), (0.044, z + 0.015), (0.037, z + 0.015)], "metal", shade(STEEL, 0.7), at=(0.045, 0, 0), sides=8)
+    m.lathe([(0.12, 0), (0.11, 0.03), (0.05, 0.05)], "concrete", 0xa39c90, at=(0.045, 0, 0), sides=10)
+    for dz in (0.17, -0.17):
+        z = z_plate + dz
+        m.box((0.006, 0, z), (0.012, wide, 0.04), "metal", shade(STEEL, 0.85))
+        m.lathe([(0.037, z - 0.015), (0.044, z - 0.015), (0.044, z + 0.015), (0.037, z + 0.015)], "metal", shade(STEEL, 0.7), at=(0.045, 0, 0), sides=8)
     return m
