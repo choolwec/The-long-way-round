@@ -626,6 +626,10 @@ class M(Kit):
         return self.paint(fn)
 
     def finish(self, strength=0.6, reach=2.6, rays=None):
+        # Bent squares would shade themselves.
+        self.bm.normal_update()
+        bent = [f for f in self.bm.faces if len(f.verts) == 4 and any(abs((v.co - f.verts[0].co).dot(f.normal)) > 0.002 for v in f.verts)]
+        bmesh.ops.triangulate(self.bm, faces=bent)
         return self.occlude(strength, reach, rays or (12, 20, 28)[self.lod])
 
 

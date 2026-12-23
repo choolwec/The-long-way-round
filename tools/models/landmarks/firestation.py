@@ -120,7 +120,7 @@ def build(lod):
     m.blk(x1, hy0 - 0.02, 0, hx1, hy0, h + 0.2, "concrete", CREAM, "r")
     m.flat_roof(hx0, hy0, hx1, hy1, top - 0.3, CREAM, 0.9)
     for z in (S - 0.1, top + 0.28):
-        m.blk(hx0 - 0.08, hy0, z, hx1 + 0.12, hy1 + 0.12, z + 0.3, "matte", RED, "dfbl" if z > S else "tdfbl")
+        m.blk(hx0 - 0.08, hy0, z, hx1 + 0.12, hy1 + 0.12, z + 0.3, "matte", RED, "fbl" if z > S else "tdfbl")
     if lod:
         # A balcony before the watch room.
         m.blk(hx1, hy0 + 0.2, S - 0.15, hx1 + 1.3, hy1, S, "concrete", 0xd8ceb8, "tdfblr")
