@@ -86,8 +86,26 @@ def woman(full):
     return scaled(m, 0.965)
 
 
+def plain():
+    p = Pose(wide=0.160, stride=0.5, arms=0.75, hip=0.080)
+    rows = [(1.03, 0.0, 0, 0.116, 0.134), (1.26, 0.012, 0, 0.128, 0.146), (1.39, -0.014, 0, 0.096, 0.130), (1.452, -0.024, 0, 0.066, 0.074)]
+
+    def lower(m):
+        prof = [(0.115, 0.170, 0.158), (0.20, 0.164, 0.157), (0.42, 0.151, 0.159), (0.64, 0.142, 0.172), (0.86, 0.138, 0.176), (1.055, 0.119, 0.140)]
+        n = [0]
+
+        def cloth(c):
+            # Patches of the print, turn about.
+            i, j = int((math.atan2(c.y, c.x) / math.tau + 1.0) * 8 + 0.001) % 8, int(np.searchsorted([q[0] for q in prof], c.z))
+            return mix(MOTIF, LIGHT, 0.35) if j <= 1 else mix(GROUND, MOTIF, 0.85) if (i + 2 * j) % 4 == 0 else shade(GROUND, 1.05 if i % 2 else 1.25)
+        pipe(m, [oval((-0.012 * max(0, 1 - z), 0, z), a, b, 8) for z, a, b in prof], "matte", cloth, (True, True))
+        # The knot of the headwrap.
+        x, z = H
+        rod(m, [(x - 0.100, 0, z + 0.055), (x - 0.150, 0, z - 0.030)], [0.045, 0.0], "matte", GROUND, 4)
+    return scaled(sketch(p, TONE, shade(MOTIF, 0.95), rows, 0.62, lower, 0x5a2a20, wrap=0.10, sleeve_r=0.066), 0.965)
+
+
 if __name__ == "__main__":
-    f = far([(1.04, 0.115, 0.13), (1.28, 0.13, 0.150), (1.43, 0.07, 0.140)], mix(GROUND, MOTIF, 0.15), TONE, shade(MOTIF, 0.85), skirt=[(0.30, 0.150, 0.155), (0.80, 0.138, 0.170), (1.06, 0.115, 0.135)])
-    f.loft([[(a, -b, z), (a, b, z), (-a, b, z), (-a, -b, z)] for z, a, b in [(0.05, 0.17, 0.155), (0.30, 0.150, 0.155)]], "matte", mix(MOTIF, GROUND, 0.35), caps=False)
-    save("life", "person_2", close=woman(True).occlude(0.45, reach=0.30), near=woman(False).occlude(0.42, reach=0.30), smooth=70,
+    f = far([(1.04, 0.115, 0.13), (1.43, 0.09, 0.145)], [mix(MOTIF, GROUND, 0.35), mix(GROUND, MOTIF, 0.15)], TONE, shade(MOTIF, 0.85), skirt=[(0.05, 0.17, 0.155), (0.30, 0.150, 0.155), (1.06, 0.120, 0.145)])
+    save("life", "person_2", close=woman(True).occlude(0.45, reach=0.30), near=plain().occlude(0.42, reach=0.30), smooth=70,
          far=scaled(f, 0.965))

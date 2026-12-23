@@ -54,7 +54,26 @@ def woman(full):
     return scaled(m, 0.975)
 
 
+def plain():
+    p = Pose(wide=0.158, stride=0.62, arms=0.8, hip=0.078)
+    p.elbow[1], p.wrist[1] = Vector((-0.050, 0.262, 1.120)), Vector((0.115, 0.215, 1.225))
+    rows = [(1.01, 0.0, 0, 0.114, 0.136), (1.26, 0.012, 0, 0.126, 0.144), (1.39, -0.014, 0, 0.096, 0.130), (1.455, -0.024, 0, 0.068, 0.074)]
+
+    def lower(m):
+        pipe(m, [oval((x, 0, z), a, b, 6, math.pi / 6) for z, x, a, b in [(0.50, 0.012, 0.130, 0.145), (0.82, -0.006, 0.136, 0.172), (1.035, 0.002, 0.112, 0.138)]], "matte", SKIRT, (True, True))
+        for s in (1, -1):
+            a, b, c = p.hip[s].lerp(p.knee[s], 0.80), p.knee[s], p.ankle[s]
+            rod(m, [a, b.lerp(c, 0.25), c], [0.052, 0.052, 0.034], "matte", TONE)
+        x, z = H
+        rod(m, [(x - 0.080, 0, z + 0.072), (x - 0.115, 0, z + 0.075), (x - 0.160, 0, z + 0.073)], [0.030, 0.052, 0.0], "matte", HAIR, 4)
+        m.box((-0.045, 0.240, 0.875), (0.29, 0.105, 0.22), "matte", BAG)
+        # The strap.
+        for a, b in (((0.090, 0.190, 1.27), (0.075, 0.232, 0.98)), ((0.0, 0.130, 1.455), (0.090, 0.190, 1.27)), ((-0.140, 0.195, 1.25), (-0.155, 0.232, 0.98)), ((0.0, 0.130, 1.455), (-0.140, 0.195, 1.25))):
+            w = Vector((0.014, 0, 0))
+            m.face([Vector(a) - w, Vector(a) + w, Vector(b) + w, Vector(b) - w][::-1], "matte", shade(BAG, 0.75), both=True)
+    return scaled(sketch(p, TONE, HAIR, rows, 1.35, lower, SHOES), 0.975)
+
+
 if __name__ == "__main__":
-    f = far([(1.0, 0.112, 0.13), (1.28, 0.13, 0.150), (1.43, 0.07, 0.140)], TONE, TONE, HAIR)
-    f.loft([[(a, -b, z), (a, b, z), (-a, b, z), (-a, -b, z)] for z, a, b in [(0.5, 0.17, 0.165), (1.02, 0.125, 0.15)]], "matte", SKIRT, caps=False)
-    save("life", "person_3", close=woman(True).occlude(0.45, reach=0.30), near=woman(False).occlude(0.42, reach=0.30), smooth=70, far=scaled(f, 0.975))
+    f = far([(1.0, 0.112, 0.13), (1.43, 0.09, 0.145)], SKIRT, TONE, HAIR, skirt=[(0.50, 0.130, 0.150), (1.01, 0.120, 0.150)], shins=0.52)
+    save("life", "person_3", close=woman(True).occlude(0.45, reach=0.30), near=plain().occlude(0.42, reach=0.30), smooth=70, far=scaled(f, 0.975))

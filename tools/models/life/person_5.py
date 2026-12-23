@@ -40,12 +40,20 @@ def player(full):
     return scaled(m, 0.985)
 
 
+def plain():
+    p = Pose(wide=0.176, stride=0.9, arms=1.2, hip=0.086)
+    rows = [(0.91, -0.004, 0, 0.126, 0.164), (1.18, 0.002, 0, 0.122, 0.162), (1.37, -0.012, 0, 0.110, 0.160), (1.462, -0.024, 0, 0.068, 0.070)]
+
+    def lower(m):
+        pipe(m, [oval((-0.002, 0, 0.78), 0.104, 0.168, 6, math.pi / 6), oval((-0.004, 0, 0.95), 0.118, 0.158, 6, math.pi / 6)], "matte", SHORTS)
+        for s in (1, -1):
+            a, b, c = p.hip[s], p.knee[s], p.ankle[s]
+            e = a.lerp(b, 0.80)
+            rod(m, [a, e], [0.100, 0.104], "matte", shade(SHORTS, 0.95), 4, math.pi / 4, (False, True))
+            rod(m, [a.lerp(b, 0.75), b.lerp(c, 0.25), c], [0.060, 0.056, 0.038], "matte", TONE)
+    return scaled(sketch(p, TONE, HAIR, rows, 0.72, lower, SHOES), 0.985)
+
+
 if __name__ == "__main__":
-    f = far([(0.72, 0.13, 0.18), (0.94, 0.118, 0.155), (1.30, 0.125, 0.170), (1.45, 0.07, 0.15)], TONE, TONE, HAIR)
-    # The lowest ring of the shirt is the shorts.
-    for q in f.bm.faces:
-        if MATS[q.material_index] == "body" and q.calc_center_median().z < 0.9:
-            q.material_index = MATS.index("matte")
-            for l in q.loops:
-                l[f.col] = (*rgb(SHORTS), 1.0)
-    save("life", "person_5", close=player(True).occlude(0.45, reach=0.30), near=player(False).occlude(0.42, reach=0.30), smooth=70, far=scaled(f, 0.985))
+    f = far([(0.94, 0.120, 0.155), (1.45, 0.095, 0.155)], SHORTS, TONE, HAIR, skirt=[(0.52, 0.130, 0.170), (0.95, 0.118, 0.158)], shins=0.55)
+    save("life", "person_5", close=player(True).occlude(0.45, reach=0.30), near=plain().occlude(0.42, reach=0.30), smooth=70, far=scaled(f, 0.985))

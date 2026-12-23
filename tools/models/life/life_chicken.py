@@ -23,7 +23,7 @@ def hen(full):
         if p.z > 0.255 and p.x > 0.04:
             c = mix(c, 0xe9b868, 0.6)
         return mix(c, 0x24262a, 0.85 * max(0, min(1, (-p.x - 0.100) / 0.05)))
-    skin(m, f, (-0.24, -0.1, 0.09), (0.17, 0.1, 0.39), 0.0032 if full else 0.0055, 1100 if full else 210, "body", colour)
+    skin(m, f, (-0.24, -0.1, 0.09), (0.17, 0.1, 0.39), 0.0032 if full else 0.0055, 1100 if full else 88, "body", colour)
     m.tube((0.148, 0, 0.342), (0.176, 0, 0.334), 0.010, "matte", BEAK, sides=5 if full else 3, r2=0.001, caps=False)
     if full:
         comb = join(0.004, *[cone((x, 0, 0.360), (x - 0.004, 0, 0.360 + h), 0.008, 0.004) for x, h in ((0.112, 0.016), (0.124, 0.022), (0.137, 0.016))])
@@ -35,19 +35,18 @@ def hen(full):
     else:
         m.face([(0.100, 0, 0.358), (0.150, 0, 0.356), (0.124, 0, 0.386)], "matte", COMB, both=True)
     for s, d in ((1, 0.022), (-1, -0.014)):
-        hip, foot = Vector((0.0, s * 0.032, 0.125)), Vector((0.004 + d, s * 0.036, 0.006))
+        hip, foot = Vector((0.0, s * 0.032, 0.125)), Vector((0.004 + d, s * 0.036, 0.006 if full else 0.0))
         m.tube(hip, foot, 0.0075, "matte", LEG, sides=5 if full else 3, r2=0.0055, caps=False)
-        for a in ((-0.5, 0.0, 0.5, math.pi) if full else (-0.4, 0.4)):
+        for a in ((-0.5, 0.0, 0.5, math.pi) if full else ()):
             m.tube(foot, foot + Vector((math.cos(a), math.sin(a), 0)) * (0.045 if abs(a) < 2 else 0.022), 0.0055, "matte", LEG, sides=4 if full else 3, r2=0.002, caps=False)
     return m
 
 
 far = Kit()
-ring = lambda x, z, b, h: [(x, 0, z + h), (x, b, z), (x, 0, z - h), (x, -b, z)]
-far.loft([ring(-0.13, 0.20, 0.03, 0.05), ring(-0.01, 0.19, 0.08, 0.08), ring(0.10, 0.24, 0.035, 0.05)], "body", 0xd8d2c8)
-far.tube((0.09, 0, 0.23), (0.13, 0, 0.36), 0.04, "body", 0xe0c090, sides=3, r2=0.02)
-far.face([(-0.10, 0, 0.18), (-0.09, 0, 0.26), (-0.20, 0, 0.31), (-0.215, 0, 0.24)], "body", 0x3a3a3c, both=True)
-far.face([(0.10, 0, 0.35), (0.15, 0, 0.35), (0.125, 0, 0.39)], "matte", COMB, both=True)
-far.face([(-0.01, -0.03, 0.12), (0.02, -0.03, 0.12), (0.005, -0.03, 0)], "matte", LEG, both=True)
-far.face([(-0.01, 0.03, 0.12), (0.02, 0.03, 0.12), (0.005, 0.03, 0)], "matte", LEG, both=True)
+tri = lambda x, z, b, h: [(x, 0, z + h), (x, b, z - h * 0.6), (x, -b, z - h * 0.6)]
+pipe(far, [[(-0.14, 0, 0.21)], tri(0.0, 0.20, 0.085, 0.085), [(0.13, 0, 0.36)]], "body", [0xd8d2c8, 0xe0c090])
+flat(far, [(-0.07, 0, 0.17), (-0.05, 0, 0.27), (-0.215, 0, 0.30)], "body", 0x3a3a3c)
+flat(far, [(0.09, 0, 0.35), (0.16, 0, 0.35), (0.125, 0, 0.385)], "matte", COMB)
+for s in (1, -1):
+    flat(far, [(-0.012, s * 0.03, 0.14), (0.018, s * 0.03, 0.14), (0.005, s * 0.034, 0)], "matte", LEG)
 save("life", "life_chicken", close=hen(True).occlude(0.45, reach=0.12), near=hen(False).occlude(0.42, reach=0.12), far=far, smooth=65)

@@ -20,7 +20,7 @@ def goat(full):
         dark = max(dark, max(0, min(1, (grain((p.x, p.y * 0.5, p.z * 0.7), 0.17, 11) - 0.50) / 0.05)) * (p.z > 0.24))
         return shade(mix(0xffffff, 0x4c3a2c, 0.85 * dark), k)
     at, turn, inv = beast(m, full, trunk, [(0.21, 0, 0.545), (0.33, 0, 0.655), (0.425, 0, 0.745)], [0.098, 0.074, 0.053], face, poll, 0.62, (fore, hind, [0.062, 0.037, 0.0235, 0.0165], [0.090, 0.052, 0.0235, 0.0170]), 0.035, 0.021,
-                          2100 if full else 380, colour, ((-0.5, -0.17, 0.0), (0.66, 0.17, 0.92)))
+                          2100 if full else 180, colour, ((-0.5, -0.17, 0.0), (0.66, 0.17, 0.92)))
     recolour(m, lambda c, n: HOOF if c.z < 0.034 else 0x3a2d28 if (inv @ (c - Vector(poll))).x > 0.176 and c.x > 0.5 else None)
     for s in (1, -1):
         horn = [at(v) for v in ([(-0.012, s * 0.022, 0.005), (-0.052, s * 0.034, 0.050), (-0.108, s * 0.050, 0.075), (-0.160, s * 0.072, 0.068), (-0.196, s * 0.092, 0.040)])]
@@ -28,7 +28,7 @@ def goat(full):
         axis = turn @ Vector((-0.10, s, -0.42))
         ear = placed(ball((0, 0, 0), (0.060, 0.022, 0.009) if full else (0.062, 0.026, 0.013)), tuple(at((-0.012, s * 0.042, -0.018)) + axis.normalized() * 0.050), frame(axis, (1, 0, 0.4)))
         c = at((0, s * 0.08, -0.03))
-        skin(m, ear, c - Vector((0.1, 0.1, 0.1)), c + Vector((0.1, 0.1, 0.1)), 0.005 if full else 0.008, 60 if full else 10, "body", 0xc9beb2)
+        skin(m, ear, c - Vector((0.1, 0.1, 0.1)), c + Vector((0.1, 0.1, 0.1)), 0.005 if full else 0.008, 60 if full else 6, "body", 0xc9beb2)
         if full:
             egg(m, at((0.048, s * 0.041, -0.014)), (0.011, 0.006, 0.009), "matte", 0x14100c, turn=(0, 0.62, 0), sides=7, rings=4)
     m.sweep([(-0.395, 0, 0.585), (-0.440, 0, 0.625), (-0.470, 0.008, 0.675)], [0.022, 0.019, 0.006], "body", 0x6a5546, sides=6 if full else 3)
@@ -38,13 +38,10 @@ def goat(full):
 
 far = Kit()
 ring = lambda x, z, b, h: [(x, 0, z + h), (x, b, z), (x, 0, z - h), (x, -b, z)]
-far.loft([ring(-0.40, 0.53, 0.05, 0.08), ring(-0.22, 0.49, 0.13, 0.15)], "body", 0xd9d4cc)
-far.loft([ring(-0.22, 0.49, 0.13, 0.15), ring(0.02, 0.48, 0.135, 0.16)], "body", 0x7a6a5c, caps=False)
-far.loft([ring(0.02, 0.48, 0.135, 0.16), ring(0.24, 0.51, 0.10, 0.15)], "body", 0xd0c9c0)
-far.tube((0.20, 0, 0.54), (0.41, 0, 0.76), 0.09, "body", 0xd0cac2, sides=3, r2=0.05, caps=False)
-far.tube((0.39, 0, 0.78), (0.56, 0, 0.64), 0.055, "body", 0xb5aca2, sides=3, r2=0.03)
-for x, y in ((0.25, 0.07), (0.19, -0.07), (-0.35, 0.07), (-0.28, -0.07)):
-    far.tube((x * 0.95, y, 0.42), (x, y, 0), 0.032, "matte", 0x5a4a3c, sides=3, r2=0.02, caps=False)
+pipe(far, [ring(-0.38, 0.51, 0.10, 0.13), ring(0.24, 0.49, 0.13, 0.17)], "body", 0xb9aea2, (True, False))
+rod(far, [(0.16, 0, 0.53), (0.42, 0, 0.75), (0.58, 0, 0.62)], [0.13, 0.065, 0.03], "body", [0xd0cac2, 0xa59a8e])
+for x, y in ((0.26, 0.07), (0.18, -0.07), (-0.35, 0.07), (-0.27, -0.07)):
+    flat(far, [(x - 0.04, y, 0.42), (x + 0.04, y, 0.42), (x, y, 0)], "matte", 0x5a4a3c)
 for s in (1, -1):
-    far.face([(0.42, s * 0.02, 0.78), (0.43, s * 0.04, 0.81), (0.29, s * 0.09, 0.88)], "matte", HORN, both=True)
+    flat(far, [(0.42, s * 0.02, 0.76), (0.43, s * 0.04, 0.81), (0.26, s * 0.09, 0.86)], "matte", HORN)
 save("life", "life_goat", close=goat(True).occlude(0.45, reach=0.25), near=goat(False).occlude(0.42, reach=0.25), far=far, smooth=70)
