@@ -26,9 +26,22 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             let roof = pick(r, &SHEETS);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 0, wall, pick(r, &SIGNS));
             f.put(false, Shape::Box, [0.0, 0.0, h + 0.4], [d + 0.35, w + 0.35], 0.09, SHEET, roof, roof);
-            if r.chance(0.4) {
+            // Sheets that fall to one side, or from a low ridge.
+            let ridge = q.chance(0.45);
+            let turn = if q.chance(0.7) { 0.0f32 } else { PI };
+            let mended = q.chance(0.35);
+            let sheets = match (ridge, mended) {
+                (true, true) => "home_sheet_roof_mended",
+                (true, false) => "home_sheet_roof_ridge",
+                (false, true) => "home_sheet_roof_patched",
+                (false, false) => "home_sheet_roof",
+            };
+            f.prop(false, sheets, [0.0, 0.0, h + 0.49], turn, vec3((d + 0.35) / 4.2, (w + 0.35) / 4.35, 1.0), roof);
+            let up = |x: f32| if ridge { 0.6 - 0.55 * x.abs() / d } else { 0.25 + 0.2 * turn.cos() * x / d };
+            if r.chance(0.4) && !f.prop(false, "home_stovepipe", [-d * 0.3, w * 0.4, h + 0.49 + up(-d * 0.3)], 0.0, Vec3::ONE, [255; 4]) {
                 f.plain(true, [-d * 0.3, w * 0.4, h + 0.45], [0.3, 0.3], 0.25, 0x6a5d50);
             }
+            small_home(f, d, w, b.jobs > 0, roof, q);
         }
         1 => {
             let wall = pick(r, &PLASTER);
@@ -137,7 +150,10 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             let wall = pick(r, &[0xc9a878, 0xb8926a, 0xd8c4a0]);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h * 0.7 + 0.4, 7, wall, rgb(0x7a5a3a));
             f.put(false, Shape::Hip, [0.0, 0.0, h * 0.7 + 0.2], [d + 1.1, w + 1.1], h * 0.62, THATCH, rgb(0x9a8050), rgb(0x9a8050));
-            f.put(true, Shape::Box, [d + 1.8, 0.0, 0.3], [1.6, w * 0.8], 0.3, PLAIN, rgb(0x8a6844), rgb(0x8a6844));
+            if !f.prop(true, "home_deck", [d, 0.0, 0.4], 0.0, vec3(1.0, w * 0.16, 1.0), [255; 4]) {
+                f.put(true, Shape::Box, [d + 1.8, 0.0, 0.3], [1.6, w * 0.8], 0.3, PLAIN, rgb(0x8a6844), rgb(0x8a6844));
+            }
+            lodge(f, d, w, h, q);
         }
     }
 }
@@ -352,5 +368,73 @@ fn flats(f: &mut Frame, d: f32, h: f32, blocks: &[(f32, f32, f32, f32)], wall: [
         for k in 0..((h + 0.7) / 3.0).floor() as i32 - 1 {
             f.prop(false, "home_stairs", [0.0, mid + w, G + 3.0 * k as f32], FRAC_PI_2, ONE, [255; 4]);
         }
+    }
+}
+
+/// Door, windows and the things of daily life round a small house.
+fn small_home(f: &mut Frame, d: f32, w: f32, trade: bool, roof: [u8; 4], q: &mut Rng) {
+    const ONE: Vec3 = Vec3::ONE;
+    const G: f32 = 0.4;
+    let frames = pick(q, &FRAMES);
+    let door = pick(q, &[0x3f6a7a, 0x4a7a52, 0x8a4a3a, 0xb08a3f, 0x6b5a8a, 0x7a5c40, 0x3a5a8a]);
+    let mut at = 0.0;
+    for (i, y, c) in cells(w, 3.2) {
+        if i == 0 {
+            at = y - c * 0.04;
+            f.prop(false, "home_plank_door", [d, at, G], 0.0, vec3(1.0, c * 0.32 / 1.26, 1.0), door);
+        } else {
+            f.prop(false, "home_window_frame", [d, y, G + 1.01], 0.0, vec3(0.8, c * 0.32 / 2.04, 0.6), frames);
+        }
+    }
+    let shade = q.chance(0.4);
+    if shade {
+        f.prop(false, "home_lean_to", [d, at + 0.95, G], 0.0, vec3(0.86, 1.0, 1.0), roof);
+    }
+    if trade {
+        // A few of these homes sell vegetables from the front.
+        f.prop(false, "home_crates", [d + if shade { 1.5 } else { 0.05 }, w - 1.6, G], 0.0, vec3(0.9, 0.8, 0.9), [255; 4]);
+        if !shade {
+            let cloth = pick(q, &SIGNS);
+            f.prop(false, "home_umbrella", [d + 0.9, w - 1.7, G], 0.2, vec3(0.8, 0.8, 0.9), cloth);
+        }
+    } else if q.chance(0.4) {
+        f.prop(false, "home_bucket", [d + 0.05, w - 1.0, G], 0.0, ONE, [255; 4]);
+    }
+    match q.below(6) {
+        0 | 1 => drop(f.prop(false, "home_washing_line", [-d - 1.4, q.range(-0.2, 0.2) * w, G], q.range(-0.15, 0.15), vec3(1.0, (w / 2.4).min(1.0), 1.0), [255; 4])),
+        2 => drop(f.prop(false, "home_woodpile", [q.range(-0.25, 0.2) * d, w, G], FRAC_PI_2, ONE, [255; 4])),
+        3 => drop(f.prop(false, "home_woodpile", [-d, q.range(-0.4, 0.4) * w, G], PI, ONE, [255; 4])),
+        _ => {}
+    }
+    if q.chance(0.2) {
+        f.prop(false, "home_dish", [-d * 0.3, -w, G + 1.75], -FRAC_PI_2, Vec3::splat(0.85), [255; 4]);
+    }
+}
+
+/// Thatch, and a deck laid for guests.
+fn lodge(f: &mut Frame, d: f32, w: f32, h: f32, q: &mut Rng) {
+    const ONE: Vec3 = Vec3::ONE;
+    const G: f32 = 0.4;
+    let (z, rise) = (h * 0.7 + 0.2, h * 0.62);
+    let (rd, rw) = (d + 1.1, w + 1.1);
+    f.prop(true, "home_thatch_ridge", [0.0, 0.0, z], 0.0, vec3(rd / 6.4, rw / 8.0, rise / 2.8), [255; 4]);
+    for (turn, out, long) in [(0.0, rd, rw), (PI, rd, rw), (FRAC_PI_2, rw, rd), (-FRAC_PI_2, rw, rd)] {
+        let v = Vec2::from_angle(turn) * out;
+        f.prop(true, "home_thatch_edge", [v.x, v.y, z], turn, vec3(1.0, long / 7.0, (rise / out / 0.65).clamp(0.6, 1.2)), [255; 4]);
+    }
+    let cloth = pick(q, &[0xe0d8c4, 0xb8623c, 0x5f7a5a, 0xc8a050]);
+    for s in [1.0f32, -1.0] {
+        let y = s * w * 0.5;
+        f.prop(false, "home_table", [d + 1.75, y, G + 0.35], q.range(0.0, 6.0), ONE, [255; 4]);
+        if q.chance(0.7) {
+            f.prop(false, "home_umbrella", [d + 1.9, y, G + 0.35], q.range(0.0, 0.7), ONE, cloth);
+        }
+    }
+    if q.chance(0.5) {
+        let x = d * 0.25;
+        f.prop(true, "home_chimney", [-x, w * 0.15, z + rise * (1.0 - x / rd) - 1.3], 0.0, ONE, [255; 4]);
+    }
+    if q.chance(0.5) {
+        f.prop(true, "home_tank", [-d - 2.0, w * 0.6, G], 0.0, ONE, rgb(0x2f5f44));
     }
 }

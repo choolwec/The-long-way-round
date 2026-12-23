@@ -4,6 +4,24 @@ from home_parts import *
 O, H = 3.4, 1.62
 
 
+def near():
+    m = Kit()
+    for s in (1, -1):
+        y = s * (O / 2 + 0.24)
+        slab(m, (-0.24, y - 0.24, -0.7), (0.24, y + 0.24, H + 0.12), "matte", 0xd2c4aa, "ut")
+        slab(m, (-0.31, y - 0.31, H + 0.12), (0.31, y + 0.31, H + 0.22), "concrete", CONCRETE, "u")
+        m.lathe([(0.06, 0), (0.135, 0.15), (0, 0.3)], "lamp", 0xfff0d0, at=(0, y, H + 0.22), sides=4)
+    x, w = -0.1, O / 2
+    plate(m, x, -w, w, 0.1, 0.8, "body", 0xb4b4b4, both=True)
+    for z in (0.78, H - 0.24):
+        plate(m, x + 0.02, -w, w, z, z + 0.08, "body", 0xe8e8e8, both=True)
+    for i in range(9):
+        y = -w + 0.1 + (O - 0.2) * i / 8
+        plate(m, x, y - 0.025, y + 0.025, 0.82, H, "body", 0xe0e0e0, both=True)
+    slab(m, (-0.5, -w + 0.02, -0.5), (1.1, w - 0.02, 0.03), "concrete", 0x9d9180, "ulr")
+    return weather(m.occlude(0.45, 0.7), 0.55, 0.6, 0.07)
+
+
 def gate(lod):
     m = Kit()
     b = 0.015 if lod == 0 else 0
@@ -56,4 +74,4 @@ for s in (1, -1):
     slab(far, (-0.1, y - 0.1, H + 0.2), (0.1, y + 0.1, H + 0.46), "lamp", 0xfff0d0, "u")
 far.face([(-0.1, -O / 2, 0.08), (-0.1, O / 2, 0.08), (-0.1, O / 2, H - 0.1), (-0.1, -O / 2, H - 0.1)], "body", 0x9c9c9c, both=True)
 slab(far, (-0.5, -O / 2, -0.5), (1.1, O / 2, 0.03), "concrete", 0x94866f, "ulrbf")
-save("buildings", "home_gate", close=gate(0), near=gate(1), far=far)
+save("buildings", "home_gate", close=gate(0), near=near(), far=far)

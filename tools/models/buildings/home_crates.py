@@ -20,8 +20,7 @@ def crate(m, at, size, tilt, lod, seed):
                 k.box((sx * (a / 2 - 0.02), sy * (b / 2 - 0.02), h / 2), (0.035, 0.035, h), "matte", WOOD[1])
         k.box((0, 0, h * 0.62), (a - 0.02, b - 0.02, 0.02), "matte", 0x5a4530)
     else:
-        slab(k, (-a / 2, -b / 2, 0), (a / 2, b / 2, h), "matte", WOOD[seed % 3], "tu")
-        k.face([(-a / 2, -b / 2, h * 0.8), (a / 2, -b / 2, h * 0.8), (a / 2, b / 2, h * 0.8), (-a / 2, b / 2, h * 0.8)], "matte", 0x6a5238)
+        slab(k, (-a / 2, -b / 2, 0), (a / 2, b / 2, h), "matte", WOOD[seed % 3], "tub")
     return k
 
 
@@ -37,7 +36,7 @@ def fruit(k, size, h, cols, rad, lod, seed, tall=1.0):
                 k.lathe([(rad * 0.7, -rad * 0.6 * tall), (rad, 0), (rad * 0.68, rad * 0.68 * tall), (0, rad * 0.95 * tall)], "matte", c, at=p, turn=(r.uniform(-0.4, 0.4), r.uniform(-0.4, 0.4), r.uniform(0, 3)), sides=6)
     else:
         # A heap with a point, in patches of its colours.
-        n, w = 2, 3
+        n, w = 2, 2
         z = h * 0.86
         pt = lambda i, j: (-a / 2 + a * i / n + (0.0), -b / 2 + b * j / w, z + (0.09 + 0.03 * ((i * 2 + j) % 3) if 0 < i < n and 0 < j < w else 0.0))
         for i in range(n):
@@ -66,7 +65,7 @@ def stand(lod):
         else:
             slab(m, (x - 0.18, -0.9, 0), (x + 0.18, 0.9, z), "matte", 0x5f482f, "ub")
     # A sack of maize meal, its neck rolled down, and a basket.
-    n = 12 if lod == 0 else 5
+    n = 12 if lod == 0 else 4
     m.lathe([(0.17, 0), (0.22, 0.12), (0.2, 0.42), (0.17, 0.5), (0.2, 0.55), (0.18, 0.56), (0.12, 0.5), (0, 0.48)] if lod == 0 else [(0.18, 0), (0.21, 0.4), (0.17, 0.54), (0, 0.5)], "matte", 0xd9cba8, at=(0.42, 1.2, 0), sides=n)
     m.lathe([(0.15, 0), (0.22, 0.2), (0.235, 0.21), (0.2, 0.2), (0.12, 0.15), (0, 0.16)] if lod == 0 else [(0.15, 0), (0.23, 0.21), (0, 0.19)], "matte", 0xb08a54, at=(0.95, 1.16, 0), sides=n)
     if lod == 0:

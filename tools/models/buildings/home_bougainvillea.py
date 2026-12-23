@@ -21,11 +21,22 @@ def spray(lod):
         for i in range(4):
             y = -0.14 + 0.09 * i
             m.sweep([(0.34, y, 0), (0.3, y + 0.05, 0.4), (0.34, y - 0.05, 0.8), (0.2, y, 1.3)], [0.032, 0.028, 0.024, 0.015], "bark", 0x6e5a48, sides=6)
-    count = 150 if lod == 0 else 9
+    count = 150 if lod == 0 else 5
     size = 0.12 if lod == 0 else 0.3
     pick = colour(0.52)
     for i, (c, e) in enumerate(LUMPS):
-        blob(m, c, [x * 0.93 for x in e], 3 if lod == 0 and i < 2 else 2 if lod == 0 else 1, 0.45, 3 + i, pick)
+        if lod:
+            # Eight-sided lumps, flowers above and leaves below.
+            k = Kit().lathe([(0.75, -0.8), (1.02, 0.1), (0.62, 0.75), (0, 1.0)] if i < 3 else [(0.8, -0.8), (0.9, 0.3), (0, 1)], "leaf", 0x4f7332, sides=6 if i < 3 else 4)
+            r2 = random.Random(i)
+            for f in k.bm.faces:
+                mat, col = pick(Vector(c) + Vector([a * b for a, b in zip(f.calc_center_median(), e)]), r2)
+                f.material_index = MATS.index(mat)
+                for l in f.loops:
+                    l[k.col] = (*rgb(col), 1.0)
+            m.join(k, at=c, size=e)
+        else:
+            blob(m, c, [x * 0.93 for x in e], 3 if i < 2 else 2, 0.45, 3 + i, pick)
         for _ in range(count):
             z, a = r.uniform(-0.8, 1), r.uniform(0, math.tau)
             q = math.sqrt(1 - z * z)
@@ -38,7 +49,7 @@ def spray(lod):
             s = size * r.uniform(0.7, 1.3)
             tip = d * s * r.uniform(0.1, 0.6)
             mat, col = pick(p, r)
-            m.face([p - t * s * 0.5, p + f * s * 0.5 + tip, p + t * s * 0.5, p - f * s * 0.5 + tip], mat, shade(col, 1.12), both=True)
+            m.face([p - t * s * 0.5, p + f * s * 0.5 + tip, p + t * s * 0.5, p - f * s * 0.5 + tip], mat, shade(col, 1.12), both=lod == 0)
     return m.occlude(0.4, 0.5)
 
 

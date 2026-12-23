@@ -4,6 +4,15 @@ from home_parts import *
 L = 12.0
 
 
+def near():
+    m = Kit()
+    h = L / 2
+    plate(m, 0.01, -h, h, -0.2, 0.01, "matte", WHITE)
+    m.face([(0.02, -h, -0.15), (0.14, -h, -0.05), (0.14, h, -0.05), (0.02, h, -0.15)][::-1], "metal", 0xd0d0ca)
+    m.face([(0.02, -h, -0.05), (0.14, -h, -0.05), (0.14, h, -0.05), (0.02, h, -0.05)], "matte", 0x5c564c)
+    return m
+
+
 def gutter(lod):
     m = Kit()
     h = L / 2
@@ -33,4 +42,4 @@ def gutter(lod):
     return m.paint(lambda p, n, c, q: shade(c, 0.82 + 0.22 * n3(p, 0.9)))
 
 
-save("buildings", "home_gutter", close=gutter(0), near=gutter(1), far=gutter(2))
+save("buildings", "home_gutter", close=gutter(0), near=near(), far=gutter(2))

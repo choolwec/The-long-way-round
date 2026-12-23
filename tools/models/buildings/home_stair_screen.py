@@ -17,13 +17,21 @@ def screen(lod):
     ny, nz = (8, 9) if lod == 0 else (4, 4)
     z0, z1 = 0.32, H - 0.22
     sy, sz = W / ny, (z1 - z0) / nz
+    if lod:
+        ny, nz, sy, sz = 4, 4, W / 4, (z1 - z0) / 4
     c = 0xd8cdb6
     t = 0.022 if lod == 0 else 0.07
     for i in range(1, ny):
         y = -w + sy * i
+        if lod:
+            plate(m, 0.09, y - t, y + t, z0, z1, "matte", c)
+            continue
         slab(m, (0.02, y - t, z0), (0.11, y + t, z1), "matte", c, "but" if lod == 0 else "but")
     for j in range(1, nz):
         z = z0 + sz * j
+        if lod:
+            plate(m, 0.1, -w, w, z - t, z + t, "matte", c)
+            continue
         slab(m, (0.02, -w, z - t), (0.11, w, z + t), "matte", c, "blr")
     if lod == 0:
         # A petal cast into each block.
@@ -40,9 +48,9 @@ def way_in(lod):
     b = 0.012 if lod == 0 else 0
     m.face([(0.015, -w, 0), (0.015, w, 0), (0.015, w, 2.35), (0.015, -w, 2.35)], "glass", 0x2e3a3e)
     for y in (-w, -0.04, w - 0.08):
-        bar(m, (0, y, 0), (0.09, y + 0.08, 2.35), "metal", 0x5f6a70, b, "bu")
+        bar(m, (0, y, 0), (0.09, y + 0.08, 2.35), "metal", 0x5f6a70, b, "bulrt" if lod else "bu")
     for z in (0.0, 1.0, 2.1, 2.3):
-        bar(m, (0, -w, z), (0.075, w, z + 0.08), "metal", 0x5f6a70, b * 0.6, "b")
+        bar(m, (0, -w, z), (0.075, w, z + 0.08), "metal", 0x5f6a70, b * 0.6, "bulrt" if lod else "b")
     if lod == 0:
         for s in (1, -1):
             m.tube((0.12, s * 0.12, 0.85), (0.12, s * 0.12, 1.35), 0.014, "metal", STEEL, sides=8)
@@ -61,7 +69,7 @@ def way_in(lod):
         pot(m, (0.95, 1.12, 0.03), 0.2, 0.36, blades=30, seed=5, tall=0.6)
     else:
         for y in (-1.12, 1.12):
-            pot(m, (0.95, y, 0.03), 0.2, 0.36, sides=5, blades=5, seed=4, tall=0.7)
+            pot(m, (0.95, y, 0.03), 0.2, 0.36, sides=4, blades=4, seed=4, tall=0.8)
     m.occlude(0.5, 0.8)
     return weather(m, 0.4, 0.4, 0.05)
 

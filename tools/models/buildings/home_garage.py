@@ -15,7 +15,7 @@ def door(lod):
     for i in range(n):
         z0, z1 = 0.02 + (H - 0.02) * i / n, 0.02 + (H - 0.02) * (i + 1) / n - 0.02
         c = shade(0xededed, 0.96 + 0.02 * (i % 2))
-        bar(m, (0.0, -w, z0), (0.07, w, z1), "body", c, 0.012 if lod == 0 else 0, "bulr")
+        bar(m, (0.0, -w, z0), (0.07, w, z1), "body", shade(c, 1 if lod == 0 or i % 2 else 0.88), 0.012 if lod == 0 else 0, "bulrt")
         for j in range(4):
             y0, y1 = -w + 0.1 + j * (W - 0.1) / 4, -w + (j + 1) * (W - 0.1) / 4
             if i == 3:

@@ -33,6 +33,8 @@ def rail(m, a, b, lod, n):
     up = Vector((0, 0, 0.95))
     s = 6 if lod == 0 else 3
     m.tube(a + up, b + up, 0.024, "metal", 0x4f6470, sides=s, caps=False)
+    if lod:
+        n = 1
     if lod == 0:
         m.tube(a + up * 0.5, b + up * 0.5, 0.013, "metal", 0x4f6470, sides=5, caps=False)
     for i in range(n + 1):
@@ -46,7 +48,7 @@ def rail(m, a, b, lod, n):
 def stairs(lod):
     m = Kit()
     w = 1.06
-    steps = 9 if lod == 0 else 4
+    steps = 9 if lod == 0 else 3
     # Outer flight going towards +y, inner one coming back.
     flight(m, D - w, D, A, B, 0.0, 1.5, lod, steps)
     flight(m, 0.06, 0.06 + w, B, A, 1.5, 3.0, lod, steps)

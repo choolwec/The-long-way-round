@@ -32,6 +32,11 @@ def slab(m, lo, hi, mat, col, skip="b"):
     return m
 
 
+def plate(m, x, y0, y1, z0, z1, mat, col, both=False):
+    """A flat rectangle that looks along +x."""
+    return m.face([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], mat, col, both=both)
+
+
 def bar(m, lo, hi, mat, col, bevel=0.0, skip="b"):
     """The same with rounded edges, or plain and without its back when `bevel` is 0."""
     if not bevel:

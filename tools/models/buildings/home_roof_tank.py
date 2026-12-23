@@ -8,15 +8,15 @@ def tanks(lod):
     m = Kit()
     b = 0.012 if lod == 0 else 0
     for x in (-0.55, 0.55):
-        for y in (-1.3, 0, 1.3):
+        for y in (-1.3, 0, 1.3) if lod == 0 else (-1.3, 1.3):
             if lod == 0:
                 m.box((x, y, Z / 2), (0.07, 0.07, Z), "metal", 0x7f8486)
                 m.box((x, y, 0.01), (0.18, 0.18, 0.02), "metal", 0x7f8486)
             else:
                 slab(m, (x - 0.045, y - 0.045, 0), (x + 0.045, y + 0.045, Z), "metal", 0x7f8486, "ut")
-        m.box((x, 0, Z), (0.06, 2.8, 0.09), "metal", 0x74797b)
-    for i in range(9 if lod == 0 else 3):
-        k = 9 if lod == 0 else 3
+        slab(m, (x - 0.03, -1.4, Z - 0.04), (x + 0.03, 1.4, Z + 0.04), "metal", 0x74797b, "" if lod == 0 else "lrut")
+    for i in range(9 if lod == 0 else 1):
+        k = 9 if lod == 0 else 1
         m.box((0, -1.35 + 2.7 * (i + 0.5) / k, Z + 0.06), (1.3, 2.7 / k - 0.05, 0.04), "matte", shade(0x8b7355, 0.9 + 0.06 * (i % 3)))
     for s, col, seed in ((1, 0x3a3c3f, 1), (-1, 0x44474a, 2)):
         z = Z + 0.08
@@ -28,7 +28,7 @@ def tanks(lod):
             prof += [(R, 1.04), (R - 0.05, 1.1), (0.28, HT - 0.09), (0.24, HT - 0.09), (0.24, HT - 0.02), (0, HT)]
             m.lathe(prof, "matte", col, at=(0, s * 0.7, z), sides=20)
         else:
-            m.lathe([(R + 0.01, 0), (R + 0.02, 1.06), (0.26, HT - 0.07), (0, HT)], "matte", col, at=(0, s * 0.7, z), sides=9)
+            m.lathe([(R + 0.01, 0), (R + 0.02, 1.06), (0.26, HT - 0.07), (0, HT)], "matte", col, at=(0, s * 0.7, z), sides=8)
     if lod == 0:
         m.sweep([(0.62, 0.7, Z + 0.2), (0.76, 0.7, Z + 0.2), (0.78, 0.6, Z + 0.2), (0.78, -0.6, Z + 0.2), (0.76, -0.7, Z + 0.2), (0.62, -0.7, Z + 0.2)], 0.025, "matte", 0xdcdcd6, sides=6)
         m.tube((0.78, 0, Z + 0.2), (0.78, 0, 0), 0.025, "matte", 0xdcdcd6, sides=6)

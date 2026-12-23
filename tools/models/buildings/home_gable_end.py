@@ -33,6 +33,15 @@ def end(lod):
     return m
 
 
+def near():
+    m = flat()
+    z = HZ * 0.42 - 0.07
+    plate(m, 0.05, -0.37, 0.37, z, z + 0.58, "matte", WHITE)
+    for i in range(2):
+        plate(m, 0.08, -0.3, 0.3, z + 0.1 + i * 0.22, z + 0.24 + i * 0.22, "matte", 0x7a6c58)
+    return m
+
+
 def flat():
     m = Kit()
     m.face([(0.02, -HY, 0), (0.02, HY, 0), (0.02, 0, HZ)], "body", 0xf0f0f0)
@@ -42,4 +51,4 @@ def flat():
     return m
 
 
-save("buildings", "home_gable_end", close=end(0).occlude(0.5, 0.6, ground=False), near=end(1).occlude(0.5, 0.6, ground=False), far=flat())
+save("buildings", "home_gable_end", close=end(0).occlude(0.5, 0.6, ground=False), near=near(), far=flat())

@@ -20,11 +20,11 @@ def tank(lod):
                 m.loft([[(p[0] + off[0] + x, p[1] + off[1] + y, p[2]) for x, y in q] for p in (foot, head)], "metal", grey)
             m.box((foot[0], foot[1], 0.02), (0.3, 0.3, 0.12), "concrete", 0xa39a8c, bevel=0.02, steps=1)
         else:
-            m.tube(foot, head, 0.045, "metal", grey, sides=4, caps=False)
+            m.tube(foot, head, 0.05, "metal", grey, sides=3, caps=False)
     # Braces crossed on each side.
     k = lambda z: a + 0.1 * (1 - z / STAND)
     for s in (1, -1):
-        for z0, z1 in ((0.25, 1.05), (1.05, 1.85)) if lod == 0 else ((0.3, 1.85),):
+        for z0, z1 in ((0.25, 1.05), (1.05, 1.85)) if lod == 0 else ((0.3, 1.85),) if s > 0 else ():
             for q in (1, -1):
                 y0, y1 = q * k(z0), -q * k(z1)
                 for p0, p1 in (((s * k(z0), y0, z0), (s * k(z1), y1, z1)), ((y0, s * k(z0), z0), (y1, s * k(z1), z1))):
@@ -58,9 +58,9 @@ def tank(lod):
         m.sweep([(R - 0.04, -0.3, z + 1.06), (R + 0.1, -0.3, z + 1.06), (R + 0.12, -0.3, z + 0.98), (R + 0.12, -0.3, 0.7)], 0.02, "matte", 0x35506a, sides=6)
         m.lathe([(0.05, 0), (0.05, 0.05), (0, 0.06)], "metal", 0xb03a2c, at=(-R - 0.14, 0.25, z - 0.35), turn=(0, -1.57, 0), sides=8)
     else:
-        m.lathe([(R + 0.01, 0), (R + 0.02, 1.12), (0.27, HT - 0.1), (0.25, HT), (0, HT + 0.01)], "body", 0xe6e6e6, at=(0, 0, z), sides=10)
-        for b in (0.25, 0.6, 0.95):
-            m.lathe([(R + 0.01, b - 0.05), (R + 0.045, b), (R + 0.01, b + 0.05)], "body", 0xffffff, at=(0, 0, z), sides=10)
+        m.lathe([(R + 0.01, 0), (R + 0.02, 1.12), (0.27, HT - 0.1), (0.25, HT), (0, HT + 0.01)], "body", 0xe6e6e6, at=(0, 0, z), sides=9)
+        for b in (0.35, 0.8):
+            m.lathe([(R + 0.02, b - 0.06), (R + 0.05, b), (R + 0.02, b + 0.06)], "body", 0xd8d8d8, at=(0, 0, z), sides=9)
         m.tube((-R - 0.12, 0.25, 0), (-R - 0.12, 0.25, z + 0.15), 0.025, "matte", 0xe6e6e0, sides=3, caps=False)
     m.occlude(0.6, 1.0)
     # Water stains down the side.

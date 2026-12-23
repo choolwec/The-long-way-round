@@ -22,10 +22,10 @@ def ridge(n, wide, sides):
                 p, q = ring(a, ka), ring(b, kb)
                 for j in range(sides):
                     m.face([p[j], q[j], q[j + 1], p[j + 1]][::-1], "body", c)
-                if i == 0 or sides > 2:
+                if sides > 2 or i == 0 and sides > 1:
                     m.face(p[::-1], "body", shade(c, 0.8))
     m.lathe([(wide * 1.7, -0.12), (wide * 1.5, wide * 0.5), (wide * 0.5, wide * 1.2), (0, wide * 1.3)], "body", 0xb8b8b8, at=(0, 0, HZ), sides=10 if sides > 2 else 4)
     return m
 
 
-save("buildings", "home_ridge_hip", close=ridge(20, 0.15, 5), near=ridge(5, 0.15, 2), far=ridge(1, 0.15, 2))
+save("buildings", "home_ridge_hip", close=ridge(20, 0.15, 5), near=ridge(2, 0.15, 2), far=ridge(1, 0.15, 1))

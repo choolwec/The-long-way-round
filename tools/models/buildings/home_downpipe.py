@@ -18,9 +18,11 @@ def pipe(lod):
     return weather(m.occlude(0.45, 0.6), 0.5, 0.6)
 
 
+near = Kit()
+near.tube((0.075, 0, 0), (0.075, 0, H - 0.5), 0.055, "metal", 0xc8c6be, sides=3, caps=False)
+near.tube((0.075, 0, H - 0.5), (0.62, 0, H - 0.1), 0.055, "metal", 0xc8c6be, sides=3, caps=False)
+near.occlude(0.45, 0.6)
 far = Kit()
-for s in (1, -1):
-    far.face([(0.12, -0.05, 0), (0.12, 0.05, 0), (0.12, 0.05, H - 0.5), (0.12, -0.05, H - 0.5)], "metal", 0xc2c0b8)
-    break
+far.face([(0.12, -0.05, 0), (0.12, 0.05, 0), (0.12, 0.05, H - 0.5), (0.12, -0.05, H - 0.5)], "metal", 0xc2c0b8)
 far.face([(0.12, -0.05, H - 0.5), (0.12, 0.05, H - 0.5), (0.66, 0.05, H - 0.1), (0.66, -0.05, H - 0.1)], "metal", 0xc2c0b8, both=True)
-save("buildings", "home_downpipe", close=pipe(0), near=pipe(1), far=far)
+save("buildings", "home_downpipe", close=pipe(0), near=near, far=far)

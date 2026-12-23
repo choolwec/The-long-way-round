@@ -19,6 +19,27 @@ def dress(m, at, col, trim, lod, long):
         m.sweep([(x - 0.17, y, z - 0.03), (x, y, z + 0.03), (x, y, z + 0.09)], 0.006, "metal", STEEL, sides=4)
 
 
+def near():
+    m = Kit()
+    for j, (y, r, hh) in enumerate(((-1.05, 0.27, 0.62), (-0.55, 0.21, 0.72))):
+        for i in range(3):
+            m.lathe([(r * 0.8, hh * i / 3), (r, hh * (i + 1) / 3)] + ([(r * 0.6, hh * 0.93)] if i == 2 else []), "matte", BRIGHT[(i * 2 + j * 3) % 7], at=(0.42, y, 0), sides=6)
+        m.face([(0.42 + r * 0.6 * math.cos(a), y + r * 0.6 * math.sin(a), hh * 0.93) for a in [k * math.tau / 6 for k in range(6)]], "matte", 0x6a4a5a)
+    m.lathe([(0.17, 0), (0.17, 0.5), (0, 0.45)], "matte", 0x4f7a88, at=(0.35, 0.0, 0), sides=5)
+    for i in range(3):
+        a = i * 2.1
+        m.tube((0.35, 0, 0.3), (0.3 + 0.17 * math.cos(a), 0.2 * math.sin(a), 1.35), 0.02, "matte", 0xc09a68, sides=3, caps=False)
+        m.lathe([(0.03, 0), (0.09, 0.3), (0, 0.31)], "matte", (0xb99a58, 0xc8a868, BRIGHT[1])[i], at=(0.3 + 0.17 * math.cos(a), 0.2 * math.sin(a), 1.35), sides=4)
+    y0, y1, z = 0.42, 1.4, 1.62
+    plate(m, 0.42, y0, y1, z - 0.02, z + 0.02, "metal", STEEL, both=True)
+    for y in (y0, y1):
+        plate(m, 0.42, y - 0.02, y + 0.02, 0, z, "metal", STEEL, both=True)
+    for i, c in enumerate((0xc0453a, 0x2f7a8a, 0xe0a03a, 0x6a4a98)):
+        y, w, long = y0 + 0.12 + 0.25 * i, 0.22, (1.0, 0.88, 1.1, 0.95)[i]
+        m.face([(0.42 + a, y + b, z - 0.05 + e) for a, b, e in ((-w * 1.2, 0.05, -long), (w * 1.2, 0.05, -long), (w * 0.7, 0, -long * 0.42), (w * 1.3, 0, -0.18), (0.05, 0, 0), (-0.05, 0, 0), (-w * 1.3, 0, -0.18), (-w * 0.7, 0, -long * 0.42))], "matte", c, both=True)
+    return weather(m.occlude(0.4, 0.5), 0.3, 0.3, 0.05)
+
+
 def goods(lod):
     m = Kit()
     n = 16 if lod == 0 else 6
@@ -63,4 +84,4 @@ far.lathe([(0.1, 0.5), (0.2, 1.6), (0, 1.65)], "matte", 0xb09468, at=(0.35, 0, 0
 for i, c in enumerate((0xb0503e, 0x3a7a80, 0xc89a48, 0x6a5088)):
     y = 0.5 + 0.28 * i
     far.face([(0.18, y, 0.55), (0.66, y, 0.55), (0.6, y, 1.55), (0.24, y, 1.55)], "matte", c, both=True)
-save("buildings", "home_goods", close=goods(0), near=goods(1), far=far)
+save("buildings", "home_goods", close=goods(0), near=near(), far=far)

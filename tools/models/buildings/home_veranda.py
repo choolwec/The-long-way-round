@@ -83,6 +83,34 @@ def veranda(lod):
     return weather(m, 0.4, 0.45, 0.08)
 
 
+def near():
+    m = Kit()
+    h = L / 2
+    slab(m, (0, -h, -0.6), (D, h, 0.16), "matte", REDFLOOR, "bu")
+    slab(m, (D, -0.8, -0.3), (D + 0.34, 0.8, 0.07), "matte", shade(REDFLOOR, 1.12), "bu")
+    x = D - 0.18
+    for y in POSTS:
+        m.tube((x, y, 0.16), (x, y, LOW), 0.12, "matte", WHITE, sides=4, caps=False)
+    slab(m, (x - 0.08, -h, LOW - 0.12), (x + 0.08, h, LOW + 0.06), "matte", WHITE, "bulrt")
+    for a, c in ((POSTS[0], POSTS[2]), (POSTS[3], POSTS[5])):
+        slab(m, (x - 0.09, a, 0.16), (x + 0.09, c, 0.84), "matte", 0xc6b799, "lru")
+        for i in range(8):
+            y0, y1 = a + (c - a) * (i + 0.15) / 8, a + (c - a) * (i + 0.85) / 8
+            if abs((y0 + y1) / 2 - (POSTS[1] if a < 0 else POSTS[4])) > 0.12:
+                plate(m, x + 0.095, y0, y1, 0.3, 0.7, "matte", 0x7a6d59)
+    ribbed(m, 0, D + 0.3, -h - 0.25, h + 0.25, HIGH, LOW + 0.08, 12, "body", 0xf2f2f2, 0.035, both=False, vary=0.05)
+    m.face([(0, -h, HIGH - 0.05), (D + 0.28, -h, LOW + 0.02), (D + 0.28, h, LOW + 0.02), (0, h, HIGH - 0.05)][::-1], "matte", 0x8f8470)
+    plate(m, D + 0.3, -h - 0.25, h + 0.25, LOW - 0.02, LOW + 0.1, "matte", WHITE)
+    for y in (-3.9, -2.7):
+        slab(m, (0.45, y - 0.28, 0.16), (1.0, y + 0.28, 0.58), "matte", 0x3f6d78, "ub")
+        slab(m, (0.42, y - 0.28, 0.5), (0.55, y + 0.28, 1.0), "matte", 0x35606a, "u")
+    for px, py, seed in ((1.5, 1.25, 5), (0.45, 4.3, 7)):
+        pot(m, (px, py, 0.16), 0.19, 0.33, sides=4, blades=5, seed=seed, tall=0.55)
+    m.face([(0.85, -0.15, HIGH - 0.38), (0.85, 0.15, HIGH - 0.38), (1.15, 0.15, HIGH - 0.42), (1.15, -0.15, HIGH - 0.42)], "lamp", 0xffe0b0)
+    m.occlude(0.5, 1.4)
+    return weather(m, 0.4, 0.45, 0.08)
+
+
 def far():
     m = Kit()
     h = L / 2
@@ -90,11 +118,11 @@ def far():
     slab(m, (D - 0.25, -h, 0.1), (D - 0.12, -1, 0.84), "matte", 0xb3a58b, "ulr")
     slab(m, (D - 0.25, 1, 0.1), (D - 0.12, h, 0.84), "matte", 0xb3a58b, "ulr")
     for y in POSTS:
-        slab(m, (D - 0.28, y - 0.1, 0.84), (D - 0.08, y + 0.1, LOW), "matte", 0xd8d2c4, "utb")
+        plate(m, D - 0.1, y - 0.12, y + 0.12, 0.84, LOW, "matte", 0xd0cabc, both=True)
     q = [(0, -h - 0.25, HIGH), (D + 0.3, -h - 0.25, LOW + 0.08), (D + 0.3, h + 0.25, LOW + 0.08), (0, h + 0.25, HIGH)]
     m.face(q, "body", 0xe6e6e6)
     m.face(q[::-1], "matte", 0x5c5346)
     return slab(m, (D + 0.24, -h - 0.25, LOW - 0.02), (D + 0.3, h + 0.25, LOW + 0.07), "matte", WHITE, "but")
 
 
-save("buildings", "home_veranda", close=veranda(0), near=veranda(1), far=far())
+save("buildings", "home_veranda", close=veranda(0), near=near(), far=far())

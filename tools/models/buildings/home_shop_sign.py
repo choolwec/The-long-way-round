@@ -93,7 +93,8 @@ def sign(picture, lod):
             m.lathe([(0, -0.035), (0.05, -0.028), (0.07, -0.015), (0, 0.0)], "lamp", 0xffe6b8, at=(0.65, y, H + 0.17), turn=(0, 0.45, 0), sides=10)
         elif lod == 1:
             m.face([(0.1, y, H), (0.1, y, H + 0.04), (0.62, y, H + 0.22), (0.62, y, H + 0.18)], "matte", IRON, both=True)
-            m.box((0.64, y, H + 0.17), (0.12, 0.16, 0.06), "lamp", 0xffe6b8)
+            slab(m, (0.58, y - 0.09, H + 0.14), (0.7, y + 0.09, H + 0.2), "lamp", 0xffe6b8, "butlr")
+            m.face([(0.56, y - 0.1, H + 0.2), (0.72, y - 0.1, H + 0.2), (0.72, y + 0.1, H + 0.2), (0.56, y + 0.1, H + 0.2)], "matte", IRON)
     if lod == 0:
         m.occlude(0.35, 0.4, ground=False)
     return m.paint(lambda p, n, c, k: mix(c, 0x9a8668, 0.28 * max(0, n3((p.x, p.y * 1.5, p.z), 1.4) - 0.3) * (1.2 - p.z / H)) if k in ("body", "matte") else c)

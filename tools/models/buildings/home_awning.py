@@ -20,7 +20,8 @@ def awning(lod):
         for j in range(steps):
             (x0, z0), (x1, z1) = at(j / steps), at((j + 1) / steps)
             m.face([(x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x0, y1, z0)], mat, c)
-            m.face([(x0, y1, z0 - 0.01), (x1, y1, z1 - 0.01), (x1, y0, z1 - 0.01), (x0, y0, z0 - 0.01)], mat, shade(c, 0.62))
+            if lod == 0:
+                m.face([(x0, y1, z0 - 0.01), (x1, y1, z1 - 0.01), (x1, y0, z1 - 0.01), (x0, y0, z0 - 0.01)], mat, shade(c, 0.62))
         # A scalloped edge hanging in front.
         k = 6 if lod == 0 else 0
         x = D + 0.005
@@ -29,6 +30,8 @@ def awning(lod):
         else:
             pts = [(x, y0, LOW), (x, y0, LOW - DROP * 0.75), (x, (y0 + y1) / 2, LOW - DROP), (x, y1, LOW - DROP * 0.75), (x, y1, LOW)]
         m.face(pts, mat, shade(c, 0.93), both=lod == 0)
+    if lod:
+        m.face([(0, -h, HIGH - 0.01), (0, h, HIGH - 0.01), (D, h, LOW - 0.01), (D, -h, LOW - 0.01)], "body", 0xa0988c)
     # Ends.
     if lod == 0:
         for s in (1, -1):
@@ -38,7 +41,7 @@ def awning(lod):
         m.box((0.05, 0, HIGH + 0.05), (0.14, L + 0.04, 0.15), "metal", 0xb9bdbf, bevel=0.03, steps=2)
     else:
         for s in (1, -1):
-            m.face([(0.04, s * (h - 0.05), LOW - 0.33), (0.04, s * (h - 0.05), LOW - 0.38), (D, s * (h - 0.05), LOW - 0.05), (D, s * (h - 0.05), LOW)], "metal", STEEL, both=True)
+            m.face([(0.04, s * (h - 0.05), LOW - 0.33), (0.04, s * (h - 0.05), LOW - 0.38), (D, s * (h - 0.05), LOW - 0.05), (D, s * (h - 0.05), LOW)][:: s], "metal", STEEL)
         slab(m, (0, -h, HIGH - 0.02), (0.12, h, HIGH + 0.12), "metal", 0xb9bdbf, "bu")
     m.occlude(0.35, 0.8, ground=False)
     # Dust settles on the cloth.

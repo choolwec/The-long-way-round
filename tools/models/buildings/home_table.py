@@ -19,22 +19,23 @@ def chair(lod, col):
         for s in (1, -1):
             k.tube((0.16, s * 0.24, 0.43), (0.16, s * 0.24, 0.62), 0.018, "matte", col, sides=6)
     else:
-        slab(k, (-0.21, -0.21, 0.4), (0.21, 0.21, 0.46), "matte", col, "")
-        k.box((-0.25, 0, 0.64), (0.04, 0.42, 0.4), "matte", col, turn=(0, -0.16, 0))
+        slab(k, (-0.21, -0.21, 0.4), (0.21, 0.21, 0.46), "matte", col, "ub")
+        k.face([(-0.21, -0.2, 0.46), (-0.21, 0.2, 0.46), (-0.29, 0.2, 0.84), (-0.29, -0.2, 0.84)], "matte", col, both=True)
         for sx in (1, -1):
             for sy in (1, -1):
-                k.tube((sx * 0.21, sy * 0.2, 0), (sx * 0.19, sy * 0.19, 0.41), 0.022, "matte", col, sides=3, caps=False)
+                p, t = Vector((sx * 0.2, sy * 0.2, 0)), Vector((-sy * 0.02, sx * 0.02, 0))
+                k.face([p - t, p + t, p + t + Vector((0, 0, 0.41)), p - t + Vector((0, 0, 0.41))], "matte", shade(col, 0.8), both=True)
     return k
 
 
 def table(lod):
     m = Kit()
-    n = 24 if lod == 0 else 8
+    n = 24 if lod == 0 else 7
     if lod == 0:
         m.lathe([(0, 0.7), (0.44, 0.7), (0.46, 0.715), (0.46, 0.735), (0.44, 0.745), (0, 0.745)], "matte", 0xd8d2c4, sides=n)
         m.lathe([(0.24, 0), (0.24, 0.02), (0.05, 0.06), (0.035, 0.1), (0.035, 0.7)], "metal", 0x4a4d4e, sides=16)
     else:
-        m.lathe([(0, 0.7), (0.46, 0.71), (0.46, 0.74), (0, 0.745)], "matte", 0xd8d2c4, sides=n)
+        m.lathe([(0.46, 0.7), (0.46, 0.74), (0, 0.745)], "matte", 0xd8d2c4, sides=n)
         m.tube((0, 0, 0), (0, 0, 0.7), 0.05, "metal", 0x4a4d4e, sides=4, caps=False)
     for i in range(4):
         a = i * math.pi / 2 + 0.12 * (i % 2) + math.pi / 4
@@ -47,7 +48,7 @@ def table(lod):
         if lod == 0:
             m.lathe([(0.03, 0), (0.032, 0.13), (0.012, 0.19), (0.013, 0.23), (0, 0.23)] if i < 3 else [(0.11, 0.0), (0.12, 0.012), (0, 0.006)], "glass" if i < 2 else "matte", c, at=p, sides=10)
         elif i < 2:
-            m.box((p[0], p[1], 0.83), (0.06, 0.06, 0.18), "matte", c)
+            m.lathe([(0.04, 0), (0, 0.24)], "matte", c, at=p, sides=3)
     return weather(m.occlude(0.5, 0.7), 0.3, 0.2, 0.05)
 
 

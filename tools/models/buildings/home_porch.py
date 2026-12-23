@@ -73,6 +73,40 @@ def porch(lod):
     return weather(m, 0.4, 0.5, 0.08)
 
 
+def near():
+    m = Kit()
+    w, e, over = W / 2, W / 2 + 0.22, D + 0.22
+    slab(m, (0, -w, -0.6), (D, w, 0.16), "matte", REDFLOOR, "bu")
+    slab(m, (D, -0.8, -0.3), (D + 0.34, 0.8, 0.07), "matte", shade(REDFLOOR, 1.12), "bu")
+    for s in (1, -1):
+        y, x = s * (w - 0.2), D - 0.2
+        slab(m, (x - 0.16, y - 0.16, 0.16), (x + 0.16, y + 0.16, 0.9), "matte", 0xd9cbb0, "u")
+        slab(m, (x - 0.075, y - 0.075, 0.9), (x + 0.075, y + 0.075, EAVE), "matte", WHITE, "ut")
+    slab(m, (0, w - 0.29, 0.16), (D - 0.36, w - 0.1, 0.78), "matte", 0xd3c6ad, "bu")
+    g = D - 0.02
+    m.face([(g, -w, EAVE + 0.06), (g, w, EAVE + 0.06), (g, 0, TOP - 0.03)], "matte", 0xe6dcc6)
+    plate(m, D - 0.1, -w + 0.1, w - 0.1, EAVE - 0.08, EAVE + 0.08, "matte", WHITE)
+    n = 3
+    rise = (TOP + 0.08 - (EAVE - 0.02)) / e
+    for s in (1, -1):
+        for i in range(n):
+            y0, y1 = e * (1 - i / n), e * (1 - (i + 1) / n)
+            z0, z1 = EAVE - 0.02 + (e - y0) * rise, EAVE - 0.02 + (e - y1) * rise
+            c = 0xe6e6e6 if i % 2 else 0xf2f2f2
+            q = [(over, s * y0, z0 + 0.06), (over, s * y1, z1), (0, s * y1, z1), (0, s * y0, z0 + 0.06)]
+            m.face(q if s < 0 else q[::-1], "body", c)
+            lip = [(over, s * y0, z0 - 0.02), (over, s * y0, z0 + 0.06), (0, s * y0, z0 + 0.06), (0, s * y0, z0 - 0.02)]
+            m.face(lip if s < 0 else lip[::-1], "body", 0x8a8a8a)
+        a, c = Vector((over, s * e, EAVE - 0.06)), Vector((over, 0, TOP + 0.05))
+        q = [a, a + Vector((0, 0, 0.14)), c + Vector((0, 0, 0.14)), c]
+        m.face(q if s < 0 else q[::-1], "matte", WHITE)
+        m.face([(0, s * e, EAVE - 0.05), (over, s * e, EAVE - 0.05), (over, 0, TOP + 0.03), (0, 0, TOP + 0.03)][:: 1 if s > 0 else -1], "matte", 0x8a7c66)
+    slab(m, (0, -0.08, TOP + 0.05), (over, 0.08, TOP + 0.14), "body", 0xd8d8d8, "bulr")
+    pot(m, (D - 0.2, -w + 0.55, 0.16), 0.19, 0.34, sides=4, blades=5, seed=4, tall=0.5)
+    m.occlude(0.5, 1.2)
+    return weather(m, 0.4, 0.5, 0.08)
+
+
 def far():
     m = Kit()
     w, e = W / 2, W / 2 + 0.22
@@ -87,4 +121,4 @@ def far():
     return m
 
 
-save("buildings", "home_porch", close=porch(0), near=porch(1), far=far())
+save("buildings", "home_porch", close=porch(0), near=near(), far=far())

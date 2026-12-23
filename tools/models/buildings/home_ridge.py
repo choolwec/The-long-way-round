@@ -23,4 +23,4 @@ def ridge(n, sides):
     return m
 
 
-save("buildings", "home_ridge", close=ridge(28, 6), near=ridge(8, 3), far=ridge(1, 2))
+save("buildings", "home_ridge", close=ridge(28, 6), near=ridge(5, 2), far=ridge(1, 2))

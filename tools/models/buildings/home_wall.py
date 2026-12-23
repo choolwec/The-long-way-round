@@ -5,6 +5,21 @@ from home_parts import *
 L, T, H = 3.0, 0.21, 1.34
 
 
+def near():
+    m = Kit()
+    h, t = L / 2, T / 2 + 0.02
+    for s in (1, -1):
+        for a, b, mat, c in ((-0.7, 0.2, "concrete", 0x8d7c69), (0.2, H, "body", 0xe9e9e9)):
+            q = [(s * t, -h, a), (s * t, h, a), (s * t, h, b), (s * t, -h, b)]
+            m.face(q if s > 0 else q[::-1], mat, c)
+    e = T / 2 + 0.07
+    slab(m, (-e, -h, H), (e, h, H + 0.1), "concrete", CONCRETE, "ulr")
+    p = 0.19
+    slab(m, (-p, -h - p, -0.7), (p, -h + p, H + 0.16), "body", 0xf6f6f6, "ut")
+    slab(m, (-p - 0.05, -h - p - 0.05, H + 0.16), (p + 0.05, -h + p + 0.05, H + 0.27), "concrete", CONCRETE, "u")
+    return weather(m.occlude(0.3, 0.6), 0.6, 0.6, 0.06)
+
+
 def wall(lod):
     m = Kit()
     h = L / 2
@@ -44,4 +59,4 @@ def wall(lod):
 far = Kit()
 slab(far, (-T / 2, -L / 2, -0.7), (T / 2, L / 2, H + 0.08), "body", 0xe8e8e8, "ulr")
 slab(far, (-0.19, -L / 2 - 0.19, -0.7), (0.19, -L / 2 + 0.19, H + 0.3), "body", 0xdcdcdc, "u")
-save("buildings", "home_wall", close=wall(0), near=wall(1), far=far)
+save("buildings", "home_wall", close=wall(0), near=near(), far=far)

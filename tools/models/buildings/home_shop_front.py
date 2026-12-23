@@ -5,6 +5,38 @@ from home_parts import *
 L, H = 4.1, 2.5
 
 
+def near():
+    m = Kit()
+    h = L / 2
+    alu = 0xc4c8c8
+    d0, d1 = 0.35, 1.5
+    for y in (-h, -0.03, d0 - 0.06, d1, h - 0.07):
+        plate(m, 0.08, y, y + 0.08, 0, H - 0.2, "metal", alu)
+    plate(m, 0.075, -h, h, 2.04, 2.12, "metal", alu)
+    for a, c in ((-h, d0 - 0.05), (d1 + 0.07, h)):
+        plate(m, 0.1, a, c, -0.3, 0.44, "matte", 0x7f9088)
+        plate(m, 0.105, a, c, 0.12, 0.32, "matte", 0xb8c0ae)
+    m.face([(0.02, d0, 0), (0.02, d1, 0), (0.02, d1, 2.04), (0.02, d0, 2.04)], "matte", 0x35302b)
+    # The open door, its frame drawn as a paler sheet behind the glass.
+    e = Vector((0.07 + 1.09 * math.sin(0.95), d0 + 0.03 + 1.09 * math.cos(0.95), 0))
+    o = Vector((0.07, d0 + 0.03, 0))
+    for a, b, z0, z1, k, mat, c in ((0, 1, 0.03, 2.02, 0, "metal", alu), (0.09, 0.91, 0.24, 1.92, 0.006, "glass", 0x2c3a40)):
+        p, q = o.lerp(e, a), o.lerp(e, b)
+        for s in (1, -1):
+            n = Vector((e.y - o.y, o.x - e.x, 0)).normalized() * k * s
+            f = [p + n + Vector((0, 0, z0)), q + n + Vector((0, 0, z0)), q + n + Vector((0, 0, z1)), p + n + Vector((0, 0, z1))]
+            m.face(f if s > 0 else f[::-1], mat, c)
+    cols = (0xd0452f, 0xe8b83a, 0x3f8a5a, 0x3a6fa8, 0xe8e0cc, 0xd87a3a, 0x8a4a8a)
+    for j, z in enumerate((0.5, 0.98, 1.46)):
+        for i in range(4):
+            y0 = -h + 0.15 + i * 0.45
+            plate(m, 0.03, y0, y0 + 0.38, z, z + 0.16 + 0.05 * ((i * 2 + j) % 4), "matte", cols[(i * 3 + j * 2) % 7])
+    plate(m, 0.02, 1.66, 1.96, 0.75, 1.2, "matte", 0xe8c25a)
+    slab(m, (0, -h - 0.05, H - 0.22), (0.3, h + 0.05, H + 0.1), "body", 0xd6d6d6, "b")
+    m.occlude(0.35, 0.5)
+    return weather(m, 0.4, 0.4, 0.05)
+
+
 def front(lod):
     m = Kit()
     h = L / 2
@@ -77,4 +109,4 @@ far.face([(0.05, 0.35, 0), (0.05, 1.5, 0), (0.05, 1.5, 2.05), (0.05, 0.35, 2.05)
 far.face([(0.05, -h + 0.1, 0.5), (0.05, -0.1, 0.5), (0.05, -0.1, 1.2), (0.05, -h + 0.1, 1.2)], "matte", 0xa08858)
 slab(far, (0, -h - 0.05, H - 0.22), (0.3, h + 0.05, H + 0.1), "body", 0xc8c8c8, "b")
 far.face([(0.07, 0.4, 0.05), (0.85, 0.95, 0.05), (0.85, 0.95, 2.0), (0.07, 0.4, 2.0)], "glass", 0x4a565a, both=True)
-save("buildings", "home_shop_front", close=front(0), near=front(1), far=far)
+save("buildings", "home_shop_front", close=front(0), near=near(), far=far)

@@ -27,7 +27,7 @@ def parasol(lod):
                     # Hem.
                     p, w = Vector(r0[1]), Vector(r0[2])
                     d = Vector((0, 0, -0.15))
-                    m.face([tuple(p), tuple(p + d), tuple(w + d), tuple(w)], "matte", 0xe8e0cc, both=True)
+                    m.face([tuple(p), tuple(p + d), tuple(w + d), tuple(w)], "matte", 0xe8e0cc, both=lod == 0)
         if lod == 0:
             m.tube(tuple(Vector(pt(i, 0.04)) - Vector((0, 0, 0.03))), tuple(Vector(pt(i, 1.0)) - Vector((0, 0, 0.03))), 0.009, "metal", STEEL, sides=4)
             m.tube((0.03 * math.cos(i / n * math.tau), 0.03 * math.sin(i / n * math.tau), 1.95), tuple(Vector(pt(i, 0.5)) - Vector((0, 0, 0.04))), 0.007, "metal", STEEL, sides=4)

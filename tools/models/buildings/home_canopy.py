@@ -5,6 +5,20 @@ from home_parts import *
 L, D = 4.6, 1.65
 
 
+def near():
+    m = Kit()
+    h = L / 2
+    slab(m, (D, -h, -0.1), (D + 0.07, h, 0.2), "body", 0xf2f2f2, "blru")
+    plate(m, D + 0.08, -h, h, 0.02, 0.09, "matte", 0xeae2cc)
+    m.face([(0, -h, 0.13), (D, -h, 0.13), (D, h, 0.13), (0, h, 0.13)], "matte", 0x9c948a)
+    m.face([(0, h, -0.03), (D, h, -0.03), (D, -h, -0.03), (0, -h, -0.03)], "matte", 0xd8d0be)
+    for y in (-1.5, 0, 1.5):
+        m.face([(0.72, y + 0.13, -0.045), (0.98, y + 0.13, -0.045), (0.98, y - 0.13, -0.045), (0.72, y - 0.13, -0.045)], "lamp", 0xffeecb)
+    for y in (-h + 0.08, h - 0.08):
+        m.tube((0.02, y, 0.62), (D - 0.08, y, 0.14), 0.025, "metal", 0x8a8f92, sides=3, caps=False)
+    return m
+
+
 def canopy(lod):
     m = Kit()
     h = L / 2
@@ -33,4 +47,4 @@ far.face([(D + 0.07, -L / 2, -0.1), (D + 0.07, L / 2, -0.1), (D + 0.07, L / 2, 0
 far.face([(0, -L / 2, 0.13), (D + 0.07, -L / 2, 0.13), (D + 0.07, L / 2, 0.13), (0, L / 2, 0.13)], "matte", 0x9c948a)
 far.face([(0.7, 1.6, -0.03), (1.0, 1.6, -0.03), (1.0, -1.6, -0.03), (0.7, -1.6, -0.03)], "lamp", 0xb8a888)
 far.face([(0.0, 0, 0.68), (0.05, 0, 0.68), (D, 0, 0.1), (D - 0.05, 0, 0.1)], "metal", 0x8a8f92, both=True)
-save("buildings", "home_canopy", close=canopy(0), near=canopy(1), far=far)
+save("buildings", "home_canopy", close=canopy(0), near=near(), far=far)

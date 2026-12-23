@@ -23,7 +23,7 @@ def hedge(lod):
             q = p + d * r.uniform(0.07, 0.13)
             m.face([p - t, p + t, q + t * 0.4, q - t * 0.4], "leaf", shade((GREEN, 0x68853f, 0x7b9a48)[r.randrange(3)], r.uniform(0.85, 1.2)), both=True)
     else:
-        bush(m, (-0.37, -L / 2, -0.2), (0.37, L / 2, 1.46), 0.5, 0.13, 3, "leaf", GREEN, 2.2)
+        bush(m, (-0.37, -L / 2, -0.2), (0.37, L / 2, 1.46), 0.75, 0.13, 3, "leaf", GREEN, 2.2)
     m.occlude(0.5 if lod == 0 else 0.35, 0.6)
     return m.paint(lambda p, n, c, k: shade(c, 0.62 + 0.42 * min(1, max(0, p.z) / 1.2)))
 

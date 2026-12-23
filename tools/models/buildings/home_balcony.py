@@ -68,6 +68,29 @@ def balcony(solid, lod):
     return m.paint(lambda p, n, c, k: mix(c, 0x7d7264, 0.5 * max(0, n3((p.x, p.y * 2, 0), 1.7) - 0.4)) if k == "concrete" else c)
 
 
+def near(solid):
+    m = Kit()
+    h, x = L / 2, D - 0.04
+    slab(m, (0, -h, -0.16), (D, h, 0), "concrete", 0xc4bcad, "b")
+    if solid:
+        slab(m, (0, -h, 0), (D, h, 0.82), "body", 0xf2f2f2, "but")
+        for q in ([(D - 0.1, h - 0.1, 0), (D - 0.1, -h + 0.1, 0), (D - 0.1, -h + 0.1, 0.82), (D - 0.1, h - 0.1, 0.82)], [(D, -h, 0.82), (D, h, 0.82), (D - 0.1, h - 0.1, 0.82), (D - 0.1, -h + 0.1, 0.82)]):
+            m.face(q, "body", 0xc8c8c8)
+        plate(m, D + 0.01, -0.35, 0.35, 0.34, 0.52, "body", 0x9a9a9a)
+        plate(m, x, -h, h, RAIL - 0.04, RAIL + 0.03, "metal", 0xd8dad8, both=True)
+    else:
+        for z in (0.06, RAIL - 0.05):
+            plate(m, x, -h, h, z, z + (0.07 if z > 0.5 else 0.04), "body", 0xe8e8e8, both=True)
+        for i in range(9):
+            y = -h + 0.02 + (L - 0.08) * i / 8
+            plate(m, x, y, y + 0.04, 0.09, RAIL, "body", 0xdadada, both=True)
+        for s in (1, -1):
+            m.face([(0, s * h, RAIL - 0.05), (x, s * h, RAIL - 0.05), (x, s * h, RAIL + 0.02), (0, s * h, RAIL + 0.02)], "body", 0xe8e8e8, both=True)
+    pot(m, (0.62, 1.2, 0), 0.17, 0.3, sides=4, blades=4, seed=7, tall=0.75)
+    slab(m, (0.3, 0.2, 0), (0.7, 0.6, 0.45), "matte", 0xd8d4ca, "ub")
+    return m.occlude(0.4, 0.7, ground=False)
+
+
 def flat(solid):
     m = Kit()
     h = L / 2
@@ -121,6 +144,6 @@ def washing(lod):
     return m.occlude(0.3, 0.4, ground=False) if lod < 2 else m
 
 
-save("buildings", "home_balcony", close=balcony(False, 0), near=balcony(False, 1), far=flat(False))
-save("buildings", "home_balcony_wall", close=balcony(True, 0), near=balcony(True, 1), far=flat(True))
+save("buildings", "home_balcony", close=balcony(False, 0), near=near(False), far=flat(False))
+save("buildings", "home_balcony_wall", close=balcony(True, 0), near=near(True), far=flat(True))
 save("buildings", "home_washing", close=washing(0), near=washing(1), far=washing(2))

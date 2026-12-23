@@ -30,14 +30,14 @@ def chimney(lod):
         # Lead where it meets the roof.
         m.box((0, 0, 1.18), (A * 2 + 0.09, B * 2 + 0.09, 0.14), "metal", 0x8b8f92, bevel=0.015, steps=1)
     else:
-        side(m, A, B, 0.6, H - 0.35, 6, 1, r, 0.35)
+        side(m, A, B, 0.6, H - 0.35, 4, 1, r, 0.35)
         side(m, A + 0.1, B + 0.1, H - 0.35, H - 0.15, 1, 1, r, 0.45)
     m.box((0, 0, H - 0.11), (A * 2 + 0.26, B * 2 + 0.26, 0.09), "concrete", 0xa39a8c, bevel=0.02 if lod == 0 else 0, steps=1, top=(0.92, 0.92))
     for y in (-0.24, 0.24):
         if lod == 0:
             m.lathe([(0.15, 0), (0.12, 0.05), (0.115, 0.3), (0.145, 0.33), (0.145, 0.38), (0.105, 0.38), (0.09, 0.1), (0, 0.1)], "matte", 0x9c6450, at=(0, y, H - 0.07), sides=12)
         else:
-            m.lathe([(0.14, 0), (0.12, 0.38), (0, 0.36)], "matte", 0x9c6450, at=(0, y, H - 0.07), sides=5)
+            m.lathe([(0.14, 0), (0.12, 0.38), (0, 0.36)], "matte", 0x9c6450, at=(0, y, H - 0.07), sides=4)
     return m.occlude(0.55, 0.5, ground=False)
 
 

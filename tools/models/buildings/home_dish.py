@@ -4,7 +4,7 @@ from home_parts import *
 
 def dish(lod):
     m = Kit()
-    n, rings = (20, 4) if lod == 0 else (9, 2)
+    n, rings = (20, 4) if lod == 0 else (8, 1)
     d = Kit()
     prof = [(0.42 * i / rings, 0.12 * (i / rings) ** 2) for i in range(rings + 1)]
     d.lathe(prof, "matte", 0xd9dcda, sides=n)
