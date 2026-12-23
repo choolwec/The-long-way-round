@@ -44,7 +44,9 @@ def build(q):
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a70)
                 m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "matte", (0xa0843a, 0x907638)[r % 2])
             continue
-        n = 12 if q == 2 else 8
+        n = 12 if q == 2 else 7
+        if q == 1:
+            thicket(m, x, LONG, 0.08, 0.95, 0.34, 3, 0x646c50)
         for i in range(n):
             seed = r * 23 + i * 5.7
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.08 * bump((seed, 3, 0), 0.7)
@@ -53,17 +55,15 @@ def build(q):
             top = o + Vector((0.08, 0, h))
             if q == 2:
                 m.tube(o, top, 0.02, "leaf", 0x7e8466, sides=3, caps=False)
-            else:
-                m.face([o - Vector((0, 0.03, 0)), o + Vector((0, 0.03, 0)), top], "leaf", 0x7e8466, both=True)
-            k = 2 if q == 1 else 6
+            k = 1 if q == 1 else 6
             for j in range(k):
                 a = seed + j * 2.4
-                t = 0.25 + 0.6 * j / k
+                t = 0.25 + 0.6 * j / k if q == 2 else 0.62
                 d, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
                 b = o + Vector((0.08 * t, 0, h * t))
                 mid = b + d * 0.2 + Vector((0, 0, 0.09))
                 tip = b + d * 0.42 + Vector((0, 0, -0.03))
-                wide = 0.26 if q == 1 else 0.12
+                wide = 0.36 if q == 1 else 0.12
                 c = shade(0x868c70, 0.75 + 0.35 * t)
                 m.face([b, mid - s * wide, mid + s * wide], "leaf", c, both=q == 2)
                 m.face([mid - s * wide, tip, mid + s * wide], "leaf", shade(c, 1.1), both=q == 2)

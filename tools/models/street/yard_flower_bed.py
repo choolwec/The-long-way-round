@@ -62,4 +62,4 @@ def build(q):
     return m
 
 
-finish("yard_flower_bed", build, near=275, far=36, shadow=0.45, dust=0.25, foot=0.2)
+finish("yard_flower_bed", build, near=170, far=36, shadow=0.45, dust=0.25, foot=0.2)

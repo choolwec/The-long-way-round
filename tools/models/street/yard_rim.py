@@ -22,7 +22,7 @@ def rim(lip, corner, wave, n, seed, blades, tint=0x808080):
             if q == 0:
                 row = [row[0], (p * (top + 0.01), 0.04), row[5]]
             elif q == 1:
-                row = row[:3] + [(p * (top + out * 0.35), -0.36), row[5]]
+                row = [row[0], (p * (1 - max(0.004, inn) * 0.4), 0.05), (p * (top + out * 0.12), -0.02), row[5]]
             rings.append([turn @ Vector((v.x, v.y, z)) for v, z in row])
         tone = lambda p: shade(tint, 0.98 + 0.12 * bump(p, 2.3, seed) + 0.06 * bump(p, 0.8, seed))
         for i in range(4 * k):
@@ -51,4 +51,4 @@ def write(name, build):
 
 
 if __name__ == "__main__":
-    write("yard_rim", rim(0.04, 0.07, 1.7, (4, 8, 24), 3.0, (0, 0, 420)))
+    write("yard_rim", rim(0.04, 0.07, 1.7, (3, 6, 24), 3.0, (0, 0, 420)))

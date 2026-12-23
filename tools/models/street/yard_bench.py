@@ -40,4 +40,4 @@ def build(q):
     return m
 
 
-finish("yard_bench", build, near=62, far=20, foot=0.2, dust=0.4, patch=0.12, size=0.35)
+finish("yard_bench", build, near=42, far=20, foot=0.2, dust=0.4, patch=0.12, size=0.35)

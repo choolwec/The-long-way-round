@@ -99,15 +99,51 @@ def build(q):
             for i in range(4):
                 x = X0 + 0.35 + (2 * hx - 0.9) * (i + 0.5) / 4
                 pane(m, q, (x, s * HY, 1.5), (0, s, 0), 1.0, 2.7, q == 2)
-        n = 20 if q == 2 else 10
-        m.lathe([(0.85, 0), (0.85, 0.06), (0.62, 0.06)], "matte", 0xe8e2d2, at=(X0, 0, 6.3), turn=(0, -math.pi / 2, 0), sides=n)
-        m.lathe([(0.64, 0.03), (0, 0.03)], "glass", PANE, at=(X0, 0, 6.3), turn=(0, -math.pi / 2, 0), sides=n)
+        n = 20 if q == 2 else 8
+        m.lathe([(0.8, 0), (0.8, 0.06), (0.58, 0.06)], "matte", 0xe8e2d2, at=(X0, 0, 7.15), turn=(0, -math.pi / 2, 0), sides=n)
+        m.lathe([(0.6, 0.03), (0, 0.03)], "glass", PANE, at=(X0, 0, 7.15), turn=(0, -math.pi / 2, 0), sides=n)
+        if q == 2:
+            for i in range(3):
+                m.box((X0 - 0.05, 0, 7.15), (0.05, 1.2, 0.05), "matte", 0x4a4a48, turn=(i * math.pi / 3, 0, 0))
     else:
         for s in (1, -1):
             for i in range(4):
                 x = X0 + 0.35 + (2 * hx - 0.9) * (i + 0.5) / 4
                 ps = [(x - 0.5, s * (HY + 0.05), 1.5), (x + 0.5, s * (HY + 0.05), 1.5), (x, s * (HY + 0.05), 4.2)]
                 m.face(ps if s < 0 else ps[::-1], "glass", PANE)
+    # The end behind the altar: a round chancel with its own roof, tall windows beside it and a cross on the gable.
+    k, r, top = (3, 5, 5)[q], 2.45, 4.3
+    ring = [Vector((X0 - r * math.sin((i + 0.0) / k * math.pi), -r * math.cos(i / k * math.pi), 0)) for i in range(k + 1)][::-1]
+    peak = Vector((X0, 0, 6.15))
+    for i in range(k):
+        a, b = ring[i], ring[i + 1]
+        n = Vector((b.y - a.y, a.x - b.x, 0)).normalized()
+        n = n if n.dot((a + b) / 2 - Vector((X0, 0, 0))) > 0 else -n
+        up = lambda p, z, out=0.0: p + (p - Vector((X0, 0, 0))) * out + Vector((0, 0, z))
+        for z0, z1 in ((0.3, 1.2), (1.2, top)) if q else ((0.0, top),):
+            m.face([up(a, z0), up(b, z0), up(b, z1), up(a, z1)][:: 1 if (b - a).cross(Vector((0, 0, 1))).dot(n) > 0 else -1], "body", 0xffffff)
+        rows = (1, 2, 6)[q]
+        for j in range(rows):
+            e = [up(p, top - 0.1, 0.15).lerp(peak, (j + t) / rows) for t, p in ((0, a), (0, b), (1, b), (1, a))]
+            if j == rows - 1:
+                e = e[:3]
+            m.face(e if (e[1] - e[0]).cross(e[2] - e[0]).z > 0 else e[::-1], "roof", shade(TILE, 0.92 + 0.12 * ((i + j) % 2)))
+        mid = (a + b) / 2
+        if q:
+            m.face([up(a, 0, 0.05), up(b, 0, 0.05), up(b, 0.42, 0.05), up(a, 0.42, 0.05)][:: 1 if (b - a).cross(Vector((0, 0, 1))).dot(n) > 0 else -1], "concrete", STONE)
+            if 0 < i < k - 1:
+                pane(m, q, (mid.x, mid.y, 1.5), n, 0.75, 2.2, q == 2)
+        elif i == 1:
+            m.face([(mid.x - 0.05, 0.45, 1.5), (mid.x - 0.05, -0.45, 1.5), (mid.x - 0.05, 0, 3.7)], "glass", PANE)
+    for s in (1, -1):
+        if q:
+            pane(m, q, (X0, s * 3.45, 1.5), (-1, 0, 0), 0.8, 2.5, q == 2)
+            m.box((X0 - 0.28, s * (HY - 0.3), 1.7), (0.6, 0.5, 3.4), "body", 0xf2f2f2, top=(0.35, 1))
+        else:
+            m.face([(X0 - 0.05, s * 3.45 + 0.42, 1.5), (X0 - 0.05, s * 3.45 - 0.42, 1.5), (X0 - 0.05, s * 3.45, 4.0)], "glass", PANE)
+    if q:
+        m.box((X0 - 0.2, 0, RIDGE + 0.55), (0.12, 0.12, 1.1), "matte", 0xe8e2d2)
+        m.box((X0 - 0.2, 0, RIDGE + 0.75), (0.12, 0.62, 0.12), "matte", 0xe8e2d2)
     # Tower.
     m.box((TX, 0, TH / 2), (TW * 2, TW * 2, TH), "body", 0xffffff)
     if q:
@@ -148,4 +184,4 @@ def build(q):
     return m
 
 
-finish("yard_chapel", build, near=310, far=40, shadow=0.45, foot=1.2, dust=0.4, patch=0.05, size=1.5)
+finish("yard_chapel", build, near=400, far=64, shadow=0.45, foot=1.2, dust=0.4, patch=0.05, size=1.5)

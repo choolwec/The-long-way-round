@@ -120,14 +120,24 @@ pub type Plots = Vec<Option<Arc<Yard>>>;
 pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: &[Aabb]) -> Vec<Arc<Yard>> {
     let n = (2.0 * HALF / STEP) as usize;
     let first = plots.is_empty();
-    plots.resize(n * n, None);
+    // First the plots, then what lies round the buildings of each square.
+    plots.resize(2 * n * n, None);
     // A plot looks for a road up to 90 m away.
     let stale = |k: usize| {
         let mid = (vec2((k % n) as f32, (k / n) as f32) + Vec2::splat(0.5)) * STEP - Vec2::splat(HALF);
         first || dirty.iter().any(|b| b.grow(130.0).contains(mid))
     };
-    plots.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = one(w, g, ground, k, n).map(Arc::new));
-    let mut v = plots.clone();
+    let mut homes: Vec<Vec<BuildingId>> = vec![vec![]; n * n];
+    if assets::prop("yard_path").is_some() {
+        for (k, b) in w.buildings.iter() {
+            let q = ((b.obb.c + Vec2::splat(HALF)) / STEP).clamp(Vec2::ZERO, Vec2::splat(n as f32 - 1.0));
+            homes[q.y as usize * n + q.x as usize].push(k);
+        }
+    }
+    let (first, second) = plots.split_at_mut(n * n);
+    first.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = one(w, g, ground, k, n).map(Arc::new));
+    second.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = around(w, g, ground, k, n, &homes[k]).map(Arc::new));
+    let mut v = plots[..n * n].to_vec();
     // A large yard may lean over into the next squares: the first one keeps the ground.
     for k in 0..n * n {
         let Some(o) = v[k].as_ref().map(|y| Obb { half: y.obb.half + 0.6, ..y.obb }) else { continue };
@@ -140,7 +150,24 @@ pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: 
             v[k] = None;
         }
     }
-    v.into_iter().flatten().collect()
+    // Yards push away the small things that would stand in them.
+    let near = |k: usize| {
+        let (i, j) = ((k % n) as i32, (k / n) as i32);
+        let v = &v;
+        (-2..=2).flat_map(move |b| (-2..=2).map(move |a| (i + a, j + b))).filter(move |(x, y)| (0..n as i32).contains(x) && (0..n as i32).contains(y)).filter_map(move |(x, y)| v[y as usize * n + x as usize].as_deref())
+    };
+    let small: Vec<Arc<Yard>> = plots[n * n..].par_iter().enumerate().filter_map(|(k, p)| {
+        let p = p.as_ref()?;
+        let kept: Vec<Obb> = near(k).map(|y| y.obb).collect();
+        let free = |x: Vec3, room: f32| !kept.iter().any(|o| o.distance(x.truncate()) < room);
+        let mut y = Yard { at: p.at, obb: p.obb, parts: Parts { props: p.parts.props.iter().filter(|q| free(q.inst.pos.into(), 1.7)).copied().collect(), ..Default::default() }, bays: p.bays.clone(), spots: vec![], trees: p.trees.clone() };
+        y.bays.retain(|b| free(b.0, 3.0));
+        y.trees.retain(|t| free(t.pos, 2.0));
+        // The renderer tells yards apart by their place and size.
+        y.obb.half = vec2(0.01 + y.parts.props.len() as f32 * 1e-4, 0.01);
+        (y.parts.props.len() + y.bays.len() + y.trees.len() > 0).then(|| Arc::new(y))
+    }).collect();
+    v.into_iter().flatten().chain(small).collect()
 }
 
 fn one(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize) -> Option<Yard> {
@@ -196,6 +223,220 @@ fn one(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize) -> Option<
         }
     }
     None
+}
+
+/// What people keep round their buildings, and what grows where nobody has built: only small things, and only as detailed props.
+fn around(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize, homes: &[BuildingId]) -> Option<Yard> {
+    let mid = (vec2((k % n) as f32, (k / n) as f32) + Vec2::splat(0.5)) * STEP - Vec2::splat(HALF);
+    let c = w.areas.cells[AreaMap::index(mid.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))];
+    let town = matches!(c.kind, AreaType::Residential | AreaType::Commercial);
+    if homes.is_empty() && !town {
+        return None;
+    }
+    let bb = Aabb::around(mid, STEP * 0.5 + 34.0);
+    let houses: Vec<Obb> = w.grid.query(&bb).iter().map(|b| w.buildings[*b].obb).collect();
+    let roads: Vec<_> = g.grid.query(&bb.grow(20.0)).into_iter().filter(|s| w.net.seg(*s).structure != Structure::Tunnel).filter_map(|s| g.seg(s).map(|q| (q, w.net.road(s).half()))).collect();
+    let mut y = Yard { at: mid, obb: Obb { c: mid, dir: Vec2::X, half: Vec2::splat(0.01) }, parts: Default::default(), bays: vec![], spots: vec![], trees: vec![] };
+    let mut used: Vec<(Vec2, f32)> = vec![];
+    let to_road = |p: Vec2| roads.iter().map(|(q, h)| q.centre.nearest(p).1 - h).fold(f32::MAX, f32::min);
+    let clear = |p: Vec2, room: f32| p.abs().max_element() < HALF - 8.0 && ground.sample(p) > 2.0 && !houses.iter().any(|b| b.distance(p) < room + 0.5) && to_road(p) > room + 1.6;
+    let turf = turf(w, mid);
+    let paved = c.kind == AreaType::Commercial;
+    let (tint, trod) = (paint(turf.lerp(vec3(0.36, 0.48, 0.18), 0.45)), paint(turf.lerp(vec3(0.71, 0.60, 0.44), 0.7)));
+    let Yard { parts, bays, trees, .. } = &mut y;
+    // Puts one thing down if there is room for it.
+    let put = |out: &mut Parts, used: &mut Vec<(Vec2, f32)>, name: &str, p: Vec2, dir: Vec2, room: f32, size: Vec3, c: [u8; 4]| {
+        if !clear(p, room) || used.iter().any(|(q, r)| q.distance(p) < r + room) {
+            return false;
+        }
+        used.push((p, room));
+        Frame { out, o: p.extend(ground.sample(p)), x: dir, seed: 0 }.prop(false, name, [0.0; 3], 0.0, size, c)
+    };
+    let path = |out: &mut Parts, p: Vec2, dir: Vec2| {
+        let (a, b) = (ground.sample(p - dir * 2.0), ground.sample(p + dir * 2.0));
+        laid(&mut Frame { out, o: p.extend(0.0), x: dir, seed: 0 }, false, "yard_path", Vec3::Z * ((a + b) * 0.5 + 0.02), 0.0, ((b - a) / 4.0).atan(), trod);
+    };
+    // A worn way from one place to another, as far as nothing stands on it.
+    let way = |out: &mut Parts, used: &mut Vec<(Vec2, f32)>, from: Vec2, to: Vec2, bend: f32| {
+        let n = ((to - from).length() / 3.7).round().max(1.0);
+        let at = |t: f32| from.lerp(to, t) + lwr_core::geom::left_of((to - from).normalize_or(Vec2::X)) * bend * (t * PI).sin();
+        let spots: Vec<(Vec2, Vec2)> = (0..n as i32).map(|k| (at((k as f32 + 0.5) / n), (at((k as f32 + 1.0) / n) - at(k as f32 / n)).normalize_or(Vec2::X))).collect();
+        if spots.iter().any(|(p, _)| houses.iter().any(|b| b.distance(*p) < 1.0) || to_road(*p) < 0.4 || used.iter().any(|(u, r)| *r > 0.8 && u.distance(*p) < r + 0.6)) {
+            return false;
+        }
+        for (p, d) in spots {
+            used.push((p, 0.6));
+            path(out, p, d);
+        }
+        true
+    };
+    for b in homes.iter().map(|b| &w.buildings[*b]).filter(|b| b.site.is_none()) {
+        let mut r = Rng::new(b.seed ^ 0x6a2d);
+        let x = if b.left { -lwr_core::geom::left_of(b.obb.dir) } else { lwr_core::geom::left_of(b.obb.dir) };
+        let side = lwr_core::geom::left_of(x);
+        let (d, h) = (b.obb.half.y, b.obb.half.x);
+        let at = |px: f32, py: f32| b.obb.c + x * px + side * py;
+        let s = if r.chance(0.5) { 1.0f32 } else { -1.0 };
+        let bloom = [0xd8456a, 0xe8b52f, 0x8a4fb0, 0xe86a2f, 0xf0ece0][r.below(5)];
+        // From the door to the road.
+        if b.style <= 2 && r.chance(0.8) {
+            let py = if b.style == 1 { h * 0.62 } else { h * 0.2 * s };
+            for i in 0..4 {
+                let p = at(d + 2.4 + i as f32 * 3.9, py);
+                if to_road(p) < 0.4 || houses.iter().any(|b| b.distance(p) < 1.0) {
+                    break;
+                }
+                used.push((p, 0.6));
+                path(parts, p, x);
+            }
+        }
+        let green = rgb([0x4f7a2c, 0x5a7a34, 0x446a2a, 0x6a8038][r.below(4)]);
+        match b.style {
+            // Small houses: swept earth, a cooking place, washing, and vegetables where there is water.
+            0 => {
+                // The back of the plot, and the lane that runs behind the row.
+                let n = ((h + 1.5) / 1.5) as i32;
+                if r.chance(0.5) {
+                    let name = ["yard_fence", "yard_hedge", "yard_low_wall"][r.weighted(&[2.0, 1.5, 1.0])];
+                    let c = if name == "yard_hedge" { paint(turf.lerp(vec3(0.36, 0.48, 0.18), 0.7)) } else { WHITE };
+                    for i in 0..n {
+                        put(parts, &mut used, name, at(-d - 6.4, (i as f32 - (n - 1) as f32 * 0.5) * 3.0), x, 1.4, Vec3::ONE, c);
+                    }
+                    if r.chance(0.6) {
+                        put(parts, &mut used, name, at(-d - 4.9, s * (n as f32 * 1.5)), side, 1.4, Vec3::ONE, c);
+                    }
+                }
+                let lane = ((h * 2.0 + 3.0) / 3.7).ceil();
+                way(parts, &mut used, at(-d - 8.4, -lane * 1.85), at(-d - 8.4, lane * 1.85), r.range(-0.7, 0.7));
+                let list = [("yard_washing", 2.4, 2.6), ("yard_woodpile", 1.3, 2.4), ("yard_crop", 2.1, 1.6), ("yard_verge", 2.0, 1.4), ("yard_tap", 1.6, 0.35)];
+                for (px, py) in [(-d - 3.0, s * h * 0.5), (r.range(-0.6, 0.6) * d, s * (h + 3.4)), (-d - 3.4, -s * h * 0.8)] {
+                    if !r.chance(0.72) {
+                        continue;
+                    }
+                    let (name, room, _) = list[r.weighted(&list.map(|x| x.2))];
+                    let turn = if px < -d { x } else { side * s };
+                    let c = if name == "yard_verge" { tint } else { green };
+                    let long = if name == "yard_crop" { vec3(0.5, 0.45, 1.0) } else { Vec3::ONE };
+                    put(parts, &mut used, name, at(px, py), turn, room, long, c);
+                }
+            }
+            // Houses with a garden: a hedge at the back, washing, flowers and a car beside the house.
+            1 => {
+                if r.chance(0.6) {
+                    let back = -d - 6.8;
+                    let wall = r.chance(0.35);
+                    let n = ((h + 2.6) / 2.25) as i32;
+                    for i in 0..n {
+                        put(parts, &mut used, if wall { "yard_low_wall" } else { "yard_hedge" }, at(back, (i as f32 - (n - 1) as f32 * 0.5) * 4.5), x, 1.5, vec3(1.0, 1.5, 1.0), green);
+                    }
+                }
+                let list = [("yard_washing", 2.4, 2.4), ("yard_crop", 2.1, 1.6), ("yard_verge", 2.2, 1.4), ("yard_shrub_bed", 1.9, 1.0), ("yard_bench", 1.0, 0.8)];
+                for (px, py) in [(-d - 3.0, s * h * 0.45), (-d - 3.0, -s * h * 0.6)] {
+                    if r.chance(0.75) {
+                        let (name, room, _) = list[r.weighted(&list.map(|x| x.2))];
+                        let c = if name == "yard_shrub_bed" { rgb(bloom) } else if name == "yard_verge" { tint } else { green };
+                        let size = if name == "yard_crop" { vec3(0.5, 0.45, 1.0) } else { Vec3::ONE };
+                        put(parts, &mut used, name, at(px, py), if name == "yard_bench" { -x } else { x }, room, size, c);
+                    }
+                }
+                let car = at(d * 0.3, -h - 2.6);
+                if r.chance(0.2) && clear(car, 1.2) && clear(car - x * 2.0, 1.2) {
+                    used.push((car, 2.4));
+                    bays.push((car.extend(ground.sample(car) + 0.02), x));
+                }
+            }
+            // Flats, shops and offices: hedges along the walls, benches, and cars behind.
+            _ => {
+                let flats = b.style == 2;
+                for (px, py, turn) in [(-d - 2.2, 0.0, x), (0.0, h + 2.2, side), (0.0, -h - 2.2, side)] {
+                    let long = if px == 0.0 { d } else { h };
+                    let n = (long / 2.9) as i32;
+                    let c = green;
+                    if !r.chance(0.6) {
+                        continue;
+                    }
+                    for i in 0..n {
+                        let t = (i as f32 - (n - 1) as f32 * 0.5) * 5.2;
+                        // A way through in the middle.
+                        if n > 3 && i == n / 2 {
+                            continue;
+                        }
+                        let p = if px == 0.0 { at(t, py) } else { at(px, t) };
+                        put(parts, &mut used, "yard_hedge", p, turn, 1.5, vec3(1.0, 1.7, 0.85), c);
+                    }
+                }
+                for i in 0..3 {
+                    let p = at(-d - 6.0, (i as f32 - 1.0) * 5.2 * s);
+                    if flats && i < 2 {
+                        put(parts, &mut used, "yard_washing", p, x, 2.4, Vec3::ONE, WHITE);
+                    } else if r.chance(0.5) {
+                        put(parts, &mut used, "yard_bench", p, -x, 1.0, Vec3::ONE, WHITE);
+                    } else {
+                        put(parts, &mut used, "yard_shrub_bed", p, x, 1.9, Vec3::ONE, rgb(bloom));
+                    }
+                }
+                let cars = r.chance(0.18);
+                for i in 0..4 {
+                    let p = at(-d - 9.5, (i as f32 - 1.5) * 2.7);
+                    if cars && r.chance(0.7) && clear(p, 2.0) && !used.iter().any(|(q, r)| q.distance(p) < r + 1.0) {
+                        used.push((p, 1.25));
+                        bays.push((p.extend(ground.sample(p) + 0.02), x));
+                    }
+                }
+            }
+        }
+    }
+    // Ways between neighbours that do not follow the road.
+    let mut r = Rng::new(hash2(w.seed ^ 0x51de, k as u64));
+    for b in homes.iter().map(|b| &w.buildings[*b]).filter(|b| b.style <= 2 && b.site.is_none()) {
+        let mut next: Vec<(f32, Vec2)> = houses.iter().map(|o| (o.c.distance(b.obb.c), o.c)).filter(|x| x.0 > 12.0 && x.0 < 52.0 && x.1.x > b.obb.c.x).collect();
+        next.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut made = 0;
+        for (long, c) in next.into_iter().take(12) {
+            let d = (c - b.obb.c) / long;
+            // From wall to wall.
+            let out = |o: Vec2, d: Vec2| houses.iter().find(|h| h.c == o).map_or(3.0, |h| (h.half.x / d.dot(h.dir).abs().max(1e-3)).min(h.half.y / d.dot(lwr_core::geom::left_of(h.dir)).abs().max(1e-3)));
+            let (from, to) = (b.obb.c + d * (out(b.obb.c, d) + 2.2), c - d * (out(c, d) + 2.2));
+            if (to - from).dot(d) > 7.0 && made < if b.style == 0 { 2 } else { 1 } && way(parts, &mut used, from, to, r.range(-0.12, 0.12) * long) {
+                made += 1;
+            }
+        }
+    }
+    // Vegetables where there is room for a few rows.
+    for _ in 0..if c.kind == AreaType::Residential { 3 } else { 0 } {
+        let p = mid + vec2(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * STEP;
+        let near = houses.iter().min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+        let dir = near.map_or(Vec2::X, |b| b.dir);
+        let side = lwr_core::geom::left_of(dir);
+        if r.chance(if c.level <= 1 { 0.7 } else { 0.3 }) && [-3.0f32, 3.0].iter().all(|t| clear(p + dir * *t, 3.6)) && !used.iter().any(|(q, r)| q.distance(p) < r + 6.2) {
+            used.push((p, 6.0));
+            let (a, b) = (ground.sample(p - dir * 6.0), ground.sample(p + dir * 6.0));
+            let mut f = Frame { out: parts, o: p.extend(0.0), x: dir, seed: 0 };
+            let green = rgb([0x4f7a2c, 0x5f8a34, 0x6f8f3a][r.below(3)]);
+            laid(&mut f, false, "yard_bed", Vec3::Z * ((a + b) * 0.5 + 0.04), 0.0, ((b - a) / 12.0).atan(), green);
+            for t in [-3.0f32, 3.0] {
+                let at = p + dir * t;
+                let name = ["yard_crop", "yard_maize"][(r.below(3) == 0) as usize];
+                Frame { out: parts, o: at.extend(ground.sample(at) + 0.08), x: side, seed: 0 }.prop(false, name, [0.0; 3], 0.0, vec3(0.9, 0.85, 1.0), green);
+            }
+        }
+    }
+    // The open ground between: shrubs, trees and a seat in the shade.
+    for _ in 0..if town { 5 } else { 0 } {
+        let p = mid + vec2(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * STEP;
+        let dir = Vec2::from_angle(r.range(0.0, 6.28));
+        if paved {
+            let name = ["yard_shrub_bed", "yard_shrub_bed", "yard_bench"][r.below(3)];
+            put(parts, &mut used, name, p, dir, 2.2, Vec3::ONE, rgb([0xd8456a, 0xe8b52f, 0x8a4fb0, 0xf0ece0][r.below(4)]));
+        } else if !r.chance(0.04) {
+            put(parts, &mut used, "yard_verge", p, dir, 1.8, vec3(r.range(1.4, 2.1), r.range(0.4, 0.6), r.range(0.9, 1.5)), tint);
+        } else if clear(p, 2.6) && !used.iter().any(|(q, r)| q.distance(p) < r + 2.0) {
+            used.push((p, 1.0));
+            trees.push(TreeSpot { pos: p.extend(ground.sample(p) - 0.1), kind: [1, 1, 0, 2][r.below(4)], size: r.range(0.6, 1.0), seed: r.u64() });
+            put(parts, &mut used, "yard_bench", p + dir * 2.2, dir, 1.0, Vec3::ONE, WHITE);
+        }
+    }
+    Some(y)
 }
 
 /// Lowest and highest land under a free plot, or nothing if it is taken, wet or steep.

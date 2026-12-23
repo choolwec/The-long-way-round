@@ -120,6 +120,21 @@ def strip(m, a, b, w, mat, col, out=(0, 0, 1)):
     return m.face([a - s, b - s, b + s, a + s], mat, col, both=True)
 
 
+def rail(m, y0, y1, z, w, mat, col):
+    """A bar along y for far levels, seen only from above: 2 triangles."""
+    return m.face([(w / 2, y0, z), (w / 2, y1, z), (-w / 2, y1, z), (-w / 2, y0, z)], mat, col)
+
+
+def thicket(m, x, long, low, high, wide, n, col, seed=0.0):
+    """The dense inside of a row of plants along y, for near levels: two leaning sides with a ragged top; single leaves go on top of it."""
+    row = [(-long / 2 + long * i / n, high * (0.86 + 0.28 * bump((x, i * 1.7, seed), 0.7))) for i in range(n + 1)]
+    for (y0, z0), (y1, z1) in zip(row, row[1:]):
+        for s in (1, -1):
+            ps = [(x + s * wide, y0, low), (x + s * wide, y1, low), (x, y1, z1), (x, y0, z0)]
+            m.face(ps if s > 0 else ps[::-1], "leaf", col)
+    return m
+
+
 def disc(m, at, rx, ry, mat, col, sides=12, wob=0.0, seed=0.0):
     """A flat patch on the ground, with an uneven edge if `wob` is set."""
     ps = []
