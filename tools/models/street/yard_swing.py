@@ -41,7 +41,7 @@ def build(q):
     else:
         m.box((x, 0.8, z - 0.05), (0.2, 0.46, 0.05), "matte", RUBBER)
     x, z = chains(-0.8, 0.3, -0.1)
-    n = (5, 9, 20)[q]
+    n = (5, 6, 20)[q]
     ring = [(0.21, -0.02), (0.24, -0.085), (0.33, -0.10), (0.39, -0.06), (0.4, 0.0), (0.39, 0.06), (0.33, 0.10), (0.24, 0.085), (0.21, 0.02), (0.21, -0.02)] if q == 2 else [(0.22, -0.02), (0.31, -0.10), (0.4, 0.0), (0.31, 0.10), (0.22, 0.02)]
     m.lathe(ring, "matte", RUBBER, at=(x, -0.8, z - 0.02), turn=(0, 0.1, 0), sides=n)
     if q:
@@ -51,4 +51,4 @@ def build(q):
     return m
 
 
-finish("yard_swing", build, near=180, far=36, dust=0.3)
+finish("yard_swing", build, near=196, far=36, dust=0.3)

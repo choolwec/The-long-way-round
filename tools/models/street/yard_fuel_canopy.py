@@ -16,7 +16,7 @@ def build(q):
                 a = a0 + math.pi / 2 * i / n
                 ring.append((cx + r * math.cos(a), cy + r * math.sin(a)))
         band = lambda k, z: [(x * k, y * k, z) for x, y in ring]
-        m.loft([band(1.0, LOW), band(1.004, LOW + 0.16)], "matte", 0xeeece4, caps=False)
+        m.loft([band(1.0, LOW), band(1.004, LOW + 0.16)], "lamp", 0xd8d4c8, caps=False)
         m.loft([band(1.004, LOW + 0.16), band(1.004, TOP - 0.16)], "body", 0xffffff, caps=False)
         m.loft([band(1.004, TOP - 0.16), band(1.0, TOP)], "matte", 0xeeece4, caps=False)
         m.loft([band(1.0, TOP), band(0.96, TOP), band(0.955, TOP - 0.25)], "matte", 0xc9c9c2, caps=False)
@@ -28,7 +28,7 @@ def build(q):
         for y in (-4.4, 4.4):
             m.box((0, y, TOP - 0.15), (0.9, 1.1, 0.26), "metal", 0xb9bcbc, bevel=0.03 if q == 2 else 0)
     else:
-        m.box((0, 0, LOW + 0.08), (HX * 2, HY * 2, 0.16), "matte", 0xeeece4)
+        m.box((0, 0, LOW + 0.08), (HX * 2 + 0.03, HY * 2 + 0.03, 0.16), "lamp", 0xd8d4c8)
         m.box((0, 0, (LOW + TOP) / 2), (HX * 2 + 0.03, HY * 2 + 0.03, TOP - LOW - 0.32), "body", 0xffffff)
         m.box((0, 0, TOP - 0.08), (HX * 2, HY * 2, 0.16), "matte", 0xeeece4)
         m.face([(-HX + 0.2, -HY + 0.2, TOP + 0.01), (HX - 0.2, -HY + 0.2, TOP + 0.01), (HX - 0.2, HY - 0.2, TOP + 0.01), (-HX + 0.2, HY - 0.2, TOP + 0.01)], "roof", 0xa9aaa4)
@@ -49,4 +49,4 @@ def build(q):
     return m
 
 
-finish("yard_fuel_canopy", build, near=215, far=60, shadow=0.45, dust=0.3, patch=0.05, size=2.5)
+finish("yard_fuel_canopy", build, near=250, far=60, shadow=0.45, dust=0.3, patch=0.05, size=2.5)

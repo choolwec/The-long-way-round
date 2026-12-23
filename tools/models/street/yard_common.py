@@ -88,11 +88,18 @@ def lean(m, most=None):
             edge = sum(a - b < 0.02 * size for a, b in zip(ends(ps), whole))
             rows.append(((sum(f.calc_area() * min(1.0, seen[f] / 8) for f in fs) + 0.06 * long) * (1 + edge) / cost ** 0.35, cost, fs))
     total = sum(r[1] for r in rows)
+    out = []
     for value, cost, fs in sorted(rows, key=lambda r: r[0]):
         if not most or total <= most:
             break
-        gone += fs
+        out.append((cost, fs))
         total -= cost
+    # Taking away a big piece may leave room for smaller ones, the best first.
+    for cost, fs in reversed(out):
+        if total + cost <= most:
+            total += cost
+        else:
+            gone += fs
     bmesh.ops.delete(m.bm, geom=gone, context="FACES")
     return m
 

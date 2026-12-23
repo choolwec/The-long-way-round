@@ -2,7 +2,7 @@
 from yard_common import *
 
 F, Y0, YM, Y1, H, HW = 2.8, -9.0, 3.6, 9.0, 3.5, 4.4
-WALL, FRAME, PANE = 0xe6dfcd, 0xf0eee6, 0x48413a
+WALL, FRAME, PANE = 0xe6dfcd, 0xf0eee6, 0x444240
 
 
 def goods(m, y0, y1, seed):
