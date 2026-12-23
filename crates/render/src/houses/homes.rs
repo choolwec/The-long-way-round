@@ -150,7 +150,8 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             let wall = pick(r, &[0xc9a878, 0xb8926a, 0xd8c4a0]);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h * 0.7 + 0.4, 7, wall, rgb(0x7a5a3a));
             f.put(false, Shape::Hip, [0.0, 0.0, h * 0.7 + 0.2], [d + 1.1, w + 1.1], h * 0.62, THATCH, rgb(0x9a8050), rgb(0x9a8050));
-            if !f.prop(false, "home_deck", [d, 0.0, 0.4], 0.0, vec3(1.0, w * 0.16, 1.0), [255; 4]) {
+            // The deck stands a step higher than it need, because lodges are often on a slope.
+            if !f.prop(false, "home_deck", [d, 0.0, 0.7], 0.0, vec3(1.0, w * 0.16, 1.0), [255; 4]) {
                 f.put(true, Shape::Box, [d + 1.8, 0.0, 0.3], [1.6, w * 0.8], 0.3, PLAIN, rgb(0x8a6844), rgb(0x8a6844));
             }
             lodge(f, d, w, h, q);
@@ -427,9 +428,9 @@ fn lodge(f: &mut Frame, d: f32, w: f32, h: f32, q: &mut Rng) {
     let cloth = pick(q, &[0xe0d8c4, 0xb8623c, 0x5f7a5a, 0xc8a050]);
     for s in [1.0f32, -1.0] {
         let y = s * w * 0.5;
-        f.prop(false, "home_table", [d + 1.75, y, G + 0.35], q.range(0.0, 6.0), ONE, [255; 4]);
+        f.prop(false, "home_table", [d + 1.75, y, G + 0.65], q.range(0.0, 6.0), ONE, [255; 4]);
         if q.chance(0.7) {
-            f.prop(false, "home_umbrella", [d + 1.9, y, G + 0.35], q.range(0.0, 0.7), ONE, cloth);
+            f.prop(false, "home_umbrella", [d + 1.9, y, G + 0.65], q.range(0.0, 0.7), ONE, cloth);
         }
     }
     if q.chance(0.5) {

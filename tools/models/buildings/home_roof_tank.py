@@ -40,7 +40,7 @@ def plain(near):
             barrel(m, [(R + 0.02, 0), (R - 0.04, 1.25)], "matte", 0x3f4144, (0, s * 0.7, Z + 0.06), 5, 0x55575a)
         for y in (-1.25, 1.25):
             plate(m, s * 0.55, y - 0.06, y + 0.06, 0, Z, "metal", 0x7f8486, both=near)
-    slab(m, (-0.65, -1.4, Z - 0.05), (0.65, 1.4, Z + 0.06), "matte", 0x7a6950, "" if near else "ut")
+    slab(m, (-0.65, -1.4, Z - 0.05), (0.65, 1.4, Z + 0.06), "matte", 0x7a6950, "" if near else "utlr")
     return m.occlude(0.5, 0.8) if near else m
 
 
