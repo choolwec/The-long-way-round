@@ -314,14 +314,25 @@ pub(super) fn roof(f: &mut Frame, at: [f32; 2], d: f32, w: f32, z: f32, kind: us
     match kind {
         0 => {
             // As many gardens side by side as there is room for, every other one turned round.
+            // Deep roofs get two rows; on others they keep to the back, clear of an awning over the front.
             let along = a * 2.0 >= 9.0 && b < 4.6;
             let (deep, wide) = if along { (b, a) } else { (a, b) };
             let n = (wide * 2.0 / 9.4 + 0.25).floor().max(1.0);
-            for k in 0..n as i32 {
-                let o = -wide + (k as f32 + 0.5) * 2.0 * wide / n;
-                let size = vec3((deep * 2.0 / 6.2).min(1.5), (2.0 * wide / n / 9.4).min(1.4), ((deep / 3.1).min(1.0) * 0.5 + 0.5).max(0.7));
-                let p = if along { [at[0] + o, at[1], z] } else { [at[0], at[1] + o, z] };
-                f.prop(true, "centre_roof_garden", p, if along { FRAC_PI_2 } else { 0.0 } + if k % 2 == 1 { PI } else { 0.0 }, size, NONE);
+            let rows = if deep > 11.4 { 2 } else { 1 };
+            let size = vec3((deep * 2.0 / rows as f32 / 6.4).min(if rows == 2 { 1.5 } else { 1.15 }), (2.0 * wide / n / 9.4).min(1.4), ((deep / 3.1).min(1.0) * 0.5 + 0.5).max(0.7));
+            for row in 0..rows {
+                let back = (deep - 3.15 * size.x) * if row == 0 { -1.0 } else { 1.0 };
+                for k in 0..n as i32 {
+                    let o = -wide + (k as f32 + 0.5) * 2.0 * wide / n;
+                    let p = if along { [at[0] + o, at[1] + back, z] } else { [at[0] + back, at[1] + o, z] };
+                    // The stairs come up in one corner of a large one.
+                    if rows == 2 && n > 1.5 && row == 0 && k == 0 && !along {
+                        f.prop(true, "centre_lift_house", [p[0], p[1] - 0.8, z], 0.0, Vec3::ONE, rgb(0xd2cabb));
+                        f.prop(false, "centre_fan", [p[0] + 1.0, p[1] + 3.2, z], 0.0, Vec3::ONE, NONE);
+                        continue;
+                    }
+                    f.prop(true, "centre_roof_garden", p, if along { FRAC_PI_2 } else { 0.0 } + if (k + row) % 2 == 1 { PI } else { 0.0 }, size, NONE);
+                }
             }
         }
         1 => {
@@ -329,6 +340,13 @@ pub(super) fn roof(f: &mut Frame, at: [f32; 2], d: f32, w: f32, z: f32, kind: us
             let n = (b * 2.0 / 6.1).round().max(1.0);
             for i in 0..rows as i32 {
                 for k in 0..n as i32 {
+                    // Room for the stairs in a back corner.
+                    if d > 7.0 && n > 1.5 && i < 2 && k == 0 {
+                        if i == 0 {
+                            f.prop(true, "centre_lift_house", [at[0] - a + 2.4, at[1] - b + 2.7, z], 0.0, Vec3::splat(0.9), rgb(0xd2cabb));
+                        }
+                        continue;
+                    }
                     let p = [at[0] - a + (i as f32 + 0.5) * 2.0 * a / rows, at[1] - b + (k as f32 + 0.5) * 2.0 * b / n, z];
                     f.prop(true, "centre_solar_row", p, 0.0, vec3(1.0, 2.0 * b / n / 6.12, 1.0), NONE);
                 }
@@ -373,9 +391,12 @@ fn roof_kit_of(mut f: Frame, d: f32, w: f32, z: f32, wall: [u8; 4]) {
     let n = own.int(2, if large { 5 } else { 3 });
     units(f, [d * 0.62, s * w * 0.35], [0.5, w * 0.4], z, n, own);
     if large {
+        if own.chance(0.6) {
+            f.prop(true, "centre_skylight", [d * 0.42, -s * w * 0.4, z], if d > 10.0 { 0.0 } else { FRAC_PI_2 }, Vec3::ONE, NONE);
+        }
         match own.below(3) {
             0 => {
-                f.prop(true, "centre_dishes", [d * 0.55, -s * w * 0.45, z], 0.0, Vec3::splat(0.8), NONE);
+                f.prop(true, "centre_dishes", [d * 0.78, -s * w * 0.45, z], 0.0, Vec3::splat(0.8), NONE);
             }
             1 => {
                 f.prop(true, "centre_mast", [back + 3.4, s * (w - 1.6), z], 0.0, vec3(0.8, 0.8, 0.62), NONE);

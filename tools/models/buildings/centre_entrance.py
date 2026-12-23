@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from centre_kit import *
 
 FRAME, TRIM = 0x33383c, 0xa8aeb0
-LOBBY = 0x383a38  # behind the doors: dark by day, a lit hall at night
+LOBBY = 0x403a30  # behind the doors: dark by day, a lit hall at night
 
 
 def build(fine):
