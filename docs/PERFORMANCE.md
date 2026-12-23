@@ -121,3 +121,28 @@ Each time the town grew, the pieces of the map were brought up to date on the th
 | New buildings and streets | 61.9 | 28.9 |
 
 Each partial update was compared with a full one in `fuzz:11,4000` and in 200 s of growth: 11 updates, no tree or yard differed.
+
+Adding streets also rebuilds the network of lanes, about 45 ms in `twenty-years-busy.lwr`, while drawing waits for the city. When a frame has waited more than 12 ms, the new pieces of the map now follow in the next frame. The longest frame, which falls in the part "street, no shadows", went from 91.9 to 63.7 ms and from 83.2 to 76.1 ms. Before any change it was 86 to 121 ms.
+
+All parts again with the final changes, 5 s each:
+
+| Part | two-years: frames a second | median / 95th / 99th / worst, ms | twenty-years-busy: frames a second | median / 95th / 99th / worst, ms |
+|---|---|---|---|---|
+| high | 66 | 15.0 / 17.9 / 19.0 / 27.6 | 65 | 15.3 / 17.1 / 19.9 / 27.4 |
+| street | 61 | 15.6 / 21.6 / 24.8 / 25.3 | 65 | 15.1 / 17.2 / 18.9 / 28.2 |
+| high, 4x | 63 | 15.4 / 18.6 / 19.8 / 27.2 | 64 | 15.5 / 18.3 / 20.8 / 27.6 |
+| street, 4x | 65 | 15.4 / 16.8 / 18.4 / 28.0 | 65 | 15.3 / 17.2 / 19.2 / 27.7 |
+| high, night | 64 | 15.5 / 17.3 / 19.6 / 29.4 | 62 | 15.9 / 18.3 / 21.5 / 27.8 |
+| street, night | 64 | 15.6 / 17.0 / 18.6 / 28.9 | 64 | 15.4 / 17.2 / 18.8 / 28.1 |
+| high, rain | 66 | 14.9 / 17.2 / 18.7 / 28.6 | 64 | 15.4 / 17.6 / 20.0 / 27.8 |
+| street, rain | 65 | 15.3 / 17.1 / 18.9 / 28.1 | 66 | 15.0 / 16.5 / 17.2 / 28.3 |
+| high, Balanced | 62 | 15.9 / 17.3 / 19.7 / 30.0 | 61 | 16.1 / 18.8 / 20.5 / 30.8 |
+| street, Balanced | 63 | 15.9 / 17.6 / 18.7 / 28.8 | 61 | 16.2 / 19.4 / 21.1 / 29.5 |
+| high, Look first | 59 | 16.8 / 18.4 / 21.4 / 29.4 | 58 | 17.1 / 19.8 / 21.7 / 29.0 |
+| street, Look first | 58 | 17.0 / 19.3 / 20.6 / 29.7 | 59 | 16.8 / 18.7 / 20.7 / 31.6 |
+| high, no shadows | 80 | 12.4 / 13.3 / 14.1 / 24.5 | 79 | 12.5 / 14.1 / 16.6 / 25.4 |
+| street, no shadows | 81 | 12.2 / 13.4 / 14.1 / 63.7 | 81 | 12.0 / 13.1 / 14.2 / 76.1 |
+| high, no occlusion | 73 | 13.6 / 14.7 / 17.9 / 27.7 | 71 | 13.9 / 15.8 / 17.9 / 25.9 |
+| street, no occlusion | 77 | 12.9 / 14.2 / 15.3 / 25.3 | 76 | 13.0 / 14.5 / 16.8 / 23.3 |
+| high, night, half size | 76 | 12.9 / 14.2 / 17.5 / 24.6 | 74 | 13.3 / 16.4 / 18.7 / 25.1 |
+| street, night, half size | 78 | 12.6 / 14.3 / 15.8 / 25.4 | 79 | 12.6 / 13.9 / 15.6 / 23.9 |
