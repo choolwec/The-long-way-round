@@ -11,7 +11,7 @@ struct Globals {
     horizon: vec4f,   // colour, fog density
     ground: vec4f,    // bounce colour, wetness
     screen: vec4f,    // internal size and its inverse
-    jitter: vec4f,    // this frame's offset in internal pixels, output size
+    jitter: vec4f,    // this frame's offset in internal pixels, 0 after a cut, how red the sky is
     misc: vec4f,      // overlay strength, area overlay strength, shadow reach near, far
     look: vec4f,      // forward, rain
     fine: vec4f,      // 1 with the fine parts of surfaces, width of a pixel at one metre, how low the sun is, 0 in fog and 1 in clear air
