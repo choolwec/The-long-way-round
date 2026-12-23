@@ -46,7 +46,7 @@ def paints(green, deep, light, old, low, high):
     return colours
 
 
-def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 440), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=9, angles=(40, 84, 132), stems=1, tone=0.92, swell=1.1, boughs=7, up=0.3, **how):
+def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 440), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=9, angles=(40, 84, 132), stems=1, tone=0.92, swell=1.06, boughs=7, up=0.3, **how):
     clumps, limbs, trunk = plan(seed, count, middle, size, **how)
     green, deep, light = look
     colours = paints(green, deep, light, old, middle[2] - size[2], middle[2] + size[2])
@@ -62,7 +62,7 @@ def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45)
     near.occlude(0.42, reach=1.2, rays=20)
     near.dress(clumps, sprays[1], leaf[0] * 1.95, leaf[1] * 3.2, colours, r(3), fan=1, plain=0.7, lift=0.24, droop=0.35, under=0.45, bury=0.86, up=up)
     far = Tree()
-    shell(far, near, clumps, range(len(clumps)), sides, angles, col=tone, size=swell, least=0.78, mottle=0.32)
+    shell(far, near, clumps, range(len(clumps)), sides, angles, col=tone, size=swell, fit=0.8, least=0.86, mottle=0.32)
     far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.9], [0.27, 0.11], shade(BARK, 0.75), sides=3, tip=False)
     for path, rs in sorted(limbs[1:], key=lambda l: l[0][0].z - l[1][0])[: stems - 1]:
         far.limb([path[0], path[-1]], [rs[0], 0.06], shade(BARK, 0.7), sides=3, tip=False)
