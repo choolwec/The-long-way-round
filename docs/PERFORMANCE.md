@@ -54,7 +54,7 @@ One long frame of 86 to 121 ms came in "street, no shadows" in both cities. Its 
 
 Vulkan stays first.
 
-Not measured yet: battery power, memory use, and speed after 30 minutes.
+Not measured yet: battery power, and speed and memory after 30 minutes.
 
 ## 23/12/2026, detailed models: first vehicles and trees
 
@@ -82,3 +82,5 @@ Not measured yet: battery power, memory use, and speed after 30 minutes.
 | The scene is held in half the memory (`Rg11b10Ufloat`), the past pictures as before | 48 | 19.0 | 51 | 18.0 |
 
 At half the drawing size the scene pass falls from 9.9 to 7.2 ms high up and from 9.0 to 6.1 ms in a street, so shapes cost more than pixels. The most triangles are in distant trees, then in vehicles (`TALLY=1` with `play … shot:x` lists them). The agents were asked for lighter middle and far versions, and for cheaper shaders.
+
+Memory with the drafts in, `twenty-years-busy.lwr` after 25 s: 977 MB in use, 866 MB of its own. All 83 tests pass, the five saved cities open, and 1,500 steps of random input (`two-years.lwr`) found no fault.
