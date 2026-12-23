@@ -28,7 +28,7 @@ class OldCab(Cab):
                 k.tube((x, -0.8, 2.92), (x, 0.8, 2.92), 0.016, "matte", BLACK, sides=5)
             for y in (0.42, 0.62):
                 k.lathe([(0.03, 0), (0.035, 0.30), (0.08, 0.40)], "metal", CHROME, at=(-0.62, y, 2.76), turn=(0, math.pi / 2, 0), sides=10)
-        t = wheel(0.46, 0.13, q, **TRUCK_WHEEL)
+        t = wheel(0.46, 0.13, 1, **TRUCK_WHEEL)
         k.join(t, at=(-1.25, -0.15, 3.06 if q == 2 else 2.92), turn=(math.pi / 2, 0, 0))
         if q != 2:
             k.box((-1.25, -0.15, 2.76), (0.6, 0.6, 0.1), "matte", BLACK)
@@ -52,7 +52,7 @@ def flatbed(k, small, q):
             a, c = X0 + ln * i / n, X0 + ln * (i + 1) / n
             k.box(((a + c) / 2, 1.215 * s, ZF + 0.29), (c - a - 0.09, 0.05, 0.56), "body", 0xf4f4f4, bevel=b, steps=1)
             if hi:
-                for z in (0.12, 0.29, 0.46):
+                for z in (0.16, 0.42):
                     small.box(((a + c) / 2, 1.246 * s, ZF + z), (c - a - 0.16, 0.016, 0.055), "body", 0xe2e2e2)
                 for t in (0.25, 0.75):
                     small.box((a + (c - a) * t, 1.25 * s, ZF + 0.02), (0.06, 0.03, 0.14), "matte", BLACK)
@@ -71,17 +71,17 @@ def flatbed(k, small, q):
         v, t = y / 1.12, z / 1.55
         z = z + (bump(x, y) - 0.22 * v**4 - 0.10 * smooth(1.6, 3.3, abs(x + 0.2)) * 1.5) * t
         return x, y * (1 - 0.05 * t) + 0.03 * math.sin(x * 5.2) * (1 if y > 0 else -1) * (abs(v) > 0.8), z
-    grid = (15, 5, 3) if hi else (5, 3, 1)
+    grid = (11, 4, 2) if hi else (5, 3, 1)
     c = hull(((-3.55, 3.3), (-1.12, 1.12), (0.1, 1.55)), grid, (0.30, 0.28, 0.28), 2 if hi else 1, lump, "matte", CANVAS)
     c.paint(lambda p, nr, col, m: shade(col, 1 + 0.9 * bump(p.x * 1.7, p.y * 1.7 + p.z)))
     finish(c, 0.4)
     skin = Skin(c)
     k.join(c, at=(0.05, 0, ZF))
     if hi:
-        for i in range(6):
-            x = -3.0 + 1.18 * i
+        for i in range(5):
+            x = -2.9 + 1.42 * i
             path = [skin.side(x, z, -1, 0.012) for z in (0.45, 0.9, 1.15)] + [skin.top(x, y, 0.012) for y in (-0.75, -0.35, 0, 0.35, 0.75)] + [skin.side(x, z, 1, 0.012) for z in (1.15, 0.9, 0.45)]
-            small.join(Kit().sweep(path, 0.014, "matte", ROPE, sides=4), at=(0.05, 0, ZF))
+            small.join(Kit().sweep(path, 0.014, "matte", ROPE, sides=3), at=(0.05, 0, ZF))
     else:
         for i in range(3):
             x = -2.2 + 2.1 * i
@@ -97,7 +97,7 @@ def flatbed(k, small, q):
                 i += 1
                 at = (x + 0.05 * math.sin(i * 2.1), y + 0.03 * math.sin(i * 3.7), ZF + 0.02 + z * 0.24)
                 if hi:
-                    if z < 2 and x > -5 or z < 1:
+                    if z < 2 and x > -5 or z < 1 or z == 2 and x > -5 and y == 0:
                         continue
                     s = hull(((-0.33, 0.33), (-0.36, 0.36), (0, 0.25)), (1, 1, 1), (0.11, 0.10, 0.10), 1, lambda x, y, z: (x, y * (1 - 0.18 * (abs(x) / 0.33) ** 3), z), "matte", tones[i % 4])
                     k.join(s, at=at, turn=(0, 0, 0.08 * math.sin(i * 5.3)))

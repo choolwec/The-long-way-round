@@ -360,7 +360,7 @@ def grooves(solid, view, *outlines, wide=0.012, deep=None, col=0x0c0d0e):
 
 
 # --- parts ---
-def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25):
+def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25, sides=24):
     """A wheel about the origin with its outer face to +y. q: 0 far, 1 near, 2 close. half: half the width of the tyre."""
     k = Kit()
     turn = (-math.pi / 2, 0, 0)
@@ -368,7 +368,7 @@ def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25):
     if q == 0:
         k.lathe([(r, -half), (r, half), (0, half)], "matte", 0x2d2c2b, turn=turn, sides=6)
         return k
-    n = 24 if q == 2 else 12
+    n = sides if q == 2 else 12
     R = r * rim
     if q == 1:
         k.lathe([(r, -half), (r, half * 0.75), (R, half * 0.9)], "matte", RUBBER, turn=turn, sides=n)

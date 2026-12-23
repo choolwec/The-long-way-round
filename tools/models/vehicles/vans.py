@@ -181,6 +181,7 @@ class Van:
         self.more(k, q)
         return grime(main.join(finish(k).occlude(0.5, reach=0.3)), high=0.8, amount=self.dirt, seed=self.long)
 
+    far_lamp = (0.66, 0.90)
     far_grid = ([0.9, 1.9, 2.3], 1, [0.95, 1.18, 1.85])
 
     def far_look(self, c, n):
@@ -196,7 +197,7 @@ class Van:
         s = hull(((-self.long, self.long), (-self.wide, self.wide), (self.z0, self.z1)), self.far_grid, 0.1, 0, self.shape)
         skin = Skin(s)
         k = finish(zones(s, self.far_look), self.z0 + 0.12)
-        lamps_far(k, skin, (0.44, 0.84, 0.66, 0.90), (0.78, 0.88, 0.66, 0.90), (0.74, 0.94, 0.8, 1.36), (0.74, 0.94, 1.05, 1.2))
+        lamps_far(k, skin, (0.44, 0.84, *self.far_lamp), (0.78, 0.88, *self.far_lamp), (0.74, 0.94, 0.8, 1.36), (0.74, 0.94, 1.05, 1.2))
         self.far_more(k, skin)
         wheels(k, self.wheels_at, wheel(self.tyre, self.tyre_half, 0), self.wide - self.tyre_half - 0.01, self.tyre)
         return k.occlude(0.4, reach=0.9)

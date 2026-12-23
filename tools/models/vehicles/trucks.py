@@ -34,8 +34,8 @@ class Cab:
         n = 3 if hi else 0
         D, W, lo, up = self.deep, self.wide, self.glass_low, self.glass_high
         ax = self.axle
-        parts = ([-1.5, -1.1, -0.7, -0.35], 7, [0.8, 1.0, 1.3, 1.6, 1.9, 2.2, 2.5]) if hi else ([-0.6], 2, [1.1, 1.7])
-        s = hull(((-D, 0), (-W, W), (self.z0, self.z1)), parts, self.r, 3 if hi else 1, self.shape)
+        parts = ([-1.4, -0.9, -0.45], 5, [0.85, 1.15, 1.5, 1.8, 2.2, 2.5]) if hi else ([-0.6], 2, [1.1, 1.7])
+        s = hull(((-D, 0), (-W, W), (self.z0, self.z1)), parts, self.r, 2 if hi else 1, self.shape)
         self.skin = skin = Skin(s)
         k = Kit()
         wall = ("matte", BLACK) if hi else None
@@ -189,5 +189,5 @@ def mudguard(k, x, y, r, half, q, z):
         k.loft(rows, "matte", BLACK)
 
 
-TRUCK_WHEEL = dict(style="steel", rim=0.58, col=0xc4c7c9, dish=-0.25)
-DUAL = dict(style="steel", rim=0.58, col=0xb9bcbf, dish=-0.9)
+TRUCK_WHEEL = dict(sides=20, style="steel", rim=0.58, col=0xc4c7c9, dish=-0.25)
+DUAL = dict(sides=18, style="steel", rim=0.58, col=0xb9bcbf, dish=-0.9)

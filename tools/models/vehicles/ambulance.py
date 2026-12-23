@@ -77,6 +77,7 @@ class Ambulance(Van):
                 k.box(self.skin.back(0.72 * s, 2.16, 0.02), (0.07, 0.30, 0.11), "siren", col)
             k.box(top(-2.0, 0, 0.03), (0.72, 0.9, 0.09), "matte", 0xd4d2cc)
 
+    far_lamp = (0.56, 0.78)
     far_grid = ([1.2, 2.2, 2.6], 1, [0.80, 1.14, 1.95])
 
     def far_look(self, c, n):
