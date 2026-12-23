@@ -26,16 +26,18 @@ def container(m, x, y, z, long, col, turn=0.0, doors=1):
                     quad = [(p, s * (w - d0), 0.14), (q, s * (w - d1), 0.14), (q, s * (w - d1), h - 0.1), (p, s * (w - d0), h - 0.1)]
                     k.poly(quad if s < 0 else quad[::-1], "matte", shade(c, t))
             else:
-                for p, q, t in ((a, (a + b) / 2, 1.0), ((a + b) / 2, b, 0.86)):
-                    quad = [(p, s * w, 0.14), (q, s * w, 0.14), (q, s * w, h - 0.1), (p, s * w, h - 0.1)]
-                    k.poly(quad if s < 0 else quad[::-1], "matte", shade(c, t))
+                if i == 0:
+                    e = [(-f, s * w, 0), (f, s * w, 0), (f, s * w, h), (-f, s * w, h)]
+                    k.poly(e if s < 0 else e[::-1], "matte", col)
+                quad = [((a + b) / 2, s * (w + 0.012), 0.14), (b, s * (w + 0.012), 0.14), (b, s * (w + 0.012), h - 0.1), ((a + b) / 2, s * (w + 0.012), h - 0.1)]
+                k.poly(quad if s < 0 else quad[::-1], "matte", shade(c, 0.84))
         # Rails along the edges.
-        for zz in (0.0, h - 0.1):
+        for zz in (0.0, h - 0.1) if m.lod == CLOSE else ():
             a, b = sorted((s * (w - 0.1), s * (w + 0.015)))
             k.blk(-f, a, zz, f, b, zz + (0.14 if zz == 0 else 0.1), "matte", shade(col, 0.88), "t" + ("l" if s > 0 else "r"))
         for x0 in (-f, f - 0.12):
             a, b = sorted((s * (w - 0.12), s * (w + 0.02)))
-            k.blk(x0, a, 0, x0 + 0.12, b, h, "matte", shade(col, 0.88), "fblr")
+            k.blk(x0, a, 0, x0 + 0.12, b, h, "matte", shade(col, 0.88), "fblr" if m.lod == CLOSE else ("f" if x0 > 0 else "b") + ("l" if s > 0 else "r"))
     g = 4 if m.lod == CLOSE else 2
     for i in range(g):
         k.poly([(lerp(-f, f, i / g), -w, h - 0.02), (lerp(-f, f, (i + 1) / g), -w, h - 0.02), (lerp(-f, f, (i + 1) / g), w, h - 0.02), (lerp(-f, f, i / g), w, h - 0.02)], "matte", k.jit(shade(col, 0.95), 0.05))

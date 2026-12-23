@@ -32,7 +32,9 @@ fn detailed(f: &mut Frame, kind: SiteKind, d: f32, w: f32) -> bool {
     }
     let size = vec3(d / half[0], w / half[1], 1.0);
     for (name, x, y, about) in parts {
-        f.prop(true, name, [x * size.x, y * size.y, 0.48], if *about { std::f32::consts::PI } else { 0.0 }, size, [128, 128, 128, 255]);
+        // From far off, the bowl hides these two.
+        let small = matches!(*name, "landmark_stadium_gate" | "landmark_stadium_board");
+        f.prop(!small, name, [x * size.x, y * size.y, 0.48], if *about { std::f32::consts::PI } else { 0.0 }, size, [128, 128, 128, 255]);
     }
     true
 }

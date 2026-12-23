@@ -7,14 +7,14 @@ STONE, PALE, COPPER, SLATE = 0xcdc0a4, 0xe8dec8, 0x558f7e, 0x7c7870
 
 def column(m, x, y, z0, z1, r, flutes=True, n=None):
     """A round column with base and capital, a little slimmer at the top."""
-    n = n or (5, 10, 16)[m.lod]
+    n = n or (5, 8, 16)[m.lod]
     if m.lod == FAR:
         m.rod((x, y, z0), (x, y, z1), r, "concrete", PALE, sides=5)
         return
     h = z1 - z0
     m.blk(x - r * 1.45, y - r * 1.45, z0, x + r * 1.45, y + r * 1.45, z0 + r * 0.55, "concrete", PALE, "tfblr")
     prof = [(r * 1.3, r * 0.55), (r * 1.3, r * 0.85), (r * 1.02, r * 1.1), (r, h * 0.35), (r * 0.86, h - r * 1.5), (r * 1.0, h - r * 1.3), (r * 1.3, h - r * 0.6)]
-    m.lathe(prof, "concrete", PALE, at=(x, y, z0), sides=n)
+    m.lathe(prof if m.lod == CLOSE else [(r * 1.3, r * 0.55), (r * 1.02, r * 1.1), (r * 0.87, h - r * 1.5), (r * 1.3, h - r * 0.6)], "concrete", PALE, at=(x, y, z0), sides=n)
     m.blk(x - r * 1.5, y - r * 1.5, z1 - r * 0.62, x + r * 1.5, y + r * 1.5, z1, "concrete", PALE, "dfblr")
     if flutes and m.lod == CLOSE:
         for i in range(12):
@@ -31,13 +31,13 @@ def balustrade(m, a, b, z, h=0.95):
     m.bar(a + Vector((0, 0, 0.09)), b + Vector((0, 0, 0.09)), 0.32, 0.18, "concrete", PALE)
     m.bar(a + Vector((0, 0, h - 0.08)), b + Vector((0, 0, h - 0.08)), 0.34, 0.16, "concrete", PALE)
     long = (b - a).length
-    n = max(2, round(long / (0.75 if m.lod == NEAR else 0.5)))
+    n = max(2, round(long / (0.95 if m.lod == NEAR else 0.5)))
     for i in range(n):
         p = a.lerp(b, (i + 0.5) / n)
         if m.lod == CLOSE:
             m.lathe([(0.1, 0.18), (0.13, 0.4), (0.07, h - 0.16)], "concrete", PALE, at=p, sides=5)
         else:
-            m.bar(p + Vector((0, 0, 0.18)), p + Vector((0, 0, h - 0.16)), 0.17, 0.17, "concrete", PALE)
+            m.bar(p + Vector((0, 0, 0.18)), p + Vector((0, 0, h - 0.16)), 0.175, 0.175, "concrete", PALE)
     for i in range(round(long / 5.4) + 1):
         p = a.lerp(b, i / round(long / 5.4)) if long > 3 else a
         m.blk(p.x - 0.28, p.y - 0.28, z, p.x + 0.28, p.y + 0.28, z + h + 0.12, "concrete", PALE, "tfblr")
@@ -101,7 +101,7 @@ def build(lod):
             if lod or i % 2 == 0:
                 m.blk(x - 0.36, min(s * w, s * (w + 0.24)), base + 0.3, x + 0.36, max(s * w, s * (w + 0.24)), top - 1.1, "concrete", PALE, "fb" + ("l" if s > 0 else "r"))
     # Roof: a walk behind a balustrade, then a low hipped slate roof round the dome.
-    m.ground(x0 - 0.6, -w - 0.6, x1 + 0.6, w + 0.6, top + 0.02, "concrete", 0xb0a898, 2.6, 0.04)
+    m.ground(x0 - 0.6, -w - 0.6, x1 + 0.6, w + 0.6, top + 0.02, "concrete", 0xb0a898, 2.6 if lod == CLOSE else 1.8, 0.04)
     e = 0.45
     for p, q in (((x1 + e, -w - e), (x1 + e, w + e)), ((x0 - e, w + e), (x0 - e, -w - e)), ((x1 + e, w + e), (x0 - e, w + e)), ((x0 - e, -w - e), (x1 + e, -w - e))):
         balustrade(m, p, q, top)
@@ -118,7 +118,7 @@ def build(lod):
                 m.ac((x, y, top))
         m.tank((-15.0, 20.4, top), 0.7, 1.3); m.tank((-15.0, -20.4, top), 0.7, 1.3)
     # --- the drum and the dome ---
-    cx, n = (x0 + x1) / 2, (16, 32, 48)[lod]
+    cx, n = (x0 + x1) / 2, (12, 24, 48)[lod]
     dz = top + 1.0
     m.lathe([(7.6, -1.0), (7.6, 1.5), (7.9, 1.55), (7.9, 1.9), (6.0, 1.9)], "concrete", PALE, at=(cx, 0, dz), sides=n)
     z0, z1 = dz + 1.9, dz + 6.3
@@ -133,21 +133,21 @@ def build(lod):
         r = 5.74
         def F(u, z, d=0.0):
             return (cx + (r + d) * c - u * s, (r + d) * s + u * c, z)
-        arch = [F(-0.55, z0 + 0.5), F(0.55, z0 + 0.5)] + [F(0.55 * math.cos(q / 6 * math.pi), z1 - 1.3 + 0.55 * math.sin(q / 6 * math.pi)) for q in range(7)]
+        arch = [F(-0.55, z0 + 0.5), F(0.55, z0 + 0.5)] + [F(0.55 * math.cos(q / 6 * math.pi), z1 - 1.3 + 0.55 * math.sin(q / 6 * math.pi)) for q in range(7)][::1 if lod else 2]
         m.poly(arch, "lamp", 0x74634a)
         if lod:
             m.bar(F(0, z0 + 0.5, 0.03), F(0, z1 - 0.75, 0.03), 0.07, 0.07, "matte", PALE)
             for z in (z0 + 1.4, z0 + 2.3):
                 m.bar(F(-0.55, z, 0.03), F(0.55, z, 0.03), 0.07, 0.07, "matte", PALE)
-    m.lathe([(5.7, 6.3), (7.25, 6.3), (7.25, 6.75), (7.7, 6.8), (7.7, 7.15), (6.5, 7.15), (6.5, 8.0), (6.35, 8.05)], "concrete", PALE, at=(cx, 0, dz), sides=n)
+    m.lathe([(5.7, 6.3), (7.25, 6.3), (7.25, 6.75), (7.7, 6.8), (7.7, 7.15), (6.5, 7.15), (6.5, 8.0), (6.35, 8.05)] if lod else [(7.25, 6.3), (7.7, 7.1), (6.45, 7.15), (6.4, 8.0)], "concrete", PALE, at=(cx, 0, dz), sides=n)
     if lod:
         m.lathe([(7.3, 6.75 - g), (7.3, 6.75)], "lamp", 0x9a8c6c, at=(cx, 0, dz), sides=n)
     # Copper sheets between ribs, greener where the rain runs.
     R, zb = 6.35, dz + 8.0
     tall = 7.0
     ribs = 16
-    rows = (4, 9, 14)[lod]
-    seg = (16, 32, 64)[lod]
+    rows = (4, 7, 14)[lod]
+    seg = (12, 32, 64)[lod]
     def dome(t, q, out=0.0):
         a = q * math.pi / 2 * 0.93
         rad = (R + out) * math.cos(a) ** 0.92
@@ -165,6 +165,13 @@ def build(lod):
         if lod == FAR and i % 4:
             continue
         pts = [dome(t, j / rows, 0.05) for j in range(rows + 1)]
+        if lod < CLOSE:
+            # Two slopes, for the ribs are seen only against the sky.
+            c, s = 0.15 * math.cos(t), 0.15 * math.sin(t)
+            low, high = [dome(t, j / rows, -0.02) for j in range(rows + 1)], [dome(t, j / rows, 0.16) for j in range(rows + 1)]
+            m.strip([(x - s, y + c, z) for x, y, z in low][::-1], high[::-1], "roof", shade(COPPER, 0.8))
+            m.strip([(x + s, y - c, z) for x, y, z in low], high, "roof", shade(COPPER, 0.8))
+            continue
         for p, q in zip(pts, pts[1:]):
             m.bar(p, q, 0.26, 0.2, "roof", shade(COPPER, 0.8), up=(math.cos(t), math.sin(t), 0.2))
     if lod:

@@ -36,7 +36,7 @@ def build(lod):
                         x = 3.4 - i * 0.9
                         m.box((x, y - s * 0.12, 1.5), (0.5, 0.18, 1.0), "matte", 0x2f3a44)
                         m.box((x, y - s * 0.14, 1.42), (0.52, 0.2, 0.1), "matte", 0xd8d040)
-                        m.lathe([(0.17, 0), (0.12, 0.13), (0, 0.17)], "matte", 0xd8b030, at=(x, y - s * 0.14, 2.08), sides=6)
+                        m.lathe([(0.17, 0), (0.12, 0.13), (0, 0.17)], "matte", 0xd8b030, at=(x, y - s * 0.14, 2.08), sides=6 if lod == CLOSE else 4)
             m.poly([(inner, p0 - 0.45, 4.9), (back, p0 - 0.45, 4.9), (back, p1 + 0.45, 4.9), (inner, p1 + 0.45, 4.9)], "matte", 0x8a8272)
             m.ground(back, p0 - 0.45, x1, p1 + 0.45, 0.04, "concrete", 0x9a948a, 2.0)
             m.blk(inner - 0.7, p0, z1 - 0.55, inner, p1, z1 + 0.05, "matte", RED, "tdfblr")

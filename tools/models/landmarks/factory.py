@@ -13,7 +13,7 @@ def cladding(m, o, u, long, z0, z1, col, ops=(), step=1.15):
     def P(a, z, d=0.0):
         return (o[0] + ux * a + nx * d, o[1] + uy * a + ny * d, z)
     n = max(1, round(long / (step if m.lod else step * 5)))
-    rows = [z0, z1] if m.lod == FAR or z1 - z0 < 3 else [z0, z0 + 0.7, z1 - 0.7, z1]
+    rows = [z0, z1] if m.lod == FAR or z1 - z0 < 3 else [z0, z0 + 0.9, z1] if m.lod == NEAR else [z0, z0 + 0.7, z1 - 0.7, z1]
     for i in range(n):
         a, b = long * i / n, long * (i + 1) / n
         c = m.jit(col if m.r.random() > 0.08 else mix(col, RUST, 0.45), 0.07)
@@ -101,7 +101,7 @@ def hall(lod):
                 if lod == CLOSE:
                     m.poly([(p - 0.04, yy0, zz0), (p - 0.04, yy1, zz1), (p, yy1, zz1 + 0.06), (p, yy0, zz0 + 0.06)], "roof", shade(base, 1.1))
                     m.poly([(p, yy0, zz0 + 0.06), (p, yy1, zz1 + 0.06), (p + 0.04, yy1, zz1), (p + 0.04, yy0, zz0)], "roof", shade(base, 0.8))
-        k = 12 if lod else 4
+        k = 12 if lod else 3
         for i in range(k):
             p, q = lerp(x0 + 0.2, x1 - 0.2, i / k), lerp(x0 + 0.2, x1 - 0.2, (i + 1) / k)
             mm, c = m._pane(0.55)
@@ -109,6 +109,9 @@ def hall(lod):
             if lod:
                 for s in (1, 2):
                     x = lerp(p, q, s / 3)
+                    if lod == NEAR:
+                        m.poly([(x - 0.03, a + 0.09, h + 0.55), (x + 0.03, a + 0.09, h + 0.55), (x + 0.03, ridge - 0.06, h + rise - 0.25), (x - 0.03, ridge - 0.06, h + rise - 0.25)], "matte", 0xd8d8d0)
+                        continue
                     m.bar((x, a + 0.1, h + 0.55), (x, ridge - 0.04, h + rise - 0.25), 0.05, 0.05, "matte", 0xd8d8d0)
         m.poly([(x0, a, h), (x1, a, h), (x1, ridge, h + rise), (x0, ridge, h + rise)], "matte", 0xc9c9c0)
         # The ends of the tooth.
@@ -154,7 +157,7 @@ def hall(lod):
             for y in (fy0, fy1):
                 m.bar((x, y, h), (x, y, fh), 0.35, 0.35, "metal", TRIM)
     m.weather(1.3, streak=0.22, tone=0.14)
-    m.bm.transform(Matrix.Translation((8.6, 11.7, 0)))
+    m.shift(8.6, 11.7)
     return m.finish(0.58, 3.0)
 
 
@@ -162,7 +165,7 @@ def yard(lod):
     """Origin 26 m to the left of the middle of the plot."""
     m = M(lod, 92)
     Y = 26.0
-    n = (8, 16, 32)[lod]
+    n = (7, 12, 32)[lod]
     m.ground(-28.4, -12.6, 28.6, 12.2, 0.03 if lod else 0.07, "concrete", 0x7f7a70, 2.8, 0.05)
     # --- chimneys: brick below, pale rings and red bands at the top, a little narrower as they rise ---
     for i, (x, h) in enumerate(((-21.0, 43.7), (-15.0, 39.7), (-9.0, 35.7))):
@@ -172,11 +175,11 @@ def yard(lod):
             return lerp(r0, r1, z / h)
         m.blk(x - 2.3, y - 2.3, 0, x + 2.3, y + 2.3, 2.6, "concrete", BRICK, "fblr", 0xb0a690)
         m.blk(x - 2.45, y - 2.45, 2.6, x + 2.45, y + 2.45, 2.95, "concrete", 0xc0b6a2, "tdfblr")
-        k = 14 if lod == CLOSE else 9 if lod else 5
+        k = 14 if lod == CLOSE else 7 if lod else 3
         for j in range(k):
             z0, z1 = lerp(2.9, h - 9, j / k), lerp(2.9, h - 9, (j + 1) / k)
             m.lathe([(R(z0), z0), (R(z1), z1)], "concrete", m.jit(0xa86a50, 0.07), at=(x, y, 0), sides=n)
-            if lod and j:
+            if lod == CLOSE and j or lod and j % 2:
                 m.lathe([(R(z0) + 0.05, z0 - 0.09), (R(z0) + 0.05, z0 + 0.09)], "metal", 0x4a4440, at=(x, y, 0), sides=n)
         for j in range(6):
             z0, z1 = h - 9 + j * 1.5, h - 9 + (j + 1) * 1.5
@@ -190,13 +193,13 @@ def yard(lod):
             # A ladder with hoops, on the side of the yard.
             for s in (-0.22, 0.22):
                 m.bar((x + s, y - R(3) - 0.2, 3.0), (x + s, y - R(h) - 0.2, h - 0.6), 0.05, 0.05, "metal", 0x4a4e50)
-            k = 20 if lod == NEAR else 60
+            k = 12 if lod == NEAR else 60
             for q in range(k):
                 z = lerp(3.4, h - 1, q / k)
                 m.bar((x - 0.22, y - R(z) - 0.2, z), (x + 0.22, y - R(z) - 0.2, z), 0.04, 0.04, "metal", 0x4a4e50)
             m.lathe([(R(h * 0.62) + 0.05, h * 0.62 - 0.1), (R(h * 0.62) + 0.95, h * 0.62), (R(h * 0.62) + 0.95, h * 0.62 + 0.1), (R(h * 0.62), h * 0.62 + 0.1)], "metal", 0x6a7276, at=(x, y, 0), sides=n)
             ring = [(x + (R(h * 0.62) + 0.9) * math.cos(q / 10 * math.tau), y + (R(h * 0.62) + 0.9) * math.sin(q / 10 * math.tau), h * 0.62 + 0.1) for q in range(11)]
-            m.rail(ring, 1.0, YEL, 1.2)
+            m.rail(ring if lod == CLOSE else ring[::2], 1.0, YEL, 1.2)
     # --- the flue: a great duct on trestles from the furnace house to the chimneys ---
     y0 = -13.4
     side = (5, 10, 20)[lod]
@@ -232,7 +235,7 @@ def yard(lod):
         m.lathe([(r + 0.12, h - 0.15), (r + 0.12, h + 0.05), (r * 0.5, h + 0.55), (0, h + 0.75)], "metal", shade(c, 0.95), at=(x, y, 0), sides=n)
         if lod:
             top = [(x + (r - 0.1) * math.cos(q / 14 * math.tau), y + (r - 0.1) * math.sin(q / 14 * math.tau), h + 0.1) for q in range(15)]
-            m.rail(top, 0.95, YEL, 2.2)
+            m.rail(top if lod == CLOSE else top[::2], 0.95, YEL, 2.2)
             # A stair winding up the side.
             k = 22 if lod == NEAR else 44
             outer = []
