@@ -263,3 +263,58 @@ def grain(p, size=0.1, seed=0.0):
 def scaled(kit, k):
     kit.bm.transform(Matrix.Diagonal((k, k, k, 1)) if isinstance(k, (int, float)) else Matrix.Diagonal((*k, 1)))
     return kit
+
+
+# --- few triangles: near and far, which are drawn by the hundred ---
+def oval(at, a, b, n=6, turn=0.0, axis=(0, 0, 1), side=(0, 1, 0)):
+    """A ring of `n` points about `at`: `a` forwards and `b` sideways, a little wide so that it fills the round shape it stands for."""
+    z = Vector(axis).normalized()
+    y = (Vector(side) - z * Vector(side).dot(z)).normalized()
+    x = y.cross(z)
+    k = 1 / (0.5 + 0.5 * math.cos(math.pi / n))
+    return [Vector(at) + x * a * k * math.cos(turn + i / n * math.tau) + y * b * k * math.sin(turn + i / n * math.tau) for i in range(n)]
+
+
+def pipe(kit, rings, mat, cols, ends=(False, False)):
+    """Skin over rings. `cols` is one colour, one for each stretch, or a function of the middle of a face. A ring of one point closes it."""
+    bm = bmesh.new()
+    vs = [[bm.verts.new(p) for p in r] for r in rings]
+    n = max(len(r) for r in rings)
+    made = []
+    for k, (a, b) in enumerate(zip(vs, vs[1:])):
+        for i in range(n):
+            j = (i + 1) % n
+            q = [a[i % len(a)], a[j % len(a)], b[j % len(b)], b[i % len(b)]]
+            made.append((bm.faces.new(list(dict.fromkeys(q))), k))
+    caps = []
+    for r, keep in ((vs[0], ends[0]), (vs[-1], ends[1])):
+        if len(r) > 2:
+            caps.append((bm.faces.new(r), keep))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    shades = {f: (cols(f.calc_center_median()) if callable(cols) else cols[k] if isinstance(cols, list) else cols) for f, k in made}
+    for f, keep in caps:
+        shades[f] = cols(f.calc_center_median()) if callable(cols) else cols[-1] if isinstance(cols, list) else cols
+    bmesh.ops.delete(bm, geom=[f for f, keep in caps if not keep], context="FACES_ONLY")
+    paint = [shades[f] for f in bm.faces]
+    was = len(kit.bm.faces)
+    kit._take(bm, mat, 0xffffff)
+    kit.bm.faces.ensure_lookup_table()
+    for f, c in zip(list(kit.bm.faces)[was:], paint):
+        for l in f.loops:
+            l[kit.col] = (*rgb(c), 1.0)
+    return kit
+
+
+def rod(kit, pts, rs, mat, cols, n=3, turn=0.0, ends=(False, False)):
+    """A thin limb through points, as few faces as it takes."""
+    ps = [Vector(p) for p in pts]
+    rings = []
+    for i, p in enumerate(ps):
+        d = ps[min(i + 1, len(ps) - 1)] - ps[max(i - 1, 0)]
+        side = (0, 1, 0) if abs(d.normalized().y) < 0.8 else (1, 0, 0)
+        rings.append([p] if rs[i] == 0 else oval(p, rs[i], rs[i], n, turn, d, side))
+    return pipe(kit, rings, mat, cols, ends)
+
+
+def flat(kit, pts, mat, col):
+    return kit.face(pts, mat, col, both=True)

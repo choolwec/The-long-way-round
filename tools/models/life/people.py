@@ -1,5 +1,6 @@
 """What the people have in common: heads, hands, limbs, shoes and clothes. Facing +x, left is +y.
-Each part is made for one of two levels: `full` for close, or plain for near."""
+`full` parts are for close; without it they are for the people in the ferry. `sketch` makes near and `far` the farthest,
+both from as few faces as hold the outline, as people are drawn by the hundred."""
 from flesh import *
 
 HAIR = 0x17130f
@@ -20,25 +21,75 @@ class Pose:
         self.wrist = {1: Vector((0.01 - 0.09 * a, wide + 0.066 + out, 0.885)), -1: Vector((0.05 + 0.13 * a, -wide - 0.04 - out, 0.90))}
 
 
-def far(shirt, legs, tone, hair, skirt=None, top=1.75, feet=0x2a1d16):
-    """A whole figure in some fifty triangles. `shirt` is rows of (height, half depth, half width); a skirt likewise, instead of legs."""
+def far(shirt, legs, tone, hair, skirt=None, top=1.75, shins=None):
+    """A whole figure in some thirty triangles, the arms taken in with the trunk. `shirt` is rows of (height, half depth, half width);
+    a skirt likewise, instead of legs, or with `shins` below it from that height."""
     m = Kit()
-    ring = lambda z, a, b, x=0.0: [(x + a, 0, z), (x, b, z), (x - a, 0, z), (x, -b, z)]
     box = lambda z, a, b, x=0.0: [(x + a, -b, z), (x + a, b, z), (x - a, b, z), (x - a, -b, z)]
-    m.loft([box(*r) for r in shirt], "body", 0xe6e6e6, caps=False)
-    m.face(box(*shirt[-1]), "body", 0xf4f4f4)
-    for s in (1, -1):
-        m.tube((-0.01, s * 0.200, 1.41), (-0.07 * s + 0.03, s * 0.240, 0.76), 0.05, "matte", shade(tone, 0.95), sides=3, r2=0.035, caps=False)
-        if not skirt:
-            m.tube((0.0, s * 0.085, 0.95), (0.15 * s - 0.01, s * 0.09, 0.0), 0.095, "matte", shade(legs, 0.9), sides=3, r2=0.06, caps=False)
+    (z0, a0, b0), (z1, a1, b1) = shirt[0], shirt[-1]
+    pipe(m, [box(z0, a0, b0 + 0.028), box(z1, a1 * 0.9, b1 + 0.018)], "body", 0xe6e6e6, (False, True))
     if skirt:
-        m.loft([box(*r) for r in skirt], "matte", legs, caps=False)
-    chin, brow = ring(top - 0.31, 0.055, 0.05, 0.01), ring(top - 0.085, 0.10, 0.085, 0.01)
-    for i in range(4):
-        j = (i + 1) % 4
-        m.face([brow[i], brow[j], (-0.01, 0, top + 0.015)], "matte", hair)
-        m.face([chin[i], chin[j], brow[j], brow[i]], "matte", tone if i in (0, 3) else mix(tone, hair, 0.6))
+        pipe(m, [box(*r) for r in skirt], "matte", legs)
+    if shins or not skirt:
+        for s in (1, -1):
+            rod(m, [(0.0, s * 0.085, shins or z0), (0.14 * s - 0.01, s * 0.09, 0.0)], [0.060, 0.045] if shins else [0.095, 0.062], "matte", shade(tone if shins else legs, 0.9))
+    ring = lambda z, a, b: [(a * 0.8, b, z), (-a, 0, z), (a * 0.8, -b, z)]
+    pipe(m, [ring(top - 0.30, 0.065, 0.060), ring(top - 0.09, 0.115, 0.095), [(-0.01, 0, top + 0.02)]], "matte", [tone, hair])
     return m
+
+
+def sketch(p, tone, hair, shirt, sleeves=0.80, lower=None, feet=0x2a1d16, wrap=0.0, at=(0.024, 1.624), sleeve_r=0.062, hands=True, tall=0.0):
+    """A figure for near: its outline in about two hundred triangles, on the same joints as the full one.
+    `shirt` is rows as for `torso`; `lower` adds what is worn below, or is a colour for trousers; `wrap` thickens the hair."""
+    m = Kit()
+    pipe(m, [oval((r[1], 0, r[0]), r[3], r[4], 6, math.pi / 6) for r in shirt], "body", lambda c: shade(0xffffff, 0.96))
+    for s in (1, -1):
+        a, b, c = p.shoulder[s], p.elbow[s], p.wrist[s]
+        lean = Vector((0, -s * 0.070, 0.015))
+        if sleeves <= 1:
+            e = a.lerp(b, sleeves)
+            rod(m, [a + lean, a.lerp(b, 0.25), e], [0.050, 0.066, sleeve_r], "body", shade(0xffffff, 0.94), 4, math.pi / 4, (True, True))
+            way = [e, b, c]
+            rs = [0.044, 0.042, 0.029]
+        else:
+            e = b.lerp(c, sleeves - 1)
+            rod(m, [a + lean, a.lerp(b, 0.25), b, e], [0.050, 0.062, 0.054, 0.046], "body", shade(0xffffff, 0.94), 4, math.pi / 4, (True, True))
+            way = [e, c]
+            rs = [0.036, 0.029]
+        if hands:
+            d = (c - b).normalized() * 0.15 + Vector((0.02, 0, -0.03))
+            rod(m, way + [c + d * 0.45, c + d], rs + [0.044, 0.018], "matte", tone, 3, 0.0, (False, True))
+        else:
+            rod(m, way, rs, "matte", tone, 3, 0.0, (False, True))
+    if callable(lower):
+        lower(m)
+    elif lower is not None:
+        top = max(shirt[0][0] + 0.02, 0.94)
+        pipe(m, [oval((-0.002, 0, 0.80), 0.100, 0.165, 6, math.pi / 6), oval((-0.006, 0, 0.88), 0.118, 0.170, 6, math.pi / 6), oval((0, 0, top), 0.112, 0.150, 6, math.pi / 6)], "matte", lower)
+        for s in (1, -1):
+            a, b, c = p.hip[s], p.knee[s], p.ankle[s]
+            rod(m, [a + Vector((0, 0, -0.03)), b, c + (c - b).normalized() * 0.03], [0.096, 0.076, 0.068], "matte", [shade(lower, 1.0), shade(lower, 0.92)], 4, math.pi / 4, (False, True))
+    for s in (1, -1):
+        if feet is not None:
+            shoe_(m, p, s, feet)
+    x, z = at
+    k = 1 + wrap
+    cap = lambda c: hair if c.z > z + 0.052 or c.x < x - 0.022 and c.z > z - 0.055 else tone
+    pipe(m, [oval((x - 0.040, 0, 1.44), 0.055, 0.055, 6, math.pi / 6), oval((x - 0.004, 0, z - 0.070), 0.074, 0.056, 6, math.pi / 6), oval((x - 0.004, 0, z + 0.030), 0.099 * k, 0.079 * k, 6, math.pi / 6),
+              oval((x - 0.016, 0, z + 0.092 + tall), 0.082 * k, 0.066 * k, 6, math.pi / 6), [(x - 0.022, 0, z + 0.133 + tall + wrap * 0.06)]], "matte", cap)
+    return m
+
+
+def shoe_(m, p, s, col, long=0.90):
+    """A wedge for a foot."""
+    pitch, yaw = p.foot[s]
+    t = Euler((0, pitch, yaw)).to_matrix()
+    at = p.ankle[s] - t @ Vector((0.0, 0, 0.085))
+    if pitch:
+        at.z = 0.115 * math.sin(pitch) + 0.002
+    q = [(-0.085, -0.036, 0.0), (0.195 * long, -0.040, 0.0), (0.195 * long, 0.040, 0.0), (-0.085, 0.036, 0.0)]
+    u = [(-0.070, -0.030, 0.095), (0.045, -0.030, 0.090), (0.045, 0.030, 0.090), (-0.070, 0.030, 0.095)]
+    pipe(m, [[at + t @ Vector(v) for v in r] for r in (q, u)], "matte", col)
 
 
 def skin_of(base):

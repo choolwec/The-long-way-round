@@ -3,6 +3,7 @@ from people import *
 
 TONE, TROUSERS, SHOES = 0x986446, 0x4a4f5c, 0x2a1d16
 H = (0.024, 1.624)
+ROWS = [(0.99, 0.0, 0, 0.120, 0.154), (1.29, -0.002, 0, 0.127, 0.174), (1.40, -0.016, 0, 0.100, 0.150), (1.468, -0.024, 0, 0.066, 0.068)]
 
 
 def man(full):
@@ -42,5 +43,5 @@ def man(full):
 
 
 if __name__ == "__main__":
-    save("life", "person", close=man(True).occlude(0.45, reach=0.30), near=man(False).occlude(0.42, reach=0.30), smooth=70,
-         far=far([(0.96, 0.115, 0.15), (1.30, 0.125, 0.175), (1.45, 0.07, 0.16)], TROUSERS, TONE, HAIR))
+    save("life", "person", close=man(True).occlude(0.45, reach=0.30), near=sketch(Pose(stride=0.8, arms=0.9), TONE, HAIR, ROWS, 0.80, TROUSERS, SHOES).occlude(0.42, reach=0.30), smooth=70,
+         far=far([(0.98, 0.115, 0.15), (1.45, 0.095, 0.165)], TROUSERS, TONE, HAIR))

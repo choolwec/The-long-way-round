@@ -50,7 +50,7 @@ def cow(full, poll=(1.00, 0, 1.27), pitch=0.88, step=0.07, pied=None, points=0.6
         dark = max(dark, 0.8 * max(0, 1 - abs(p.x - 0.42) / 0.25) * max(0, (p.z - 1.18) / 0.15))
         c = shade(0xffffff, k * (1 - (1 - points) * min(1, dark)))
         return c
-    skin(m, f, (-1.0, -0.36, 0.0), (1.55, 0.36, 1.45), 0.014 if full else 0.022, 3300 if full else 470, "body", colour)
+    skin(m, f, (-1.0, -0.36, 0.0), (1.55, 0.36, 1.45), 0.014 if full else 0.022, 3300 if full else 205, "body", colour)
     m.bm.faces.ensure_lookup_table()
     for g in m.bm.faces:
         c = g.calc_center_median()
@@ -78,7 +78,7 @@ def cow(full, poll=(1.00, 0, 1.27), pitch=0.88, step=0.07, pied=None, points=0.6
         path = [(0, 0, 0), (0.00, 0.085, 0.025), (0.03, 0.195, 0.085), (0.05, 0.270, 0.200), (0.04, 0.285, 0.330), (-0.02, 0.250, 0.450), (-0.05, 0.215, 0.520)]
         rs = [0.036, 0.035, 0.031, 0.026, 0.019, 0.011, 0.003]
         if not full:
-            path, rs = [path[i] for i in (0, 2, 4, 6)], [0.040, 0.034, 0.022, 0.003]
+            path, rs = [path[i] for i in (1, 2, 4, 6)], [0.040, 0.034, 0.024, 0.003]
         path = [root + lean @ Vector((x, s * y * spread, z)) for x, y, z in path]
         first = len(m.bm.faces)
         m.sweep(path, rs, "matte", HORN, sides=8 if full else 3)
@@ -87,38 +87,36 @@ def cow(full, poll=(1.00, 0, 1.27), pitch=0.88, step=0.07, pied=None, points=0.6
         axis = lean @ Vector((-0.25, s * 1.0, -0.32))
         e = placed(ear, tuple(at((0.005, s * 0.095, -0.030)) + axis.normalized() * 0.09), frame(axis, (1, 0, 0.6)))
         c = at((0, s * 0.18, 0))
-        skin(m, e, c - Vector((0.2, 0.2, 0.25)), c + Vector((0.2, 0.2, 0.2)), 0.008 if full else 0.012, 70 if full else 10, "body", shade(0xffffff, points + 0.1))
+        skin(m, e, c - Vector((0.2, 0.2, 0.25)), c + Vector((0.2, 0.2, 0.2)), 0.008 if full else 0.012, 70 if full else 6, "body", shade(0xffffff, points + 0.1))
         if full:
             egg(m, at((0.115, s * 0.086, -0.012)), (0.020, 0.012, 0.016), "matte", 0x120d0a, turn=(0, pitch, 0), sides=8, rings=4)
             egg(m, at((0.372, s * 0.030, -0.030)), (0.014, 0.012, 0.010), "matte", 0x0f0b0a, turn=(0, pitch, 0), sides=6, rings=3)
     tail = [(-0.835, 0, 1.165), (-0.905, 0.005, 1.10), (-0.925, 0.015, 0.90), (-0.905, 0.030, 0.66), (-0.890, 0.035, 0.52)]
-    m.sweep(tail if full else tail[::2], [0.034, 0.028, 0.021, 0.016, 0.015] if full else [0.036, 0.022, 0.018], "body", shade(0xffffff, 0.8), sides=6 if full else 3)
+    m.sweep(tail if full else tail[::3], [0.034, 0.028, 0.021, 0.016, 0.015] if full else [0.036, 0.022], "body", shade(0xffffff, 0.8), sides=6 if full else 3)
     brush = limb([(-0.890, 0.035, 0.54), (-0.888, 0.038, 0.42), (-0.880, 0.040, 0.29)], [0.016, 0.034, 0.010], 0.02)
-    skin(m, brush, (-1.0, -0.05, 0.22), (-0.8, 0.12, 0.60), 0.008 if full else 0.012, 80 if full else 12, "matte", 0x211a16)
+    skin(m, brush, (-1.0, -0.05, 0.22), (-0.8, 0.12, 0.60), 0.008 if full else 0.012, 80 if full else 8, "matte", 0x211a16)
     if udder:
         bag = join(0.03, ball((-0.40, 0, 0.645), (0.140, 0.110, 0.075)), *([mirrored(cone((x, 0.045, 0.60), (x, 0.050, 0.540), 0.017, 0.012)) for x in (-0.45, -0.35)] if full else []))
-        skin(m, bag, (-0.6, -0.15, 0.5), (-0.2, 0.15, 0.75), 0.008 if full else 0.02, 130 if full else 16, "matte", lambda p, n: shade(0xb08a76, 0.9 + 0.15 * grain(p, 0.05)), hide=trunk)
+        skin(m, bag, (-0.6, -0.15, 0.5), (-0.2, 0.15, 0.75), 0.008 if full else 0.02, 130 if full else 10, "matte", lambda p, n: shade(0xb08a76, 0.9 + 0.15 * grain(p, 0.05)), hide=trunk)
     return m
 
 
 def far_cow(poll=(1.00, 0, 1.27), pitch=0.88, pied=False, points=0.62, spread=1.0):
+    """The outline in some forty triangles: trunk, neck and head in one, four legs and the horns."""
     m = Kit()
     poll = Vector(poll)
-    ring = lambda x, z, b, h: [(x, 0, z + h), (x, b, z + h * 0.25), (x, b * 0.75, z - h), (x, -b * 0.75, z - h), (x, -b, z + h * 0.25)]
-    rows = [(-0.86, 1.03, 0.13, 0.17), (-0.55, 0.95, 0.27, 0.31), (0.05, 0.92, 0.30, 0.34), (0.42, 1.00, 0.24, 0.36), (0.66, 0.98, 0.12, 0.20)]
-    for i, (a, b) in enumerate(zip(rows, rows[1:])):
-        m.loft([ring(*a), ring(*b)], "matte" if pied and i == 3 else "body", 0xd9d0c0 if pied and i == 3 else shade(0xffffff, 0.92), caps=False)
-    m.face(ring(*rows[0])[::-1], "body", shade(0xffffff, 0.75))
-    m.face(ring(*rows[-1]), "body", shade(0xffffff, 0.8))
-    for x, y in [(0.50, 0.13), (0.40, -0.13), (-0.70, 0.13), (-0.58, -0.13)]:
-        m.tube((x * 0.92, y, 0.75), (x, y, 0.0), 0.075, "matte" if pied else "body", 0xb9b0a2 if pied else shade(0xffffff, points), sides=3, r2=0.045, caps=False)
-    turn = Euler((0, pitch, 0)).to_matrix()
-    end = poll + turn @ Vector((0.38, 0, -0.05))
-    m.tube((0.45, 0, 1.08), poll - Vector((0, 0, 0.05)), 0.20, "body", shade(0xffffff, 0.88), sides=4, r2=0.11, caps=False)
-    m.tube(poll - Vector((0.06, 0, 0.02)), end, 0.115, "body", shade(0xffffff, points), sides=4, r2=0.065)
+    ring = lambda x, z, b, h: [(x, 0, z + h), (x, b, z), (x, 0, z - h), (x, -b, z)]
+    pipe(m, [[(-0.92, 0, 1.06)], ring(-0.62, 0.95, 0.32, 0.35), ring(0.48, 0.99, 0.27, 0.38)], "body", [shade(0xffffff, 0.80), shade(0xffffff, 0.90)])
+    end = poll + Euler((0, pitch, 0)).to_matrix() @ Vector((0.40, 0, -0.05))
+    if pied:
+        rod(m, [(0.30, 0, 1.00), tuple(poll - Vector((0.05, 0, 0.04)))], [0.33, 0.13], "matte", 0xd2c9ba)
+        rod(m, [tuple(poll - Vector((0.05, 0, 0.04))), end], [0.14, 0.07], "body", shade(0xffffff, points))
+    else:
+        rod(m, [(0.42, 0, 1.04), tuple(poll - Vector((0.03, 0, 0.04))), end], [0.27, 0.13, 0.07], "body", [shade(0xffffff, 0.88), shade(0xffffff, points)])
+    for x, y in [(0.50, 0.13), (0.38, -0.13), (-0.72, 0.13), (-0.58, -0.13)]:
+        flat(m, [(x - 0.085, y, 0.72), (x + 0.085, y, 0.72), (x, y * 1.05, 0.0)], "matte" if pied else "body", 0xb9b0a2 if pied else shade(0xffffff, points))
     lean = Euler((0, pitch * 0.28, 0)).to_matrix()
     for s in (1, -1):
-        p = [poll + lean @ Vector((x, s * y * spread, z)) for x, y, z in [(0, 0.05, 0.0), (0.02, 0.29, 0.10), (0.05, 0.30, 0.17), (-0.05, 0.27, 0.50)]]
-        m.face([p[0], p[1], p[2]], "matte", HORN, both=True)
-        m.face([p[1], p[3], p[2]], "matte", HORN, both=True)
+        p = [poll + lean @ Vector((x, s * y * spread, z)) for x, y, z in [(0, 0.04, 0.0), (0.03, 0.31, 0.14), (-0.05, 0.25, 0.50)]]
+        flat(m, p, "matte", HORN)
     return m

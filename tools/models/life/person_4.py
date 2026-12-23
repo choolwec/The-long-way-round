@@ -49,7 +49,20 @@ def youth(full):
     return scaled(m, 0.975)
 
 
+def plain():
+    p = Pose(wide=0.172, stride=0.85, arms=1.05, hip=0.084)
+    rows = [(0.90, -0.004, 0, 0.128, 0.168), (1.18, 0.002, 0, 0.124, 0.160), (1.37, -0.012, 0, 0.108, 0.156), (1.462, -0.024, 0, 0.068, 0.070)]
+    m = sketch(p, TONE, HAIR, rows, 0.84, JEANS, 0xc9c5ba, sleeve_r=0.066, tall=0.018)
+    pipe(m, [oval((-0.195, 0, z), a, b, 6, math.pi / 6) for z, a, b in [(1.03, 0.075, 0.130), (1.30, 0.085, 0.145), (1.43, 0.055, 0.095)]], "matte", PACK, (True, True))
+    m.box((-0.272, 0, 1.145), (0.075, 0.21, 0.19), "matte", TRIM)
+    for s in (1, -1):
+        way = [(-0.09, 1.478), (0.050, 1.460), (0.120, 1.34), (0.140, 1.12)]
+        for (x0, z0), (x1, z1) in zip(way, way[1:]):
+            m.face([(x0, s * 0.095 - 0.024, z0), (x1, s * 0.095 - 0.024, z1), (x1, s * 0.095 + 0.024, z1), (x0, s * 0.095 + 0.024, z0)], "matte", PACK)
+    return scaled(m, 0.975)
+
+
 if __name__ == "__main__":
-    f = far([(0.90, 0.12, 0.155), (1.30, 0.12, 0.165), (1.45, 0.07, 0.15)], JEANS, TONE, HAIR)
-    f.box((-0.20, 0, 1.23), (0.15, 0.28, 0.40), "matte", PACK)
-    save("life", "person_4", close=youth(True).occlude(0.45, reach=0.30), near=youth(False).occlude(0.42, reach=0.30), smooth=70, far=scaled(f, 0.975))
+    f = far([(0.90, 0.12, 0.155), (1.45, 0.095, 0.155)], JEANS, TONE, HAIR)
+    pipe(f, [[(-0.28, -0.13, z), (-0.28, 0.13, z), (-0.10, 0.13, z), (-0.10, -0.13, z)] for z in (1.03, 1.42)], "matte", PACK)
+    save("life", "person_4", close=youth(True).occlude(0.45, reach=0.30), near=plain().occlude(0.42, reach=0.30), smooth=70, far=scaled(f, 0.975))
