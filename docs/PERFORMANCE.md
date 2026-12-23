@@ -186,3 +186,7 @@ The final pass went from 1.7 to 1.4 ms. The resolve pass did not change (2.8 to 
 The main drawing pass ("scene") takes about 1 ms longer (6.2 to 7.1 ms, high, busy city). That outweighs the 0.3 ms saved in the final pass. The worst frame is 24 to 34 ms, or 86 ms when the town adds streets.
 
 So the default stays at 720 lines, and the busy city needs about 1 ms back before this is packaged: in the busy city, high at 4x, high at night and both rain views are now under 60. Look first at the ground shader, then at the small things in yards and plots. It has not been measured which of them costs the most.
+
+**First saving, version 2.3.0** (commit f6407be, counted in the cloud and not yet timed on the laptop). Worn borders end at 1 km, small yard things at 2 km, and beds and borders throw no shadow. In five views of the busy city, triangles fell by 4 to 6 percent (high: 2.74 to 2.64 million) and draws by 6 to 10 percent (high: 2,019 to 1,892), and pictures looked the same.
+
+Merge by merge on the laptop (busy city, one run of 5 s a view, so 0.3 ms may be chance), the main drawing pass, high / street: before the merges 6.5 / 5.9 ms; with the first towers and yards 7.0 / 6.3; with homes 7.1 / 6.6; with the ground 7.0 / not measured. So the ground shader is not the cause.
