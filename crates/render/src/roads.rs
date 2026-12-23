@@ -754,7 +754,7 @@ impl Maker<'_> {
         }
     }
     fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
-        if self.prop(out, true, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
+        if self.prop(out, false, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
             out.lamps.push(foot + (arm * 1.5).extend(h));
             return;
         }

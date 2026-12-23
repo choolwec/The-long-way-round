@@ -24,5 +24,17 @@ def bin(slats, sides):
     return m.occlude().paint(lambda p, n, c, k: shade(c, 0.78 + 0.22 * min(1, p.z / 0.3)))
 
 
-far = Kit().lathe([(0.25, 0), (0.25, 0.82), (0, 0.82)], "matte", shade(GREEN, 0.75), sides=6).lathe([(0.28, 0.98), (0, 1.09)], "matte", GREEN, sides=6)
-save("street", "litter_bin", close=bin(24, 24), near=bin(9, 9), far=far)
+def near():
+    m = Kit()
+    m.lathe([(0.25, 0.07), (0.255, 0.75)], "matte", shade(GREEN, 0.72), sides=7)
+    m.lathe([(0.272, 0.75), (0.272, 0.815)], "metal", STEEL, sides=7)
+    m.lathe([(0.272, 0.815), (0, 0.77)], "matte", DARK, sides=7)
+    for i in range(3):
+        a = i / 3 * math.tau + 0.5
+        m.tube((0.225 * math.cos(a), 0.225 * math.sin(a), 0.8), (0.225 * math.cos(a), 0.225 * math.sin(a), 1.0), 0.016, "metal", STEEL, sides=3, caps=False)
+    m.lathe([(0.29, 0.99), (0.2, 1.07), (0, 1.09)], "matte", GREEN, sides=7)
+    return m.occlude(0.5).paint(lambda p, n, c, k: shade(c, 0.85 + 0.15 * min(1, p.z / 0.3)))
+
+
+far = Kit().lathe([(0.25, 0.05), (0.26, 0.82)], "matte", shade(GREEN, 0.7), sides=5).lathe([(0.28, 0.98), (0, 1.09)], "matte", GREEN, sides=5)
+save("street", "litter_bin", close=bin(24, 24), near=near(), far=far)
