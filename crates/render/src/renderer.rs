@@ -80,6 +80,7 @@ struct Globals {
     jitter: Vec4,
     misc: Vec4,
     look: Vec4,
+    fine: Vec4,
 }
 
 /// The yards of one chunk, gathered.
@@ -172,6 +173,7 @@ pub struct Renderer {
     bind0: BindGroup,
     layout0: BindGroupLayout,
     noise: TextureView,
+    grit: TextureView,
     wrap: Sampler,
     clampy: Sampler,
     cmp: Sampler,
@@ -290,6 +292,7 @@ impl Renderer {
                 entry(3, both, BindingType::Sampler(SamplerBindingType::Filtering)),
                 entry(4, both, tex(false, TextureViewDimension::D2)),
                 entry(5, ShaderStages::VERTEX, BindingType::Buffer { ty: BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }),
+                entry(6, ShaderStages::FRAGMENT, tex(false, TextureViewDimension::D2)),
             ],
         });
         let shadow_layout = d.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("shadow"), entries: &[entry(0, ShaderStages::FRAGMENT, tex(true, TextureViewDimension::D2Array)), entry(1, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Comparison))] });
@@ -298,10 +301,10 @@ impl Renderer {
         let sampler = |mode, compare| d.create_sampler(&SamplerDescriptor { address_mode_u: mode, address_mode_v: mode, mag_filter: FilterMode::Linear, min_filter: FilterMode::Linear, mipmap_filter: MipmapFilterMode::Linear, compare, ..Default::default() });
         let (wrap, clampy, cmp) = (sampler(AddressMode::Repeat, None), sampler(AddressMode::ClampToEdge, None), sampler(AddressMode::ClampToEdge, Some(CompareFunction::LessEqual)));
         let globals = d.create_buffer(&BufferDescriptor { label: Some("globals"), size: size_of::<Globals>() as u64, usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST, mapped_at_creation: false });
-        let noise = noise(d, &queue);
+        let (noise, grit) = (noise(d, &queue), grit(d, &queue));
         let zone_tex = d.create_texture(&TextureDescriptor { label: Some("zones"), size: Extent3d { width: 60, height: 60, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format: TextureFormat::Rgba8Unorm, usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST, view_formats: &[] });
         let lane_col = Bag::new(d, BufferUsages::STORAGE, 1 << 18);
-        let bind0 = Self::shared(d, &layout0, &globals, &noise, &wrap, &clampy, &zone_tex, &lane_col);
+        let bind0 = Self::shared(d, &layout0, &globals, [&noise, &grit], &wrap, &clampy, &zone_tex, &lane_col);
         let shadow_pick = [0u32, 1].map(|k| {
             let b = fixed(d, &queue, BufferUsages::UNIFORM, &[[k, 0, 0, 0]]);
             d.create_bind_group(&BindGroupDescriptor { label: None, layout: &pick_layout, entries: &[BindGroupEntry { binding: 0, resource: b.buf.as_entire_binding() }] })
@@ -407,21 +410,22 @@ impl Renderer {
         let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
         let (apron, water) = (pair(), pair());
         let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
-        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), only: None, device, queue }
+        Self { pipes, globals, bind0, layout0, noise, grit, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), only: None, device, queue }
     }
     #[allow(clippy::too_many_arguments)]
-    fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: &TextureView, wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
+    fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: [&TextureView; 2], wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
         let z = zones.create_view(&Default::default());
         d.create_bind_group(&BindGroupDescriptor {
             label: Some("shared"),
             layout: l,
             entries: &[
                 BindGroupEntry { binding: 0, resource: g.as_entire_binding() },
-                BindGroupEntry { binding: 1, resource: BindingResource::TextureView(noise) },
+                BindGroupEntry { binding: 1, resource: BindingResource::TextureView(noise[0]) },
                 BindGroupEntry { binding: 2, resource: BindingResource::Sampler(wrap) },
                 BindGroupEntry { binding: 3, resource: BindingResource::Sampler(clampy) },
                 BindGroupEntry { binding: 4, resource: BindingResource::TextureView(&z) },
                 BindGroupEntry { binding: 5, resource: lanes.buf.as_entire_binding() },
+                BindGroupEntry { binding: 6, resource: BindingResource::TextureView(noise[1]) },
             ],
         })
     }
@@ -728,7 +732,7 @@ impl Renderer {
     /// Colour per lane, then per connector, as 0xAABBGGRR; alpha 0 hides it.
     pub fn set_lane_colours(&mut self, c: &[u32]) {
         if !c.is_empty() && self.lane_col.set(&self.device, &self.queue, c) {
-            self.bind0 = Self::shared(&self.device, &self.layout0, &self.globals, &self.noise, &self.wrap, &self.clampy, &self.zone_tex, &self.lane_col);
+            self.bind0 = Self::shared(&self.device, &self.layout0, &self.globals, [&self.noise, &self.grit], &self.wrap, &self.clampy, &self.zone_tex, &self.lane_col);
         }
     }
     /// Colour per area cell for the ground overlay.
@@ -794,6 +798,7 @@ impl Renderer {
             self.far_shadow = Some((l.dir, far_at.truncate(), light_at(far_at, far_r)));
         }
         let far_m = self.far_shadow.map_or(near_m, |f| f.2);
+        let reach = self.quality.reach;
         let g = Globals {
             view_proj: vp,
             inv_view_proj: still.inverse(),
@@ -810,6 +815,7 @@ impl Renderer {
             jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
             misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
             look: cam.forward().extend(view.weather.y),
+            fine: Vec4::new(self.fine() as u32 as f32, reach, 0.0, 0.0),
         };
         self.prev = still;
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
@@ -840,7 +846,6 @@ impl Renderer {
         let planes = frustum(&still);
         let seen: Vec<(usize, f32)> = self.chunks.iter().enumerate().filter(|(_, c)| visible(&planes, c.lo, c.hi)).map(|(i, c)| (i, gap(eye, c.lo + vec3(60.0, 60.0, 0.0), c.hi - vec3(60.0, 60.0, 0.0)))).collect();
         // Props and detailed trees near the camera are sorted one by one, which a whole chunk cannot be.
-        let reach = self.quality.reach;
         let mut local: Vec<(usize, usize, usize, std::ops::Range<u32>)> = vec![];
         let mut by: std::collections::BTreeMap<(usize, usize, usize), Vec<Inst>> = Default::default();
         for (c, _) in seen.iter().filter(|x| x.1 < 190.0 * reach) {
@@ -1037,6 +1042,12 @@ impl Renderer {
         self.flip ^= 1;
         self.fresh = false;
         self.counts = n;
+    }
+    /// Whether surfaces are drawn with their fine parts. They go with the detailed models, and with ambient occlusion, which
+    /// is what the watch over frame times gives up first when a smaller picture was not enough.
+    fn fine(&self) -> bool {
+        let kit = assets::kit();
+        self.quality.occlusion && !(kit.props.is_empty() && kit.models.iter().all(|m| m.is_empty()))
     }
     /// Forget the past picture, after a jump of the camera.
     pub fn cut(&mut self) {

@@ -47,40 +47,65 @@ pub fn target(d: &wgpu::Device, w: u32, h: u32, format: wgpu::TextureFormat) -> 
     t.create_view(&Default::default())
 }
 
+const S: usize = 512;
+/// Smooth noise that repeats after `period` squares each way.
+fn value(seed: u64, x: f32, y: f32, period: [i64; 2]) -> f32 {
+    let (xi, yi) = (x.floor() as i64, y.floor() as i64);
+    let (fx, fy) = (x - xi as f32, y - yi as f32);
+    let s = |t: f32| t * t * (3.0 - 2.0 * t);
+    let at = |i: i64, j: i64| lwr_core::rng::unit(lwr_core::hash3(seed, i.rem_euclid(period[0]) as u64, j.rem_euclid(period[1]) as u64));
+    let a = at(xi, yi) + (at(xi + 1, yi) - at(xi, yi)) * s(fx);
+    let b = at(xi, yi + 1) + (at(xi + 1, yi + 1) - at(xi, yi + 1)) * s(fx);
+    a + (b - a) * s(fy)
+}
+/// Several sizes of noise on top of each other, stretched towards the full range. `x` and `y` run from 0 to 1.
+fn layers(seed: u64, x: f32, y: f32, base: [i64; 2], count: u32) -> f32 {
+    let (mut s, mut a, mut p, mut w) = (0.0, 0.5, base, 0.0);
+    for o in 0..count {
+        s += value(seed + o as u64, x * p[0] as f32, y * p[1] as f32, p) * a;
+        w += a;
+        a *= 0.6;
+        p = p.map(|v| v * 2);
+    }
+    (((s / w) - 0.5) * 1.7 + 0.5).clamp(0.0, 1.0)
+}
+/// Distance to the nearest of scattered points, one to a square, and to the second nearest.
+fn cells(seed: u64, x: f32, y: f32, period: i64) -> (f32, f32) {
+    let (xi, yi) = (x.floor() as i64, y.floor() as i64);
+    let (mut a, mut b) = (9.0f32, 9.0f32);
+    for j in -1..=1 {
+        for i in -1..=1 {
+            let h = lwr_core::hash3(seed, (xi + i).rem_euclid(period) as u64, (yi + j).rem_euclid(period) as u64);
+            let p = ((xi + i) as f32 + lwr_core::rng::unit(h), (yi + j) as f32 + lwr_core::rng::unit(lwr_core::hash2(h, 1)));
+            let d = (p.0 - x).hypot(p.1 - y);
+            (a, b) = if d < a { (d, a) } else { (a, b.min(d)) };
+        }
+    }
+    (a, b)
+}
+
 /// Tiling noise in four channels with a full set of smaller copies.
 pub fn noise(d: &wgpu::Device, q: &wgpu::Queue) -> wgpu::TextureView {
+    pattern(d, q, "noise", |x, y| [layers(1, x, y, [8; 2], 6), layers(20, x, y, [6; 2], 5), layers(40, x, y, [4; 2], 6), layers(60, x, y, [16; 2], 4)])
+}
+/// Finer patterns for surfaces near the camera: grain, cracks, streaks that run along y, and tufts or pebbles.
+pub fn grit(d: &wgpu::Device, q: &wgpu::Queue) -> wgpu::TextureView {
+    pattern(d, q, "grit", |x, y| {
+        let grain = (value(81, x * 256.0, y * 256.0, [256; 2]) * 0.6 + value(82, x * 128.0, y * 128.0, [128; 2]) * 0.4 - 0.5) * 1.5 + 0.5;
+        let bend = |s: u64| (layers(s, x, y, [12; 2], 4) - 0.5) * 0.9;
+        let (a, b) = cells(90, x * 9.0 + bend(91), y * 9.0 + bend(95), 9);
+        // Cracks come and go along their way.
+        let crack = (1.0 - (b - a) / 0.045).clamp(0.0, 1.0) * ((layers(99, x, y, [7; 2], 3) - 0.35) * 3.0).clamp(0.0, 1.0);
+        let (c, _) = cells(110, x * 44.0, y * 44.0, 44);
+        [grain, crack, layers(120, x, y, [28, 2], 4), 1.0 - c]
+    })
+}
+fn pattern(d: &wgpu::Device, q: &wgpu::Queue, name: &str, f: impl Fn(f32, f32) -> [f32; 4] + Sync) -> wgpu::TextureView {
     use rayon::prelude::*;
-    const S: usize = 512;
-    let value = |seed: u64, x: f32, y: f32, period: i64| -> f32 {
-        let (xi, yi) = (x.floor() as i64, y.floor() as i64);
-        let (fx, fy) = (x - xi as f32, y - yi as f32);
-        let s = |t: f32| t * t * (3.0 - 2.0 * t);
-        let at = |i: i64, j: i64| lwr_core::rng::unit(lwr_core::hash3(seed, i.rem_euclid(period) as u64, j.rem_euclid(period) as u64));
-        let a = at(xi, yi) + (at(xi + 1, yi) - at(xi, yi)) * s(fx);
-        let b = at(xi, yi + 1) + (at(xi + 1, yi + 1) - at(xi, yi + 1)) * s(fx);
-        a + (b - a) * s(fy)
-    };
-    let mut px: Vec<[f32; 4]> = (0..S * S)
-        .into_par_iter()
-        .map(|k| {
-            let (x, y) = ((k % S) as f32 / S as f32, (k / S) as f32 / S as f32);
-            let f = |seed: u64, base: i64, oct: u32| {
-                let (mut s, mut a, mut p, mut w) = (0.0, 0.5, base, 0.0);
-                for o in 0..oct {
-                    s += value(seed + o as u64, x * p as f32, y * p as f32, p) * a;
-                    w += a;
-                    a *= 0.6;
-                    p *= 2;
-                }
-                // Stretch towards the full range.
-                (((s / w) - 0.5) * 1.7 + 0.5).clamp(0.0, 1.0)
-            };
-            [f(1, 8, 6), f(20, 6, 5), f(40, 4, 6), f(60, 16, 4)]
-        })
-        .collect();
+    let mut px: Vec<[f32; 4]> = (0..S * S).into_par_iter().map(|k| f((k % S) as f32 / S as f32, (k / S) as f32 / S as f32).map(|v| v.clamp(0.0, 1.0))).collect();
     let levels = 10;
     let t = d.create_texture(&wgpu::TextureDescriptor {
-        label: Some("noise"),
+        label: Some(name),
         size: wgpu::Extent3d { width: S as u32, height: S as u32, depth_or_array_layers: 1 },
         mip_level_count: levels,
         sample_count: 1,

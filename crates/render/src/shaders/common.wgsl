@@ -14,6 +14,7 @@ struct Globals {
     jitter: vec4f,    // this frame's offset in internal pixels, output size
     misc: vec4f,      // overlay strength, area overlay strength, shadow reach near, far
     look: vec4f,      // forward, rain
+    fine: vec4f,      // 1 with the fine parts of surfaces, reach
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 @group(0) @binding(1) var noise_tex: texture_2d<f32>;
@@ -21,6 +22,7 @@ struct Globals {
 @group(0) @binding(3) var clampy: sampler;
 @group(0) @binding(4) var zone_tex: texture_2d<f32>;
 @group(0) @binding(5) var<storage, read> lane_col: array<u32>;
+@group(0) @binding(6) var grit_tex: texture_2d<f32>;
 @group(1) @binding(0) var shadow_tex: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_cmp: sampler_comparison;
 
@@ -70,11 +72,20 @@ fn light(p: vec3f, s: Surf) -> vec3f {
         let f = 0.04 + 0.5 * s.metal + (0.96 - 0.5 * s.metal) * pow(1.0 - max(dot(v, s.n), 0.0), 5.0);
         let h = normalize(v + G.sun.xyz);
         let spec = pow(max(dot(s.n, h), 0.0), 16.0 + s.gloss * 240.0) * (0.3 + s.gloss * 2.2);
-        c += (sky(vec3f(r.xy, abs(r.z))) * s.gloss + G.sun_col.rgb * G.sun.w * spec * sh * ndl) * f;
+        c += (mirror(r) * s.gloss + G.sun_col.rgb * G.sun.w * spec * sh * ndl) * f;
     }
     c += s.glow;
     return haze(p, c);
 }
+// What a shiny thing mirrors: the sky, or the street below it.
+fn mirror(r: vec3f) -> vec3f {
+    if (G.fine.x < 0.5) { return sky(vec3f(r.xy, abs(r.z))); }
+    let street = G.ground.rgb * 0.16 + G.horizon.rgb * 0.24 + G.zenith.rgb * 0.08;
+    return mix(street, sky(vec3f(r.xy, max(r.z, 0.0))), smoothstep(-0.16, 0.10, r.z));
+}
+// Patterns for near by, repeating every `s` metres. `foot` is how much ground a pixel covers. Safe inside any branch.
+fn grit(p: vec2f, s: f32, foot: f32) -> vec4f { return textureSampleLevel(grit_tex, wrap, p / s, log2(foot * 512.0 / s)); }
+fn broad(p: vec2f, s: f32, foot: f32) -> vec4f { return textureSampleLevel(noise_tex, wrap, p / s, log2(foot * 512.0 / s)); }
 fn haze(p: vec3f, c: vec3f) -> vec3f {
     let to = p - G.cam.xyz;
     let dist = length(to);
