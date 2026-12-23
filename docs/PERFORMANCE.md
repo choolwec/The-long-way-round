@@ -85,3 +85,28 @@ Not measured yet: battery power, and speed and memory after 30 minutes.
 At half the drawing size the scene pass falls from 9.9 to 7.2 ms high up and from 9.0 to 6.1 ms in a street, so shapes cost more than pixels. The most triangles are in distant trees, then in vehicles (`TALLY=1` with `play … shot:x` lists them). The agents were asked for lighter middle and far versions, and for cheaper shaders.
 
 Memory with the drafts in, `twenty-years-busy.lwr` after 25 s: 977 MB in use, 866 MB of its own. All 83 tests pass, the five saved cities open, and 1,500 steps of random input (`two-years.lwr`) found no fault.
+
+## 23/12/2026, lighter models from all nine jobs and cheaper shaders
+
+Vulkan, mains power, 4 s for each part. All 83 tests pass. The scene pass in the busy city at night fell from 8.2 to 6.4 ms high up and from 7.7 to 5.8 ms in a street.
+
+| Part | two-years: frames a second | median / 95th / worst, ms | twenty-years-busy: frames a second | median / 95th / worst, ms | Most triangles |
+|---|---|---|---|---|---|
+| high | 69 | 14.1 / 18.0 / 23.9 | 65 | 15.1 / 17.4 / 28.0 | 3,934,520 |
+| street | 68 | 14.6 / 16.0 / 20.5 | 66 | 15.0 / 16.8 / 27.6 | 2,804,286 |
+| high, 4x | 69 | 14.4 / 16.7 / 26.8 | 63 | 15.7 / 18.8 / 22.7 | 3,937,076 |
+| street, 4x | 68 | 14.6 / 16.3 / 17.7 | 65 | 15.3 / 17.2 / 32.0 | 3,051,886 |
+| high, night | 66 | 14.9 / 17.8 / 27.1 | 62 | 15.8 / 19.3 / 30.8 | 4,381,899 |
+| street, night | 66 | 15.1 / 16.5 / 28.0 | 64 | 15.4 / 17.4 / 27.7 | 3,070,980 |
+| high, rain | 66 | 14.5 / 19.1 / 23.4 | 65 | 15.1 / 18.1 / 30.6 | 3,936,380 |
+| street, rain | 67 | 14.9 / 16.4 / 26.1 | 66 | 15.2 / 16.8 / 18.7 | 2,838,590 |
+| high, Balanced | 64 | 15.5 / 18.3 / 28.1 | 61 | 16.2 / 19.4 / 28.4 | 3,938,542 |
+| street, Balanced | 64 | 15.3 / 17.9 / 26.9 | 62 | 15.9 / 18.1 / 26.0 | 2,696,690 |
+| high, Look first | 61 | 16.2 / 18.4 / 32.2 | 58 | 17.0 / 20.4 / 28.9 | 3,925,749 |
+| street, Look first | 60 | 16.6 / 18.6 / 21.1 | 59 | 16.9 / 19.0 / 30.3 | 2,903,552 |
+| high, no shadows | 83 | 12.0 / 13.3 / 24.3 | 80 | 12.3 / 13.9 / 20.0 | 1,374,768 |
+| street, no shadows | 83 | 11.9 / 13.6 / 24.4 | 84 | 11.9 / 13.3 / 23.3 | 1,344,048 |
+| high, no occlusion | 75 | 13.1 / 14.7 / 26.0 | 70 | 14.0 / 17.2 / 25.0 | 3,927,009 |
+| street, no occlusion | 80 | 12.4 / 13.9 / 23.9 | 76 | 12.9 / 14.9 / 24.2 | 2,704,549 |
+| high, night, half size | 77 | 12.3 / 13.9 / 130.3 | 74 | 13.1 / 15.5 / 83.0 | 4,362,030 |
+| street, night, half size | 81 | 12.2 / 13.6 / 23.8 | 79 | 12.5 / 14.2 / 21.3 | 2,919,184 |
