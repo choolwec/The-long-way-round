@@ -40,7 +40,7 @@ def paints(green, deep, light):
     return colours
 
 
-def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), parts=5, size=1.12, **how):
+def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 480), sides=5, swell=1.35, tone=1.38, **how):
     clumps, limbs, trunk = plan(seed, pads, **how)
     green, deep, light = look
     colours = paints(*look)
@@ -52,14 +52,14 @@ def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), part
     close.occlude(0.42, reach=1.0, rays=20)
     near = Tree()
     wood(near, limbs, seed, (5, 3), least=0.03, skip=3)
-    near.cores(clumps, 0.74, mix(deep, green, 0.6), sides=6, rings=3, rnd=r(1), low=0.4, lumps=1.2)
-    near.occlude(0.42, reach=1.0, rays=20)
-    near.dress(clumps, sprays[1], 0.45, 0.25, colours, r(3), fan=1, plain=0.8, lift=0.2, droop=0.04, under=0.25, bury=0.78)
+    near.cores(clumps, 0.76, mix(deep, green, 0.85), sides=6, rings=2, rnd=r(1), low=0.4, lumps=1.2)
+    near.occlude(0.32, reach=1.0, rays=20)
+    near.dress(clumps, sprays[1], 0.53, 0.3, colours, r(3), fan=1, plain=0.8, lift=0.2, droop=0.04, under=0.25, bury=0.78)
     far = Tree()
-    for g in groups(clumps, parts):
-        shell(far, near, clumps, g, 5, (52, 90), col=0.95, fit=0.9, rough=0.25, size=size)
-    fringe(far, 5, 0.9, 0.55, lambda *a: [shade(c, 0.75) for c in colours(*a)], r(4))
-    far.limb([(0, 0, -0.15), limbs[0][0][4], limbs[0][0][-1] + UP * 0.25], [0.2, 0.14, 0.07], shade(BARK, 0.8), sides=3, tip=False)
+    # One open cone for each pad.
+    for i in range(len(clumps)):
+        shell(far, near, clumps, [i], sides, (102,), col=tone, size=swell, turn=i * 1.3, lid=False, drop=0.2)
+    far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.7], [0.2, 0.09], shade(BARK, 0.8), sides=3, tip=False)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 
