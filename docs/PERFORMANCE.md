@@ -146,3 +146,16 @@ All parts again with the final changes, 5 s each:
 | street, no occlusion | 77 | 12.9 / 14.2 / 15.3 / 25.3 | 76 | 13.0 / 14.5 / 16.8 / 23.3 |
 | high, night, half size | 76 | 12.9 / 14.2 / 17.5 / 24.6 | 74 | 13.3 / 16.4 / 18.7 / 25.1 |
 | street, night, half size | 78 | 12.6 / 14.3 / 15.8 / 25.4 | 79 | 12.6 / 13.9 / 15.6 / 23.9 |
+
+## 23/12/2026, 30 minutes without a break (version 2.2.0)
+
+`twenty-years-busy.lwr` at 4x, mains power, 15 minutes high up and then 15 minutes in a street.
+
+| | Frames a second | median / 95th / 99th / worst, ms |
+|---|---|---|
+| high, 4x | 62 | 15.8 / 18.2 / 22.0 / 85.4 |
+| street, 4x | 66 | 15.0 / 17.7 / 21.1 / 77.4 |
+
+These are the same as in runs of 5 s, so heat does not slow it down. Memory: 950 MB in use after one minute and 954 MB near the end; private memory 853 and 867 MB. The longest frames come when streets are added.
+
+Not measured yet: on battery.

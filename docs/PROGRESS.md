@@ -1,5 +1,5 @@
 # Progress
-Version 2.1.0 is finished and on `main`. The next step is in `HANDOVER.md`: test and optimise it on the laptop.
+Version 2.2.0, with detailed models, is built and measured on the laptop. What is left: the owner's own checks and an hour of play (`HANDOVER.md`, steps 4 and 7).
 
 - [x] Toolchain: Linux dev, Windows cross-build, software rendering
 - [x] Specs (docs/specs)
