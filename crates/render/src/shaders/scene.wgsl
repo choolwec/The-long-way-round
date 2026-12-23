@@ -276,7 +276,7 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
         var stone = srgb(vec3f(0.49, 0.475, 0.45)) * (0.80 + a.r * 0.34) * (1.0 + (hash21(floor(p * 0.2)) - 0.5) * 0.14) * (1.0 - seam * 0.35) * (1.0 + (grain - 0.5) * 0.4);
         stone = mix(stone, srgb(vec3f(0.30, 0.34, 0.20)), seam * smoothstep(0.5, 0.75, a.b) * mid * 0.6);
         stone = mix(stone, red * 0.95, 0.24 * smoothstep(0.5, 0.75, a.b * 0.5 + b.g * 0.5));
-        let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * (0.8 + 0.4 * grain), clamp(soil * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5, 0.0, 1.0));
+        let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * vec3f(0.78, 0.80, 0.88) * (0.8 + 0.4 * grain), clamp(soil * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5, 0.0, 1.0));
         s.albedo = mix(s.albedo, mix(weeds, stone, paved), core * 0.94);
         s.gloss = wet * 0.7 * core * paved * smoothstep(0.52, 0.60, a.b * 0.6 + a.g * 0.4);
     }

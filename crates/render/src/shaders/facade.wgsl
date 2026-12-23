@@ -444,7 +444,7 @@ fn fine_front(i: VOut) -> Surf {
             // The edge of each floor shows as a line, with a shadow under it.
             s.albedo *= 1.0 - 0.22 * pane(f, vec2f(-9.0, -0.09), vec2f(99.0, 0.06), w);
             kind = 1; lo = vec2f(0.25, 0.32) * size; hi = vec2f(0.78, 0.78) * size; bars = 2.0;
-            if (abs(i.ln.x) > 0.7 && (u32(cell.x) & 1u) == 0u) {
+            if (abs(i.ln.x) > 0.7 && (u32(cell.x) & 1u) == 0u && z - f.y + 2.7 < tall) {
                 // A balcony sunk into the wall: its back wall holds the window.
                 let a = vec2f(0.06, 0.03) * size;
                 let b = vec2f(0.94, 0.90) * size;
@@ -583,6 +583,8 @@ fn fine_front(i: VOut) -> Surf {
         }
         default: {}
     }
+    // A window that the top of the wall would cut off is left out.
+    if ((kind == 1 || kind == 4) && style != 6u && z - f.y + hi.y > tall - 0.1 && mask == 1.0) { kind = 0; }
     if (kind != 0) {
         let hole = pane(f, lo, hi, w) * mask;
         let h = hash21(cell + vec2f(seed, f32(style) * 7.0));
@@ -668,7 +670,7 @@ fn fine_front(i: VOut) -> Surf {
                         stuff = vec3f(0.62, 0.58, 0.48) * (0.85 + 0.15 * step(0.5, fract(deeper.y / 0.07)));
                     }
                 } else if (kind == 3) {
-                    inside = goods(q, into, size, h, foot) * 1.9;
+                    inside = goods(q, into, size, h, foot) * mix(1.9, 1.4, night);
                 } else {
                     // Blinds hang to different heights, and lamps run along the ceilings.
                     cover = step(select(1.0, 0.25 + 0.75 * more(h, 61.0), k < 0.6), p.y);
