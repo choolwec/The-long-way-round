@@ -140,7 +140,8 @@ def build(lod):
             for z in (z0 + 1.4, z0 + 2.3):
                 m.bar(F(-0.55, z, 0.03), F(0.55, z, 0.03), 0.07, 0.07, "matte", PALE)
     m.lathe([(5.7, 6.3), (7.25, 6.3), (7.25, 6.75), (7.7, 6.8), (7.7, 7.15), (6.5, 7.15), (6.5, 8.0), (6.35, 8.05)], "concrete", PALE, at=(cx, 0, dz), sides=n)
-    m.lathe([(7.3, 6.75 - g), (7.3, 6.75)], "lamp", 0x9a8c6c, at=(cx, 0, dz), sides=n)
+    if lod:
+        m.lathe([(7.3, 6.75 - g), (7.3, 6.75)], "lamp", 0x9a8c6c, at=(cx, 0, dz), sides=n)
     # Copper sheets between ribs, greener where the rain runs.
     R, zb = 6.35, dz + 8.0
     tall = 7.0
