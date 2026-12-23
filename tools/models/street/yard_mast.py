@@ -54,7 +54,7 @@ def build(q):
         m.lathe(prof, "matte", 0xe8e9e6, at=d * (base + 0.25) + Vector((0, 0, z)), turn=(0, math.pi / 2, a), sides=k)
         if q:
             m.tube(d * base * 0.6 + Vector((0, 0, z)), d * (base + 0.25) + Vector((0, 0, z)), 0.05, "metal", GALV, sides=5)
-    m.tube((0, 0, H - 0.4), (0, 0, H + 2.4), 0.045 if q else 0.07, "matte", PALE, sides=(3, 4, 8)[q])
+    m.tube((0, 0, H - 0.4), (0, 0, H + 2.4), 0.045 if q else 0.07, "matte", PALE, sides=(3, 4, 8)[q], caps=q > 0)
     m.lathe([(0.14, H + 2.4), (0.17, H + 2.55), (0.1, H + 2.75), (0, H + 2.78)] if q else [(0.17, H + 2.4), (0, H + 2.78)], "lamp", 0xff3a28, sides=(3, 6, 12)[q])
     if q:
         for i in range(3):

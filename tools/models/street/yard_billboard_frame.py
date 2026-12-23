@@ -7,10 +7,10 @@ W, Z0, Z1 = 4.4, 4.0, 7.4
 def frame(q):
     m = Kit()
     for s in (1, -1):
-        slab(m, (0, s * 2.6, 2.2), (0.26, 0.26, 4.4), "metal", 0x6a7076, q, 0.02)
+        slab(m, (-0.3, s * 2.6, 2.7), (0.26, 0.26, 5.4), "metal", 0x6a7076, q, 0.02)
         if q:
-            m.box((0, s * 2.6, 0.12), (0.9, 0.9, 0.24), "concrete", CONCRETE, bevel=0.03 if q == 2 else 0)
-            m.tube((-1.5, s * 2.6, 0.1), (-0.1, s * 2.6, 5.6), 0.06, "metal", 0x6a7076, sides=6 if q == 2 else 3)
+            m.box((-0.3, s * 2.6, 0.12), (0.9, 0.9, 0.24), "concrete", CONCRETE, bevel=0.03 if q == 2 else 0)
+            m.tube((-1.15, s * 2.6, 0.1), (-0.3, s * 2.6, 5.3), 0.06, "metal", 0x6a7076, sides=6 if q == 2 else 3)
     m.box((-0.06, 0, (Z0 + Z1) / 2), (0.1, W * 2, Z1 - Z0), "matte", 0x8a8f90)
     if q:
         for z in (Z0 + 0.4, Z1 - 0.4):
@@ -26,6 +26,10 @@ def frame(q):
             m.tube((0.0, y, Z0 - 0.28), (1.15, y, Z0 - 0.1), 0.025, "metal", 0x6a7076, sides=5 if q == 2 else 3, caps=False)
             m.box((1.15, y, Z0 - 0.05), (0.16, 0.5, 0.14), "matte", 0x3a3f44, turn=(0, -0.7, 0))
             m.box((1.1, y, Z0 + 0.03), (0.1, 0.42, 0.03), "lamp", 0xfff2d0, turn=(0, -0.7, 0))
+    else:
+        m.box((0.5, 0, Z0 - 0.25), (1.1, W * 2, 0.05), "metal", 0x8d9294)
+        for s in (1, -1):
+            m.box((-0.6, s * 2.6, 0.12), (1.1, 0.9, 0.24), "concrete", CONCRETE)
     return m
 
 

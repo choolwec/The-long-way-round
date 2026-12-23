@@ -18,7 +18,7 @@ def build(q):
     flat(m, mango(2.5, 1.65, 1.05, n), 2, "matte", 0xe88a24)
     if q:
         flat(m, mango(2.2, 1.95, 0.6, n), 3, "matte", 0xd8542c)
-        flat(m, mango(3.0, 1.35, 0.42, n), 3, "matte", 0xf4b23a)
+        flat(m, mango(3.0, 1.35, 0.42, n), 4, "matte", 0xf4b23a)
         # Stalk and leaves.
         flat(m, [(3.05, 2.65), (3.18, 2.6), (3.3, 3.05), (3.2, 3.08)], 3, "matte", 0x5a3f28)
         for y, z, a, r in ((3.9, 2.85, -0.15, 0.85), (2.6, 3.0, 2.9, 0.62)):

@@ -252,6 +252,9 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     py += 2.6;
                 }
             }
+            for s in [1.0f32, -1.0] {
+                f.prop(false, "yard_twin_lamp", [0.0, s * b * 0.5, 0.0], 0.0, Vec3::ONE, WHITE);
+            }
             if !f.prop(false, "yard_pay_machine", [a - 1.2, b - 1.4, 0.0], 0.0, Vec3::ONE, rgb(0x2c5fa0)) {
                 f.plain(false, [a - 1.2, b - 1.4, 0.0], [0.9, 0.9], 2.4, 0xd8d2c4);
                 f.plain(true, [a - 1.2, b - 1.4, 2.4], [1.2, 1.2], 0.15, 0x2c5fa0);
@@ -490,10 +493,13 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, PLOT, 0xb08e66, 0xb08e66);
             for i in 0..3 {
                 for j in 0..4 {
+                    let (px, py) = ((i as f32 - 1.0) * a * 0.64, (j as f32 - 1.5) * b * 0.5);
                     if r.chance(0.2) {
+                        if q.chance(0.7) {
+                            f.prop(false, "yard_handcart", [px, py, 0.0], q.range(0.0, 6.28), Vec3::ONE, rgb(BRIGHT[q.below(7)]));
+                        }
                         continue;
                     }
-                    let (px, py) = ((i as f32 - 1.0) * a * 0.64, (j as f32 - 1.5) * b * 0.5);
                     let c = BRIGHT[r.below(7)];
                     let shade = r.chance(0.5);
                     let name = if shade { "yard_stall_mat" } else { ["yard_stall", "yard_stall_cloth", "yard_stall_pots"][q.weighted(&[2.0, 1.0, 1.0])] };
@@ -523,7 +529,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         Pool => {
             slab(&mut f, PLOT, 0xcfc4ae, 0xcfc4ae);
             let c = BRIGHT[r.below(7)];
-            if !f.prop(false, "yard_pool", [-0.6, 0.6, 0.0], 0.0, Vec3::ONE, WHITE) {
+            if !f.prop(false, "yard_pool", [-0.6, 0.6, 0.0], 0.0, Vec3::ONE, rgb(c)) {
                 f.put(false, Shape::Box, [0.0, 0.0, 0.0], [3.0, 4.6], 0.05, POOL, rgb(0x3fa3bf), rgb(0x3fa3bf));
             }
             let sets = [-1.6f32, 2.8].iter().all(|y| f.prop(false, "yard_pool_set", [4.6, *y, 0.0], PI, Vec3::ONE, rgb(c)));
@@ -593,7 +599,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             if f.prop(false, "yard_hut", [-a + 2.2, b - 3.0, 0.0], 0.0, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
                 f.prop(false, "yard_pallets", [-a + 1.6, b - 7.6, 0.0], 0.0, Vec3::ONE, WHITE);
-                f.prop(false, "yard_floodlight", [-a + 0.6, 0.0, 0.0], 0.0, vec3(1.0, 1.0, 0.8), WHITE);
+                f.prop(true, "yard_floodlight", [-a + 0.6, 0.0, 0.0], 0.0, vec3(1.0, 1.0, 0.8), WHITE);
             } else {
                 f.plain(false, [-a + 2.2, b - 3.0, 0.0], [1.8, 2.4], 3.0, 0xd0c8b4);
             }
@@ -655,8 +661,10 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         Farm => {
             slab(&mut f, PLOT, 0xa88a5e, 0xa88a5e);
             let wall = rgb([0xe0d2b4, 0xd8b38c, 0xeae4d6][r.below(3)]);
-            f.put(false, Shape::Box, [6.0, -10.0, 0.0], [4.5, 7.0], 3.2, 1, wall, rgb(0x8e4a35));
-            f.put(false, Shape::Hip, [6.0, -10.0, 3.2], [5.4, 7.9], 2.6, TILES, rgb(0x8e4a35), wall);
+            if !f.prop(true, "yard_farmhouse", [6.0, -10.0, 0.0], 0.0, Vec3::ONE, wall) {
+                f.put(false, Shape::Box, [6.0, -10.0, 0.0], [4.5, 7.0], 3.2, 1, wall, rgb(0x8e4a35));
+                f.put(false, Shape::Hip, [6.0, -10.0, 3.2], [5.4, 7.9], 2.6, TILES, rgb(0x8e4a35), wall);
+            }
             let paint = [0xa8503a, 0x8f4a34, 0x5f7f86, 0x9a8a70][q.weighted(&[3.0, 2.0, 1.0, 1.0])];
             if !f.prop(true, "yard_barn", [-9.0, -9.0, 0.0], 0.0, Vec3::ONE, rgb(paint)) {
                 f.put(false, Shape::Box, [-9.0, -9.0, 0.0], [5.0, 8.0], 4.6, 6, rgb(0xa8503a), rgb(0xe8e2d4));
@@ -710,9 +718,13 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             if r.chance(0.3) {
                 // A sprinkler boom on wheels.
-                f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
-                for k in 0..4 {
-                    f.plain(true, [0.0, (k as f32 - 1.5) * b * 0.6, 0.0], [0.5, 0.08], 2.6, 0xc4c8ca);
+                let n = (b * 0.19).round().max(1.0);
+                let long = b * 1.9 / n;
+                if !(0..n as i32).all(|k| f.prop(true, "yard_pivot", [0.0, (k as f32 - (n - 1.0) * 0.5) * long, 0.0], 0.0, vec3(1.0, long / 10.0, 1.0), WHITE)) {
+                    f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
+                    for k in 0..4 {
+                        f.plain(true, [0.0, (k as f32 - 1.5) * b * 0.6, 0.0], [0.5, 0.08], 2.6, 0xc4c8ca);
+                    }
                 }
             }
             for _ in 0..r.int(0, 4) {
@@ -820,13 +832,15 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
             // A billboard on legs.
             let c = BRIGHT[r.below(7)];
-            for s in [1.0f32, -1.0] {
-                f.plain(false, [a * 0.5, s * 2.6, 0.0], [0.15, 0.15], 4.0, 0x6a7076);
+            if !f.prop(true, ["yard_billboard", "yard_billboard_fruit"][q.below(2)], [a * 0.5, 0.0, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                for s in [1.0f32, -1.0] {
+                    f.plain(false, [a * 0.5, s * 2.6, 0.0], [0.15, 0.15], 4.0, 0x6a7076);
+                }
+                f.plain(false, [a * 0.5, 0.0, 4.0], [0.2, 4.4], 3.4, 0xf0ece0);
+                f.plain(false, [a * 0.5 + 0.12, -1.6, 4.4], [0.14, 2.4], 2.6, c);
+                f.plain(true, [a * 0.5 + 0.12, 2.5, 5.6], [0.14, 1.3], 0.5, 0x3d3f45);
+                f.plain(true, [a * 0.5 + 0.12, 2.5, 4.7], [0.14, 1.3], 0.3, 0x3d3f45);
             }
-            f.plain(false, [a * 0.5, 0.0, 4.0], [0.2, 4.4], 3.4, 0xf0ece0);
-            f.plain(false, [a * 0.5 + 0.12, -1.6, 4.4], [0.14, 2.4], 2.6, c);
-            f.plain(true, [a * 0.5 + 0.12, 2.5, 5.6], [0.14, 1.3], 0.5, 0x3d3f45);
-            f.plain(true, [a * 0.5 + 0.12, 2.5, 4.7], [0.14, 1.3], 0.3, 0x3d3f45);
             tree(-a * 0.6, b * 0.6, 1, r);
         }
     }

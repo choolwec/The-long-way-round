@@ -40,7 +40,7 @@ def hip(m, q, x0, x1, y0, y1, z0, z1, rows, col):
 
 def build(q):
     m = Kit()
-    m.box((0.5, 0, 0.12), (HX * 2 + 1.3, HY * 2 + 0.3, 0.24), "concrete", 0xb0a690)
+    m.box((0, 0, 0.12), (HX * 2 + 0.3, HY * 2 + 0.3, 0.24), "concrete", 0xb0a690)
     n = 1 if q == 0 else 5
     # Walls in pieces, so that dirt and shade can vary along them.
     for s in (1, -1):
@@ -73,7 +73,7 @@ def build(q):
             L = (2 * vw - 0.3) / (posts - 1)
             for z in (0.45, 1.05):
                 m.box((vx, y + L / 2, z), (0.06, L, 0.07), "matte", TRIM)
-            for j in range(9 if q == 2 else 3):
+            for j in range(9 if q == 2 else 0):
                 m.box((vx, y + L * (j + 0.5) / (9 if q == 2 else 3), 0.75), (0.035, 0.035, 0.6), "matte", TRIM)
     if q:
         m.box((vx + 0.1, 0, EAVE - 0.76), (0.12, vw * 2, 0.16), "matte", TRIM)
@@ -88,6 +88,9 @@ def build(q):
         if q == 2:
             m.box(X(0.055, 0, 0), (*dim(0.05, 0.05), h), "matte", TRIM)
             m.box(X(0.055, 0, 0.1), (*dim(0.05, w), 0.05), "matte", TRIM)
+        if q == 1:
+            m.box(X(0.01, 0, 0), (*dim(0.05, w + 1.05), h + 0.1), "matte", 0x4f7a6a)
+            return
         m.box(X(0.08, 0, -h / 2 - 0.12), (*dim(0.2, w + 0.3), 0.08), "matte", TRIM)
         for t in (1, -1):
             m.box(X(0.04, t * (w / 2 + 0.32), 0), (*dim(0.05, 0.42), h + 0.1), "matte", 0x4f7a6a)
@@ -120,7 +123,7 @@ def build(q):
     if q:
         m.box((-1.2, 3.4, EAVE + 3.3), (0.85, 1.05, 0.16), "concrete", 0xb0a690)
         m.lathe([(0.13, EAVE + 3.38), (0.11, EAVE + 3.7), (0.08, EAVE + 3.7)], "matte", 0x8a4a34, at=(-1.2, 3.4, 0), sides=10 if q == 2 else 5)
-        m.lathe([(0.75, 0.24), (0.75, 1.85), (0.5, 2.05), (0.2, 2.1), (0, 2.1)] if q == 2 else [(0.75, 0.1), (0.75, 1.9), (0, 2.1)], "matte", 0x2f4a3c, at=(-HX - 1.0, -HY + 1.4, 0), sides=20 if q == 2 else 9)
+        m.lathe([(0.75, 0.24), (0.75, 1.85), (0.5, 2.05), (0.2, 2.1), (0, 2.1)] if q == 2 else [(0.75, 0.1), (0.75, 1.9), (0, 2.1)], "matte", 0x2f4a3c, at=(-HX - 1.0, -HY + 1.4, 0), sides=20 if q == 2 else 8)
     return m
 
 
