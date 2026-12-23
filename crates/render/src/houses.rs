@@ -104,7 +104,7 @@ pub fn building(b: &Building, now: f64, out: &mut Parts) {
         let done = (1.0 - (b.ready - now) / 2.0).clamp(0.15, 0.9) as f32;
         f.put(false, Shape::Box, [0.0, 0.0, 0.4], [d + 1.5, w + 1.5], 0.12, PLAIN, rgb(0xa98058), rgb(0xa98058));
         f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], (h * done).max(3.0), FRAME, rgb(0xb5ada0), rgb(0x8a6a48));
-        if h > 14.0 {
+        if !centre::site(&mut f, d, w, h, (h * done).max(3.0)) && h > 14.0 {
             let y = c0(0xe0a21f);
             f.put(false, Shape::Box, [-d - 2.0, 0.0, 0.0], [0.6, 0.6], h + 9.0, SHEET, y, y);
             f.put(false, Shape::Box, [-d - 2.0 + 6.0, 0.0, h + 8.0], [15.0, 0.5], 0.9, SHEET, y, y);
@@ -135,7 +135,11 @@ fn roof_deck(f: &mut Frame, x: f32, y: f32, d: f32, w: f32, z: f32, r: &mut Rng)
     if d < 2.5 || w < 3.0 {
         return;
     }
-    match r.below(3) {
+    let kind = r.below(3);
+    if centre::roof(f, [x, y], d, w, z, kind) && kind < 2 {
+        return;
+    }
+    match kind {
         0 => {
             f.put(true, Shape::Box, [x, y, z], [d * 0.8, w * 0.8], 0.06, crate::yards::CROPS, rgb(0x35491f), rgb(0x425a2c));
             f.put(true, Shape::Hip, [x, y, z + 2.0], [1.3, 1.3], 0.6, SHEET, rgb(0xe8e2d4), rgb(0xe8e2d4));
@@ -164,10 +168,16 @@ fn roof_deck(f: &mut Frame, x: f32, y: f32, d: f32, w: f32, z: f32, r: &mut Rng)
 /// Parapet, tanks, stairs and air conditioning.
 fn roof_kit(f: &mut Frame, d: f32, w: f32, z: f32, wall: [u8; 4], r: &mut Rng) {
     let c = shade_u(wall, 0.88);
-    for (at, half) in [([d - 0.12, 0.0, z], [0.12, w]), ([-d + 0.12, 0.0, z], [0.12, w]), ([0.0, w - 0.12, z], [d, 0.12]), ([0.0, -w + 0.12, z], [d, 0.12])] {
-        f.put(true, Shape::Box, at, half, 0.8, PLAIN, c, c);
+    // Drawn from the numbers in any case, so that what follows stays the same.
+    let tidy = centre::roof_things(f, d, w, z, wall);
+    if !tidy {
+        for (at, half) in [([d - 0.12, 0.0, z], [0.12, w]), ([-d + 0.12, 0.0, z], [0.12, w]), ([0.0, w - 0.12, z], [d, 0.12]), ([0.0, -w + 0.12, z], [d, 0.12])] {
+            f.put(true, Shape::Box, at, half, 0.8, PLAIN, c, c);
+        }
     }
     if d > 4.0 && w > 4.0 {
+        let mut old = Parts::default();
+        let mut f = Frame { out: if tidy { &mut old } else { &mut *f.out }, ..*f };
         f.put(false, Shape::Box, [r.range(-d, d) * 0.5, r.range(-w, w) * 0.5, z], [1.4, 1.9], 2.5, PLAIN, c, c);
         for _ in 0..r.int(1, 4) {
             f.plain(true, [r.range(-d, d) * 0.7, r.range(-w, w) * 0.7, z], [0.7, 0.9], 0.9, 0xa9adae);
@@ -177,4 +187,3 @@ fn roof_kit(f: &mut Frame, d: f32, w: f32, z: f32, wall: [u8; 4], r: &mut Rng) {
         }
     }
 }
-
