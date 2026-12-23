@@ -53,7 +53,7 @@ install)
         "$state/bin/ant.exe" --version ;;
     *) echo "Run: curl -fsSL https://platform.claude.com/install/ant.sh | sh" ;;
     esac ;;
-login) need; "$ant" auth login ;;
+login) need; shift; "$ant" auth login "$@" ;;
 logout) need; "$ant" auth logout ;;
 setup)
     need

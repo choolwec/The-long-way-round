@@ -8,5 +8,6 @@ pub mod profile;
 pub mod settings;
 pub mod shell;
 pub mod tools;
+pub mod trial;
 pub mod ui;
 pub mod worker;

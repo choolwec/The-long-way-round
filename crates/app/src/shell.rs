@@ -2,6 +2,7 @@
 use crate::app::{App, Ask, Screen};
 use crate::files::{Files, NAME};
 use crate::settings::{Act, Settings};
+use crate::trial::Trial;
 use egui::{Context, FullOutput};
 use lwr_audio::Audio;
 use lwr_render::Renderer;
@@ -43,6 +44,9 @@ impl Painter {
         }
         extra.push(enc.finish());
         queue.submit(extra);
+        if let Some(t) = &mut self.city.timer {
+            t.sent(&device);
+        }
         for id in &full.textures_delta.free {
             self.ui.free_texture(id);
         }
@@ -151,7 +155,8 @@ pub struct Gear {
     pub device: Device,
     pub queue: Queue,
 }
-pub fn open_device(window: &Arc<Window>, vsync: bool) -> Result<Gear, String> {
+/// `timing` asks for the graphics card's own clock, where it has one.
+pub fn open_device(window: &Arc<Window>, vsync: bool, timing: bool) -> Result<Gear, String> {
     // Vulkan first, because that is what the game is tested with.
     let mut said = vec![];
     let found = [Backends::VULKAN, Backends::DX12, Backends::all()].into_iter().find_map(|b| {
@@ -164,7 +169,7 @@ pub fn open_device(window: &Arc<Window>, vsync: bool) -> Result<Gear, String> {
         let o = RequestAdapterOptions { power_preference: PowerPreference::HighPerformance, compatible_surface: Some(&surface), ..Default::default() };
         let ad = pollster::block_on(i.request_adapter(&o)).map_err(|e| said.push(e.to_string())).ok()?;
         let limits = Limits { max_buffer_size: ad.limits().max_buffer_size, ..Limits::default() }.using_resolution(ad.limits());
-        let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_limits: limits, ..Default::default() })).map_err(|e| said.push(e.to_string())).ok()?;
+        let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_features: if timing { ad.features() & Features::TIMESTAMP_QUERY } else { Features::empty() }, required_limits: limits, ..Default::default() })).map_err(|e| said.push(e.to_string())).ok()?;
         Some((surface, ad, dev, queue))
     });
     let (surface, ad, dev, queue) = found.ok_or_else(|| format!("No graphics card that can run the game was found. Updating the graphics driver usually helps.\n\n{}", said.join("\n")))?;
@@ -192,32 +197,44 @@ struct Live {
     watch: Watch,
     last: Instant,
     shown: bool,
+    trial: Option<Trial>,
 }
 
 pub struct Shell {
     app: App,
+    trial: Option<(Trial, Option<(u32, u32)>)>,
     live: Option<Live>,
     trouble: Option<String>,
 }
 
 impl Live {
-    fn new(el: &ActiveEventLoop, app: &App) -> Result<Self, String> {
+    fn new(el: &ActiveEventLoop, app: &App, trial: Option<(Trial, Option<(u32, u32)>)>) -> Result<Self, String> {
         // Leaves room for the title bar and the task bar, whatever the scaling.
         let room = el.primary_monitor().map_or((1280.0, 720.0), |m| (m.size().width as f64 / m.scale_factor() * 0.94, m.size().height as f64 / m.scale_factor() * 0.86));
         let mut at = Window::default_attributes().with_title(NAME).with_inner_size(winit::dpi::LogicalSize::new(room.0.clamp(900.0, 1280.0), room.1.clamp(560.0, 720.0))).with_min_inner_size(winit::dpi::LogicalSize::new(900.0, 560.0)).with_visible(false);
         let (px, n) = icon();
         at = at.with_window_icon(Icon::from_rgba(px, n, n).ok());
+        if let Some((w, h)) = trial.as_ref().and_then(|t| t.1) {
+            at = at.with_inner_size(winit::dpi::PhysicalSize::new(w, h));
+        }
         if app.set.full_screen {
             at = at.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }
         let window = Arc::new(el.create_window(at).map_err(|e| format!("The window could not be opened: {e}"))?);
-        let Gear { surface, config, device: dev, queue, .. } = open_device(&window, app.set.vsync)?;
+        let Gear { adapter, surface, config, device: dev, queue } = open_device(&window, app.set.vsync, trial.is_some())?;
         let format = config.format;
         lwr_render::assets::use_detail(app.set.detailed);
         let ctx = Context::default();
         let side = dev.limits().max_texture_dimension_2d as usize;
         let input = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, &window, Some(window.scale_factor() as f32), None, Some(side));
-        Ok(Self { window, surface, config, ctx, input, paint: Painter::new(dev, queue, format), watch: Default::default(), last: Instant::now(), shown: false })
+        let mut paint = Painter::new(dev, queue, format);
+        let trial = trial.map(|(mut t, _)| {
+            let i = adapter.get_info();
+            t.title(&format!("{} ({}, {})", i.name, i.backend, i.driver_info), (config.width, config.height));
+            paint.city.timer = lwr_render::timer::Timer::new(&paint.city.device, &paint.city.queue);
+            t
+        });
+        Ok(Self { window, surface, config, ctx, input, paint, watch: Default::default(), last: Instant::now(), shown: false, trial })
     }
     fn configure(&mut self) {
         let s = self.window.inner_size();
@@ -236,11 +253,20 @@ impl Live {
         if app.set.full_screen != self.window.fullscreen().is_some() {
             self.window.set_fullscreen(app.set.full_screen.then_some(Fullscreen::Borderless(None)));
         }
+        if let Some(t) = &mut self.trial {
+            t.before(app);
+        }
         self.watch.apply(&app.set, self.config.height, &mut self.paint.city.quality);
+        if let Some(t) = &self.trial {
+            t.quality(&mut self.paint.city.quality);
+        }
         let raw = self.input.take_egui_input(&self.window);
         let mut full = app.frame(&self.ctx, raw, &mut self.paint.city);
         self.input.handle_platform_output(&self.window, std::mem::take(&mut full.platform_output));
-        let frame = match self.surface.get_current_texture() {
+        let asked = Instant::now();
+        let got = self.surface.get_current_texture();
+        let wait = asked.elapsed().as_secs_f32();
+        let frame = match got {
             CurrentSurfaceTexture::Success(t) => t,
             CurrentSurfaceTexture::Suboptimal(t) => {
                 drop(t);
@@ -276,6 +302,9 @@ impl Live {
             self.window.set_visible(true);
             self.window.focus_window();
         }
+        if let Some(t) = &mut self.trial {
+            t.after(app, &mut self.paint.city, dt, work - wait);
+        }
         if app.screen == Screen::Play && dt < 0.5 {
             self.watch.frame(dt, work);
         }
@@ -285,7 +314,7 @@ impl Live {
 impl ApplicationHandler for Shell {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.live.is_none() {
-            match Live::new(el, &self.app) {
+            match Live::new(el, &self.app, self.trial.take()) {
                 Ok(l) => {
                     l.window.request_redraw();
                     // Hidden windows are not asked to draw on Windows, so show it at once there.
@@ -305,6 +334,10 @@ impl ApplicationHandler for Shell {
             WindowEvent::RedrawRequested => {
                 l.draw(&mut self.app);
                 if self.app.quit && self.app.close() {
+                    if let Some(t) = &l.trial {
+                        println!("{}", t.out);
+                        let _ = std::fs::write(self.app.files.root.join("bench.md"), &t.out);
+                    }
                     el.exit();
                     return;
                 }
@@ -355,6 +388,11 @@ pub struct Start {
     pub launcher: bool,
     pub safe: bool,
     pub load: Option<std::path::PathBuf>,
+    /// A city to measure the speed with.
+    pub bench: Option<std::path::PathBuf>,
+    pub seconds: Option<u32>,
+    pub only: String,
+    pub size: Option<(u32, u32)>,
 }
 impl Start {
     pub fn read(args: impl Iterator<Item = String>) -> Self {
@@ -366,6 +404,10 @@ impl Start {
                 "--launcher" => s.launcher = true,
                 "--safe" => (s.safe, s.play) = (true, true),
                 "--load" => (s.load, s.play) = (args.next().map(Into::into), true),
+                "--bench" => (s.bench, s.play) = (args.next().map(Into::into), true),
+                "--seconds" => s.seconds = args.next().and_then(|n| n.parse().ok()),
+                "--only" => s.only = args.next().unwrap_or_default(),
+                "--size" => s.size = args.next().and_then(|t| t.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))),
                 // A saved city opened from the file window.
                 f if f.to_lowercase().ends_with(".lwr") => (s.load, s.play) = (Some(f.into()), true),
                 _ => {}
@@ -390,7 +432,7 @@ pub fn main() {
 
 /// Opens the game and runs until the player leaves. False when it ended badly.
 pub fn run(start: Start) -> bool {
-    let files = Files::find();
+    let files = if start.bench.is_some() { Files::at(std::env::temp_dir().join("lwr-bench")) } else { Files::find() };
     let log = files.root.join("crash.txt");
     let usual = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |i| {
@@ -405,11 +447,15 @@ pub fn run(start: Start) -> bool {
         rfd::MessageDialog::new().set_level(rfd::MessageLevel::Info).set_title(NAME).set_description("The game is already open. Look for it on the task bar.").show();
         return true;
     }
-    let mut app = App::new(files, Audio::start());
+    let mut app = App::new(files, if start.bench.is_some() { Audio::silent() } else { Audio::start() });
+    let trial = start.bench.as_ref().map(|_| {
+        app.set = Settings { adapt: false, vsync: false, tutorial_done: true, autosave: 0, full_screen: start.size.is_none(), detailed: std::env::var("LWR_DETAIL").as_deref() != Ok("0"), ..Default::default() };
+        (Trial::new(start.seconds.unwrap_or(20) as f32, &start.only), start.size)
+    });
     if start.safe {
         app.safe_mode();
     }
-    match start.load {
+    match start.load.or(start.bench) {
         Some(p) => app.begin_load(p),
         None => {
             app.intro = (!start.safe && !app.set.calm).then_some(0.0);
@@ -428,7 +474,7 @@ pub fn run(start: Start) -> bool {
         }
     };
     el.set_control_flow(ControlFlow::Poll);
-    let mut shell = Shell { app, live: None, trouble: None };
+    let mut shell = Shell { app, trial, live: None, trouble: None };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| el.run_app(&mut shell)));
     match r {
         Ok(Ok(())) => {}

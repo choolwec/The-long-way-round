@@ -165,6 +165,8 @@ pub struct Renderer {
     pub queue: Queue,
     pub quality: Quality,
     pub counts: Counts,
+    /// Times each pass, while speed is being measured.
+    pub timer: Option<crate::timer::Timer>,
     /// Draws this variant of everything, for looking at models one by one.
     pub only: Option<usize>,
     pipes: Pipes,
@@ -407,7 +409,7 @@ impl Renderer {
         let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
         let (apron, water) = (pair(), pair());
         let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
-        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), only: None, device, queue }
+        Self { pipes, globals, bind0, layout0, noise, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), timer: None, only: None, device, queue }
     }
     #[allow(clippy::too_many_arguments)]
     fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: &TextureView, wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
@@ -875,6 +877,7 @@ impl Renderer {
         self.glows.set(&self.device, &self.queue, &glows);
         self.lines.set(&self.device, &self.queue, &scene.lines);
         let mut n = Counts::default();
+        let mut timer = self.timer.take();
         let t = self.targets.as_ref().unwrap();
 
         if shadows {
@@ -883,7 +886,7 @@ impl Renderer {
                     continue;
                 }
                 let (m, r, c) = if layer == 0 { (near_m, near_r, near_at) } else { (far_m, far_r, far_at) };
-                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("shadow"), color_attachments: &[], depth_stencil_attachment: Some(depth_at(&self.shadow_views[layer], 1.0)), ..Default::default() });
+                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("shadow"), timestamp_writes: timer.as_mut().and_then(|t| t.pass(if layer == 0 { "near shadow" } else { "far shadow" })), color_attachments: &[], depth_stencil_attachment: Some(depth_at(&self.shadow_views[layer], 1.0)), ..Default::default() });
                 p.set_bind_group(0, &self.bind0, &[]);
                 p.set_bind_group(1, &self.shadow_pick[layer], &[]);
                 let box_planes = frustum_box(&m);
@@ -922,7 +925,7 @@ impl Renderer {
             }
         }
         {
-            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("scene"), color_attachments: &[colour(&t.scene, true)], depth_stencil_attachment: Some(depth_at(&t.depth, 0.0)), ..Default::default() });
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("scene"), timestamp_writes: timer.as_mut().and_then(|t| t.pass("scene")), color_attachments: &[colour(&t.scene, true)], depth_stencil_attachment: Some(depth_at(&t.depth, 0.0)), ..Default::default() });
             p.set_bind_group(0, &self.bind0, &[]);
             p.set_bind_group(1, &self.shadow_bind, &[]);
             // Nearest first, so hidden pixels are cheap.
@@ -980,13 +983,13 @@ impl Renderer {
         }
         if self.quality.occlusion {
             {
-                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("occlusion"), color_attachments: &[colour(&t.ao, true)], ..Default::default() });
+                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("occlusion"), timestamp_writes: timer.as_mut().and_then(|t| t.pass("occlusion")), color_attachments: &[colour(&t.ao, true)], ..Default::default() });
                 p.set_pipeline(&self.pipes.ao);
                 p.set_bind_group(0, &self.bind0, &[]);
                 p.set_bind_group(1, &t.ao_bind, &[]);
                 p.draw(0..3, 0..1);
             }
-            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("shade"), color_attachments: &[colour(&t.scene, false)], ..Default::default() });
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("shade"), timestamp_writes: timer.as_mut().and_then(|t| t.pass("shade")), color_attachments: &[colour(&t.scene, false)], ..Default::default() });
             p.set_pipeline(&self.pipes.shade);
             p.set_bind_group(0, &self.bind0, &[]);
             p.set_bind_group(1, &t.shade_bind, &[]);
@@ -994,7 +997,7 @@ impl Renderer {
         }
         {
             // See-through things, after occlusion so they stay clean.
-            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("overlay"), color_attachments: &[colour(&t.scene, false)], depth_stencil_attachment: Some(RenderPassDepthStencilAttachment { view: &t.depth, depth_ops: Some(Operations { load: LoadOp::Load, store: StoreOp::Store }), stencil_ops: None }), ..Default::default() });
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("overlay"), timestamp_writes: timer.as_mut().and_then(|t| t.pass("overlay")), color_attachments: &[colour(&t.scene, false)], depth_stencil_attachment: Some(RenderPassDepthStencilAttachment { view: &t.depth, depth_ops: Some(Operations { load: LoadOp::Load, store: StoreOp::Store }), stencil_ops: None }), ..Default::default() });
             p.set_bind_group(0, &self.bind0, &[]);
             p.set_bind_group(1, &self.shadow_bind, &[]);
             if self.glows.count > 0 {
@@ -1021,19 +1024,23 @@ impl Renderer {
             }
         }
         {
-            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("resolve"), color_attachments: &[colour(&t.history[self.flip], true)], ..Default::default() });
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("resolve"), timestamp_writes: timer.as_mut().and_then(|t| t.pass("resolve")), color_attachments: &[colour(&t.history[self.flip], true)], ..Default::default() });
             p.set_pipeline(&self.pipes.resolve);
             p.set_bind_group(0, &self.bind0, &[]);
             p.set_bind_group(1, &t.resolve_bind[self.flip], &[]);
             p.draw(0..3, 0..1);
         }
         {
-            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("final"), color_attachments: &[colour(out, true)], ..Default::default() });
+            let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("final"), timestamp_writes: timer.as_mut().and_then(|t| t.pass("final")), color_attachments: &[colour(out, true)], ..Default::default() });
             p.set_pipeline(&self.pipes.last);
             p.set_bind_group(0, &self.bind0, &[]);
             p.set_bind_group(1, &t.final_bind[self.flip], &[]);
             p.draw(0..3, 0..1);
         }
+        if let Some(t) = &mut timer {
+            t.close(enc);
+        }
+        self.timer = timer;
         self.flip ^= 1;
         self.fresh = false;
         self.counts = n;

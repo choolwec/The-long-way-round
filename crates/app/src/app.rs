@@ -128,6 +128,8 @@ pub struct App {
     pub counts: (u64, u32),
     /// Lets tests run without real time passing.
     pub fixed_dt: Option<f32>,
+    /// Holds the hour and the weather still, for measuring.
+    pub sky: Option<(f32, Weather)>,
     pub frames: u64,
     started: Instant,
     last: Instant,
@@ -190,6 +192,7 @@ impl App {
             fps: 60.0,
             counts: (0, 0),
             fixed_dt: None,
+            sky: None,
             frames: 0,
             started: Instant::now(),
             last: Instant::now(),
@@ -1082,7 +1085,8 @@ impl App {
         self.cam.glide(dt, self.set.calm, |p| r.land(p));
         let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
         let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day || self.overlay.on_ground() { 12.5 } else { g.hour_now() };
-        let goal = camera::weather(if self.screen == Screen::Title { Weather::Clear } else { g.sky.now });
+        let hour = self.sky.map_or(hour, |s| s.0);
+        let goal = camera::weather(if let Some(s) = self.sky { s.1 } else if self.screen == Screen::Title { Weather::Clear } else { g.sky.now });
         let k = (dt * 0.6).min(1.0);
         let weather = self.view.weather + (goal - self.view.weather) * k;
         let on = self.overlay != Overlay::Off;

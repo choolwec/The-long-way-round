@@ -442,7 +442,7 @@ impl Pane {
             at = at.with_position(winit::dpi::PhysicalPosition::new(p.x + ((s.width as f64 - side[0] * k) / 2.0) as i32, p.y + ((s.height as f64 - side[1] * k) / 2.0) as i32));
         }
         let window = Arc::new(el.create_window(at).map_err(|e| e.to_string())?);
-        let d = open_device(&window, true)?;
+        let d = open_device(&window, true, false)?;
         let i = d.adapter.get_info();
         l.suit(i.name, i.device_type == DeviceType::DiscreteGpu);
         let ctx = Context::default();

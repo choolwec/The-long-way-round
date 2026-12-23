@@ -9,6 +9,7 @@ pub mod models;
 pub mod renderer;
 pub mod roads;
 pub mod scene;
+pub mod timer;
 pub mod yards;
 
 pub use camera::Camera;
