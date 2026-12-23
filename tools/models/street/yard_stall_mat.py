@@ -38,4 +38,4 @@ def build(q):
     return m
 
 
-finish("yard_stall_mat", build, near=270, far=28, shadow=0.5, foot=0.0, patch=0.08, size=0.2)
+finish("yard_stall_mat", build, near=170, far=28, shadow=0.5, foot=0.0, patch=0.08, size=0.2)

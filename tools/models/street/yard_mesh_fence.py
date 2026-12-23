@@ -5,6 +5,11 @@ from yard_common import *
 def build(q):
     m = Kit()
     H = 2.0
+    if q == 0:
+        rail(m, -1.5, 1.5, H, 0.09, "metal", GALV)
+        strip(m, (0, 1.5, 0), (0, 1.5, H + 0.05), 0.1, "metal", GALV, out=(1, 0.6, 0))
+        strip(m, (0, -1.5, 0.1), (0, 1.5, H - 0.1), 0.05, "metal", 0x8f9698, out=(1, 0, 0))
+        return m
     r = (0.035, 0.032, 0.028)[q]
     m.tube((0, 1.5, 0), (0, 1.5, H + 0.05), r * 1.35, "metal", GALV, sides=(3, 3, 10)[q], caps=False)
     if q:

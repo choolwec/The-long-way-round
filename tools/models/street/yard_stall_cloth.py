@@ -74,4 +74,4 @@ def build(q):
     return m
 
 
-finish("yard_stall_cloth", build, near=400, far=40, shadow=0.45, foot=0.2, dust=0.3, patch=0.05)
+finish("yard_stall_cloth", build, near=290, far=40, shadow=0.45, foot=0.2, dust=0.3, patch=0.05)

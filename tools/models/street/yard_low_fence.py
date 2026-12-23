@@ -4,6 +4,11 @@ from yard_common import *
 
 def build(q):
     m = Kit()
+    if q == 0:
+        rail(m, -1.5, 1.5, 0.95, 0.12, "body", 0xf0f0f0)
+        for y in (0, 1.5):
+            strip(m, (0, y, 0), (0, y, 0.98), 0.14, "body", 0xffffff, out=(1, 0.6, 0))
+        return m
     r = (0.03, 0.026, 0.02)[q]
     for z in (0.18, 0.82):
         if q == 2:
@@ -19,8 +24,8 @@ def build(q):
             path = [(0, y - 0.08, 0.05), (0, y - 0.08, 0.9)] + [(0, y - 0.08 * math.cos(a), 0.9 + 0.08 * math.sin(a)) for a in (0.8, 1.57, 2.34)] + [(0, y + 0.08, 0.9), (0, y + 0.08, 0.05)]
             m.sweep(path, 0.011, "body", 0xffffff, sides=5)
     elif q:
-        for i in range(8):
-            y = -1.5 + (i + 0.5) * 0.375
+        for i in range(5):
+            y = -1.5 + (i + 0.5) * 0.6
             strip(m, (0, y, 0.05), (0, y, 0.98), 0.055, "body", 0xffffff, out=(1, 0, 0))
     else:
         for i in range(3):
@@ -29,4 +34,4 @@ def build(q):
     return m
 
 
-finish("yard_low_fence", build, near=50, far=24, dust=0.3)
+finish("yard_low_fence", build, near=34, far=24, dust=0.3)

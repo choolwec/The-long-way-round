@@ -4,6 +4,11 @@ from yard_common import *
 
 def build(q):
     m = Kit()
+    if q == 0:
+        strip(m, (0, 1.5, 0), (0, 1.5, 1.2), 0.17, "matte", 0x7d6446, out=(1, 1, 0))
+        for z, c in ((0.5, 0x7d6548), (1.05, 0x93785a)):
+            rail(m, -1.56, 1.56, z, 0.17, "matte", c)
+        return m
     n = (3, 3, 9)[q]
     m.tube((0, 1.5, 0), (0.01, 1.5, 1.22), 0.075, "matte", 0x7d6446, sides=n, r2=0.06, caps=q == 2)
     if q:

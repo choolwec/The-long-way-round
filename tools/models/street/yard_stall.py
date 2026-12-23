@@ -124,4 +124,4 @@ def build(q):
 
 
 if __name__ == "__main__":
-    finish("yard_stall", build, near=360, far=36, shadow=0.5, foot=0.25, dust=0.4)
+    finish("yard_stall", build, near=345, far=36, shadow=0.5, foot=0.25, dust=0.4)
