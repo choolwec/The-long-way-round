@@ -18,7 +18,7 @@ def box_body(k, small, q):
     mid, ln, h = (x0 + x1) / 2, x1 - x0, z1 - z0
     if hi:
         # Pressed ribs along the sides, made as one folded sheet.
-        n = 30
+        n = 26
         for s in (1, -1):
             row = []
             for i in range(n):
@@ -52,10 +52,10 @@ def box_body(k, small, q):
     b = 0.02 if hi else 0.0
     for s in (1, -1):
         for z, t in ((z0 + 0.02, 0.17), (z1 - 0.01, 0.10)):
-            k.box((mid, (HALF - 0.02) * s, z), (ln + 0.02, 0.06, t), "metal", EDGE, bevel=b, steps=1)
+            small.box((mid, (HALF - 0.02) * s, z), (ln + 0.02, 0.06, t), "metal", EDGE, bevel=b, steps=1)
         for x in (x0 + 0.03, x1 - 0.03):
-            k.box((x, (HALF - 0.03) * s, (z0 + z1) / 2), (0.10, 0.08, h), "metal", EDGE, bevel=b, steps=1)
-    k.box((x1 - 0.02, 0, z1 - 0.01), (0.07, 2 * HALF - 0.06, 0.10), "metal", EDGE, bevel=b, steps=1)
+            small.box((x, (HALF - 0.03) * s, (z0 + z1) / 2), (0.10, 0.08, h), "metal", EDGE, bevel=b, steps=1)
+    small.box((x1 - 0.02, 0, z1 - 0.01), (0.07, 2 * HALF - 0.06, 0.10), "metal", EDGE, bevel=b, steps=1)
     # Back doors.
     k.box((x0 + 0.01, 0, (z0 + z1) / 2), (0.04, 2 * HALF - 0.08, h), "matte", shade(SKIN, 0.96))
     if hi:

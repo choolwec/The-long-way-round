@@ -417,7 +417,7 @@ def wheel(r, half, q, style="steel", rim=0.62, col=ALLOY, spokes=5, dish=0.25):
             k.face([p(u1, -R * 0.09, y1), p(u0, -R * 0.07, y0), p(u0, R * 0.07, y0), p(u1, R * 0.09, y1)], "matte", BLACK)
         for i in range(5):
             a = i / 5 * math.tau + 0.2
-            k.tube((math.cos(a) * R * 0.44, half * (0.2 + dish), math.sin(a) * R * 0.44), (math.cos(a) * R * 0.44, half * (0.33 + dish), math.sin(a) * R * 0.44), R * 0.035, "metal", 0x6d7073, sides=5)
+            k.tube((math.cos(a) * R * 0.44, half * (0.2 + dish), math.sin(a) * R * 0.44), (math.cos(a) * R * 0.44, half * (0.33 + dish), math.sin(a) * R * 0.44), R * 0.04, "metal", 0x6d7073, sides=3)
     return k
 
 

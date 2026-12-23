@@ -155,7 +155,7 @@ class Car:
             for x in self.wheels_at:
                 z = self.tyre + 0.01
                 R = self.arch + self.cladding
-                m = 14 if hi else 7
+                m = 11 if hi else 7
                 a0 = -0.5
                 ring = [(x + R * math.cos(a0 + (math.pi - 2 * a0) * i / m), z + R * math.sin(a0 + (math.pi - 2 * a0) * i / m)) for i in range(m + 1)]
                 low, g = split(low, prism(ring, "y", -2, 2))

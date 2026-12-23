@@ -102,7 +102,8 @@ class Cab:
                 k.box((-0.42, (W - 0.22) * sd, 0.42), (0.30, 0.04, 0.34), "matte", BLACK)
                 k.tube((-0.66 + 0.0, (W + 0.015) * sd, lo + 0.05), (-0.60, (W - 0.03) * sd, up - 0.06), 0.012, "matte", BLACK, sides=5)
             else:
-                k.box((-0.17, (W + 0.17) * sd, up - 0.32), (0.10, 0.24, 0.62), "matte", BLACK)
+                k.box((-0.17, (W + 0.17) * sd, up - 0.32), (0.10, 0.22, 0.62), "matte", BLACK)
+                k.box((-0.26, (W + 0.02) * sd, up - 0.02), (0.05, 0.36, 0.04), "matte", BLACK)
         if self.visor:
             z = up + 0.115
             p = [skin.front(y, z) for y in (-W + 0.16, -W / 2, 0, W / 2, W - 0.16)]
@@ -112,7 +113,7 @@ class Cab:
                 for y in (-0.80, -0.27, 0.27, 0.80):
                     k.box(skin.front(y, z + 0.09, 0.012), (0.05, 0.12, 0.05), "lamp", 0xe8a03a, bevel=0.012, steps=1)
             else:
-                k.box((p[2] + p[0]) / 2 + Vector((0.08, W - 0.16 if False else p[4].y / 2, 0)) if False else (p[2].x * 0.5 + p[0].x * 0.5 + 0.09, 0, z - 0.02), (0.2, 2 * W - 0.36, 0.05), "matte", 0x24272a)
+                k.box((p[2].x * 0.5 + p[0].x * 0.5 + 0.09, 0, z - 0.02), (0.2, 2 * W - 0.36, 0.05), "matte", 0x24272a)
         if hi:
             for y in (-0.62, 0.02, 0.62):
                 wiper(k, skin, (y, lo - 0.02), (y + 0.18, lo + 0.17), (0.22, 0.14))
