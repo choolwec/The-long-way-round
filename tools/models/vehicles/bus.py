@@ -1,5 +1,5 @@
 """City bus with two doors on the left, a lit route board and coolers on the roof. Replaces the built-in bus."""
-from carkit import *
+from shell import *
 
 CREAM, YELLOW = 0xefe9d6, 0xe2b23a
 L, W, Z0, Z1 = 5.9, 1.25, 0.32, 3.02
@@ -171,24 +171,25 @@ def build(q):
 
 
 def far():
-    global BOW
-    BOW = 0.05
-    s = hull(((-L, L), (-W, W), (Z0, Z1)), ([4.9], 1, [0.86, 1.3, 2.5]), 0.1, 0, shape)
-
-    def look(c, n):
-        if 1.3 < c.z < 2.5:
-            return "glass", GLASS
-        return ("matte", CREAM) if 0.86 < c.z < 1.3 and abs(n.y) > 0.8 and c.x < 4 else ("body", 0xffffff)
-    skin = Skin(s)
-    k = finish(zones(s, look), 0.4)
-    lamps_far(k, skin, (0.62, 1.08, 0.68, 0.95), (1.02, 1.16, 0.68, 0.95), (0.95, 1.18, 0.76, 1.5), (0.95, 1.18, 1.08, 1.30))
-    patch(k, skin, "front", [(-0.75, 2.6), (0.75, 2.6), (0.75, 2.82), (-0.75, 2.82)], "lamp", 0xe09a3a, 0.02)
+    """At most 110 triangles."""
+    h = Shell(lambda x, z: SIDE(z) * (1 - 0.03 * smooth(4.8, 5.9, x)), 0.5)
+    P = [(5.80, 0.34, 0.22), (5.90, 1.22, 0.22), (5.75, 2.52, 0.18), (5.62, 3.04), (-5.72, 3.04), (-5.90, 1.35), (-5.82, 0.34)]
+    h.across(*P[:2]).across(P[1], P[2], mat="glass", col=GLASS).across(*P[2:])
+    h.side([P[0], P[1], P[2], P[3], P[4], P[5], P[6]])
+    h.side([(5.12, LOW - 0.03), (-5.58, LOW - 0.03), (-5.58, HIGH + 0.03), (5.12, HIGH + 0.03)], "glass", GLASS, 0.014)
+    h.side([(5.0, 0.86), (5.0, 1.20), (-3.6, 1.20), (-4.7, 0.86)], "matte", CREAM, 0.014)  # The cream belt, which sweeps up at the back.
+    h.side([(-3.6, 1.20), (-4.7, 2.60), (-5.80, 2.60), (-5.86, 1.45), (-4.7, 0.86)], "matte", CREAM, 0.045)
     for a, b in DOORS:
-        patch(k, skin, 1, [(a, 0.45), (b, 0.45), (b, 1.29), (a, 1.29)], "glass", GLASS, 0.06)
-    patch(k, skin, "back", [(-1.05, 1.31), (1.05, 1.31), (1.05, 1.7), (-1.05, 1.7)], "body", 0xffffff, 0.02)
-    k.box((-2.2, 0, 3.12), (2.5, 1.6, 0.2), "matte", 0xd9dbd8)
-    wheels(k, WHEELS, wheel(R, 0.15, 0), 1.09, R)
-    return k.occlude(0.4, reach=1.0)
+        h.side([(a, 0.42), (b, 0.42), (b, 2.48), (a, 2.48)], "glass", 0x25323a, 0.03, sides=(1,))
+    h.end([-5.866, -5.866, -5.79, -5.79], [(-0.95, 1.72), (0.95, 1.72), (0.92, 2.48), (-0.92, 2.48)], "glass", GLASS)
+    h.end([5.755, 5.755, 5.69, 5.69], [(-0.80, 2.60), (0.80, 2.60), (0.80, 2.84), (-0.80, 2.84)], "lamp", 0xe09a3a)
+    h.end(5.862, [(-0.60, 0.40), (0.60, 0.40), (0.60, 0.72), (-0.60, 0.72)], "matte", TRIM)
+    h.lamps(5.87, (0.62, 1.20, 0.68, 0.96), (1.0, 1.20, 0.68, 0.96), -5.88, (0.90, 1.20, 0.76, 1.52), (0.90, 1.20, 1.0, 1.38), 0.22)
+    h.lid(-3.45, -0.95, 1.6, 3.02, 3.24, "matte", 0xd9dbd8, top=(0.92, 0.88))
+    for x in (1.0, 3.4):
+        h.k.face([(x - 0.42, -0.36, 3.08), (x + 0.42, -0.36, 3.08), (x + 0.42, 0.36, 3.08), (x - 0.42, 0.36, 3.08)], "matte", 0xc9cccb)
+    h.tyres(WHEELS, W + 0.035, R, 0x9a9ea1)
+    return h.done(1.0)
 
 
 if __name__ == "__main__":

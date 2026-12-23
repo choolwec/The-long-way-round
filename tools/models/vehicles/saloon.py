@@ -39,6 +39,7 @@ class Saloon(Car):
     strip = (-1.0, 0.98, 0.555)
     handles = [(0.10, 0.80), (-0.86, 0.81)]
     handle_col = TRIM
+    far_pillar = -0.07
     mirror = (0.80, 0.99)
     wheel_style = dict(style="cover", rim=0.66, spokes=9, col=0xb4b8bb)
 

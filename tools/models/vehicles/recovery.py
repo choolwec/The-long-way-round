@@ -125,20 +125,26 @@ def build(q):
 
 
 def far():
-    k = Kit()
-    k.box((-0.94, 0, 0.97), (4.92, 2 * HALF, 0.70), "body", 0xffffff)
-    k.box((-0.94, 0, 1.325), (4.3, 1.3, 0.02), "metal", STEELY)
-    for s in (1, -1):
-        p = [(-3.4, 1.115 * s, 0.88), (1.52, 1.115 * s, 0.88), (1.52, 1.115 * s, 1.04), (-3.4, 1.115 * s, 1.04)]
-        k.face(p if s < 0 else p[::-1], "matte", 0xdca898)
-    k.box((0.72, 0, 1.65), (0.5, 0.7, 0.7), "matte", 0x3a3d40)
-    k.box((-1.1, 0, 2.30), (4.0, 0.28, 0.28), "body", 0xffffff, turn=(0, math.atan2(0.64, 3.9), 0))
-    k.box((-3.5, 0, 0.7), (0.15, 1.75, 0.25), "matte", 0x3a3d40)
-    back_lamps(k, -3.44, 0.78, 1.16, 1)
-    far_cab(RecoveryCab(), k, L, SIZE)
-    k.box((L - 0.98 * SIZE, 0, 2.55), (0.28, 1.35, 0.17), "siren", 0xf09a18)
-    wheels(k, AXLES, wheel(R, 0.18, 0), 0.92, R)
-    return finish(k, 0.3).occlude(0.4, reach=0.9)
+    """At most 110 triangles."""
+    h = Shell(lambda x, z: HALF)
+    P = [(1.52, 0.60), (1.52, 1.32), (-3.42, 1.32), (-3.42, 0.60)]
+    h.side(P).across(*P[1:])
+    h.side([(1.52, 0.88), (1.52, 1.04), (-3.40, 1.04), (-3.40, 0.88)], "matte", 0xdca898, 0.015)
+    h.k.face([(-3.2, -0.66, 1.335), (1.4, -0.66, 1.335), (1.4, 0.66, 1.335), (-3.2, 0.66, 1.335)], "metal", 0x5d6164)
+    h.lid(0.46, 0.98, 0.66, 1.33, 2.02, "matte", 0x3a3d40)
+    # The arm, rising to the back, with its hook.
+    arm = [[(x, y, z) for y, z in ((0.15, z0 - 0.15), (0.15, z0 + 0.15), (-0.15, z0 + 0.15), (-0.15, z0 - 0.15))] for x, z0 in ((0.9, 1.98), (-3.1, 2.62))]
+    for i in range(3):
+        h.k.face([arm[1][i], arm[1][i + 1], arm[0][i + 1], arm[0][i]], "body", 0xf4f4f4)
+    h.end(-3.1, [p[1:] for p in arm[1]], "matte", 0x3a3d40)
+    h.width = lambda x, z: 0.05
+    h.side([(-3.18, 1.68), (-3.18, 2.5), (-3.28, 2.5), (-3.28, 1.68)], "matte", 0x8a2f24)
+    h.end(-3.45, [(-0.88, 0.52), (0.88, 0.52), (0.88, 0.72), (-0.88, 0.72)], "body", 0xf0f0f0)
+    h.lamps(None, None, None, -3.43, (0.50, 1.06, 1.05, 1.28), (0.75, 1.06, 1.05, 1.28))
+    far_cab(RecoveryCab(), h.k, L, SIZE)
+    h.lid(L - 1.04, L - 0.76, 1.35, 2.42, 2.63, "siren", 0xf09a18)
+    h.tyres(AXLES, HALF - 0.01, R, 0x9a9ea1)
+    return finish(h.k).occlude(0.4, reach=0.9)
 
 
 if __name__ == "__main__":

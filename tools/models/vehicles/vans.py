@@ -1,5 +1,5 @@
 """Vans with a short bonnet from one description, for the delivery van, the ambulance and the second minibus."""
-from carkit import *
+from shell import *
 
 
 class Van:
@@ -181,27 +181,47 @@ class Van:
         self.more(k, q)
         return grime(main.join(finish(k).occlude(0.5, reach=0.3)), high=0.8, amount=self.dirt, seed=self.long)
 
-    far_lamp = (0.66, 0.90)
-    far_grid = ([0.9, 1.9, 2.3], 1, [0.95, 1.18, 1.85])
+    # The far version.
+    far_glass = []  # side glass: [(mat, col, off, corners)]
+    far_back = (0.80, 1.22, 1.82)  # back window: half its width, from, to
+    far_grille = True
+    far_top = ("body", 0xffffff)
 
-    def far_look(self, c, n):
-        z0, z1 = self.glass_z
-        if n.x > 0.4 and 1.1 < c.z < z1 and c.x < 2.1 or abs(n.y) > 0.8 and 1.15 < c.z < 1.85 and c.x > 0.3:
-            return "glass", GLASS
-        return "body", 0xffffff
+    def far_paint(self, h, P):
+        """The body between the windows and the lamps; P holds the places of the outline."""
+        h.side(P[:3] + P[6:]).side(P[2:7])
 
-    def far_more(self, k, skin):
+    def far_more(self, h):
         pass
 
     def far(self):
-        self.round_front *= 0.25  # Only two corners across: keep them where the middle of the nose is.
-        s = hull(((-self.long, self.long), (-self.wide, self.wide), (self.z0, self.z1)), self.far_grid, 0.1, 0, self.shape)
-        skin = Skin(s)
-        k = finish(zones(s, self.far_look), self.z0 + 0.12)
-        lamps_far(k, skin, (0.44, 0.84, *self.far_lamp), (0.78, 0.88, *self.far_lamp), (0.74, 0.94, 0.8, 1.36), (0.74, 0.94, 1.05, 1.2))
-        self.far_more(k, skin)
-        wheels(k, self.wheels_at, wheel(self.tyre, self.tyre_half, 0), self.wide - self.tyre_half - 0.01, self.tyre)
-        return finish(k, 9.0).occlude(0.4, reach=0.9)
+        """60 to 90 triangles."""
+        width = lambda x, z: self.side(z) * (1 - 0.05 * smooth(1.7, self.long, x))
+        h = Shell(width, self.head[0][0] / 0.96)
+        z0, z1 = self.glass_z
+        f, top = self.front, self.z1
+        b = self.round_front
+        P = [(f(self.z0) + 0.02, self.z0 + 0.02, b), (f(0.80) + 0.02, 0.93, b), (f(z0) + 0.02, z0 - 0.02), (f(z1), z1 + 0.02), (f(top - 0.05) - 0.12, top + 0.02), (self.back(top - 0.1), top - 0.01), (self.back(1.2), 1.15), (self.back(self.z0), self.z0 + 0.02)]
+        self.P = P
+        h.across(*P[:3]).across(P[2], P[3], mat="glass", col=GLASS).across(*P[3:7], mat=self.far_top[0], col=self.far_top[1]).across(*P[6:])
+        self.far_paint(h, P)
+        c = self.cab_window
+        front = self.quarter[0][0] if self.quarter else c[0][0]
+        for corners in self.far_glass or [[(front, c[0][1]), c[1], c[2], c[3]]]:
+            h.side(corners, "glass", GLASS, 0.014)
+        y, a, e = self.far_back
+        x0, x1 = self.back(1.2), self.back(top - 0.1)
+        at = lambda z: x0 + (x1 - x0) * (z - 1.15) / (top - 1.16) - 0.014
+        h.end([at(a), at(a), at(e), at(e)], [(-y, a), (y, a), (y * 0.95, e), (-y * 0.95, e)], "glass", GLASS)
+        W, l = width(self.long, 0.8), self.lamp
+        lo, hi = l[0][1], l[2][1]
+        h.lamps(P[1][0], (self.head[0][0], W * 0.99, 0.66, 0.90), (self.amber[0][0], W * 0.99, 0.66, 0.90), x0, (l[0][0] - 0.03, self.wide * 0.98, lo, hi), (l[0][0] - 0.03, self.wide * 0.98, self.lamp_amber[0] - 0.05, self.lamp_amber[1] + 0.05), b)
+        if self.far_grille:
+            y0, z2, z3 = self.grille[2][0], self.grille[0][1], self.grille[2][1]
+            h.end(P[1][0] + 0.012, [(-y0, z2 - 0.02), (y0, z2 - 0.02), (y0, z3 + 0.03), (-y0, z3 + 0.03)], "matte", BLACK)
+        self.far_more(h)
+        h.tyres(self.wheels_at, self.wide - 0.005, self.tyre, 0x9a9ea1)
+        return h.done(0.9)
 
     def save(self, name):
         save("vehicles", name, close=self.build(2), near=self.build(1), far=self.far(), smooth=40)

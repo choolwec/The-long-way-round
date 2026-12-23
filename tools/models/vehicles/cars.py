@@ -1,6 +1,6 @@
 """Cars from one description: a rounded lower body, a cabin on it, and everything that is cut out of the two or put on them.
 Used by hatch, saloon, pickup, suv and their variants. Places in outlines are metres: (x, z) from the side, (y, z) from the ends, (x, y) from above."""
-from carkit import *
+from shell import *
 
 
 class Car:
@@ -218,28 +218,67 @@ class Car:
         body.join(finish(k).occlude(0.5, reach=0.25))
         return grime(body, high=0.62, amount=self.dirt, seed=sum(map(ord, type(self).__name__)))
 
-    def far(self):
-        """Under 200 triangles: two plain boxes bent to the same lines, with flat lamps."""
-        keep = self.grid_near, self.cabin_near
-        self.grid_near, self.cabin_near = self.far_grid, (1, 1, 1)
-        low, high = self.hulls(0)
-        self.grid_near, self.cabin_near = keep
-        skin, self.skin, self.top = Skin(low), Skin(low), Skin(high)
-        k = finish(low, self.floor + 0.1)
-        zones(high, lambda c, n: ("body", 0xffffff) if c.z > self.base + 0.8 * (self.roof - self.base) else ("glass", GLASS))
-        k.join(finish(high, self.base + 0.05))
-        self.far_more(k)
-        h, a, t, b = [(min(y for y, z in o), max(y for y, z in o), min(z for y, z in o), max(z for y, z in o)) for o in (self.head, self.head_amber, self.lamp, self.lamp_amber)]
-        c = lambda o, big: (max(0.1, min(o[0], big - 0.2)), min(o[1], big), o[2], o[3])
-        w = self.wide * 0.82
-        lim = lambda o, x: (o[0], o[1], min(o[2], self.deck(x) - 0.17), min(o[3], self.deck(x) - 0.03))
-        h, t, b = lim(h, 2.15), lim(t, -2.15), lim(b, -2.15)
-        lamps_far(k, skin, c(h, w), (w - 0.1, w, h[2], h[3]), c(t, w), (w - 0.12, w, max(b[2], t[2]), min(b[3], t[3])))
-        wheels(k, self.wheels_at, wheel(self.tyre, self.tyre_half, 0), self.wide - self.tyre_half - 0.01, self.tyre)
-        return k.occlude(0.4, reach=0.7)
-    far_grid = ([0.95], 2, 1)
+    # The far version.
+    far_glass = None  # side glass (x, z) from the outlines of the windows, or its four corners
+    far_pillar = None  # a pillar between the side windows, at this x
+    far_hub = 0x8f9396
+    far_rear = None  # where the back of the cabin stands, at its foot and at the roof, if not where rear() says
 
-    def far_more(self, k):
+    def far(self):
+        """60 to 90 triangles, along the same lines as the others."""
+        deck, base, roof = self.deck, self.base, self.roof
+        low = lambda x, t: self.side(t) * (1 - self.taper_front * smooth(0.9, self.length, x) - self.taper_back * smooth(-1.0, -self.length, x))
+        zt = base + 0.95 * (roof - base)
+
+        def width(x, z):
+            if z <= deck(x) + 0.02:
+                return low(x, max(0.35, (z - self.floor) / (deck(x) - self.floor) * 0.92))
+            a = low(x, 0.92)
+            return a + (self.cabin_side(0.92) - a) * min(1.0, (z - deck(x)) / (zt - deck(x)))
+        bow = self.round_front * 1.1 if self.round_front > 0.06 else 0.0
+        head, amber, lamp, amber_back = [(min(y for y, z in o), max(y for y, z in o), min(z for y, z in o), max(z for y, z in o)) for o in (self.head, self.head_amber, self.lamp, self.lamp_amber)]
+        w = low(2.1, 0.7)
+        h = Shell(width, head[0] / w if bow else 0.55)
+        self.shell = h
+        nose, tail = max(self.nose(0.3), self.nose(0.7)), min(self.tail(0.3), self.tail(0.7))
+        F0, F1 = (self.nose(0.12), self.floor, bow), (nose, max(deck(nose - 0.1), head[3] + 0.02), bow)
+        rear = self.far_rear or (self.rear(0.04), self.rear(0.93))
+        S = (self.screen(0.04), deck(self.screen(0.04)))
+        T, U = (self.screen(0.93), zt + self.roof_line(self.screen(0.93)) + 0.02), (rear[1], zt + self.roof_line(rear[1]) + 0.02)
+        B1, B0 = (tail, deck(tail + 0.1)), (self.tail(0.12), self.floor)
+        R = (rear[0], deck(rear[0]))
+        boot = R[0] - B1[0] > 0.25
+        if not boot:
+            R = B1
+        h.across(F0, F1, S)
+        h.across(T, U)
+        h.across(*([R] if boot else []), B1, B0)
+        h.across(S, T, mat="glass", col=GLASS)
+        g = self.back_window
+        if g and not boot and g[0][1] - R[1] > 0.12:  # Painted under the back window.
+            t = (g[0][1] - R[1]) / (U[1] - R[1])
+            M = (U[0] + (R[0] - U[0]) * (1 - t), g[0][1])
+            h.across(U, M, mat="glass", col=GLASS).across(M, R)
+        else:
+            h.across(U, R, mat="glass" if g else "body", col=GLASS if g else 0xffffff)
+        h.side([F0, F1, S, *([R] if boot else []), B1, B0]).side([S, T, U, R])
+        o = [p for win in self.windows for p in win]
+        z0, z1 = min(z for x, z in o), max(z for x, z in o)
+        lo, hi = [x for x, z in o if z < z0 + 0.12], [x for x, z in o if z > z1 - 0.12]
+        glass = self.far_glass or [(max(lo), z0), (min(lo), z0), (min(hi), z1), (max(hi), z1)]
+        h.side(glass, "glass", GLASS, 0.012)
+        if self.far_pillar is not None:
+            x = self.far_pillar
+            h.side([(x + 0.05, z0), (x - 0.05, z0), (x - 0.05, z1), (x + 0.05, z1)], off=0.024)
+        h.lamps(nose, (head[0], w * 0.99, head[2], head[3]), (max(amber[0], head[0] + 0.12), w * 0.99, head[2], head[3]), tail, (min(lamp[0], w - 0.24), w * 0.97, lamp[2], min(lamp[3], B1[1] - 0.01)), (max(lamp[0], w * 0.6), w * 0.97, max(lamp[2], amber_back[2]), min(lamp[3], amber_back[3], B1[1] - 0.01)), bow)
+        if self.grille:
+            (y0, z0), (y1, z1) = map(min, zip(*self.grille)), map(max, zip(*self.grille))
+            h.end(nose + 0.012, [(y0, z0), (y1, z0), (y1, z1), (y0, z1)], "matte", BLACK)
+        self.far_more(h)
+        h.tyres(self.wheels_at, self.wide - 0.005, self.tyre, self.far_hub)
+        return h.done(0.7)
+
+    def far_more(self, h):
         pass
 
     def save(self, name):

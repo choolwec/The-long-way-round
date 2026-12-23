@@ -105,17 +105,17 @@ def flatbed(k, small, q):
 
 
 def far2():
-    k = Kit()
-    k.box(((X0 + X1) / 2, 0, ZF + 0.26), (X1 - X0, 2.46, 0.66), "body", 0xf0f0f0)
-    k.box((0.0, 0, ZF + 0.95), (6.8, 2.1, 0.95), "matte", CANVAS, top=(0.92, 0.7))
-    k.box((-4.4, 0, ZF + 0.7), (2.0, 2.1, 0.5), "matte", 0xd8ceb0, top=(0.8, 0.9))
-    k.box((X1 - 0.02, 0, ZF + 0.85), (0.08, 2.4, 1.7), "body", 0xe6e6e6)
-    k.box((-0.9, 0, 0.90), (9.4, 1.7, 0.45), "matte", FRAME)
-    k.box((L - 1.25, -0.15, 2.85), (0.9, 0.9, 0.3), "matte", 0x2d2c2b)
-    back_lamps(k, -5.66, 0.86, 0.88, 1)
-    far_cab(OldCab(), k, L)
-    truck_wheels(k, 0, (-3.75, 4.6))
-    return finish(k, 0.3).occlude(0.4, reach=1.0)
+    """At most 110 triangles."""
+    h = Shell(lambda x, z: 1.24)
+    P = [(X1, ZF - 0.12), (X1, ZF + 0.58), (X0, ZF + 0.58), (X0, ZF - 0.12)]
+    h.side(P, "body", 0xf0f0f0).across(*P[2:], mat="body", col=0xf0f0f0)
+    h.across((X1, ZF - 0.1), (X1, ZF + 1.68), mat="body", col=0xe6e6e6).across((X1 - 0.02, ZF + 1.68), (X1 - 0.02, ZF + 1.2), mat="body", col=0xe6e6e6)
+    # The canvas, rounded over the load, and the sacks behind it.
+    h.lid(-3.5, 3.3, 2.26, ZF + 0.3, ZF + 1.42, "matte", CANVAS, top=(0.94, 0.66), open=((1, 0),))
+    h.lid(-5.5, -3.5, 2.2, ZF + 0.3, ZF + 0.98, "matte", 0xd8ceb0, top=(0.9, 0.86), open=((1, 0),))
+    h.lid(L - 1.72, L - 0.78, 0.92, 2.70, 3.0, "matte", 0x2d2c2b, open=((-1, 0),))
+    far_under(h, AXLES, ZF - 0.12)
+    return finish(far_cab(OldCab(), h.k, L)).occlude(0.4, reach=1.0)
 
 
 if __name__ == "__main__":

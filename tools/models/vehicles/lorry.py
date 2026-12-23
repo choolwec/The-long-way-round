@@ -130,18 +130,26 @@ def build(q, cab=LorryCab, load=box_body, under=under):
     return grime(k.join(finish(small.join(bits)).occlude(0.5, reach=0.3)), high=1.15, low=0.3, amount=0.95)
 
 
+def far_under(h, wheels=AXLES, high=1.14):
+    """The far version from the floor down: frame, back lamps and wheels."""
+    h.width = lambda x, z: 0.96
+    h.side([(3.6, 0.55), (3.6, high), (-5.6, high), (-5.6, 0.55)], "matte", FRAME)
+    h.end(-5.655, [(-1.15, 0.55), (1.15, 0.55), (1.15, high), (-1.15, high)], "matte", FRAME)
+    h.lamps(None, None, None, -5.655, (0.56, 1.14, 0.76, 1.0), (0.80, 1.14, 0.76, 1.0))
+    h.tyres(wheels, HALF - 0.09, R, 0x9a9ea1)
+
+
 def far():
-    k = Kit()
+    """At most 110 triangles."""
     x0, x1, z0, z1 = BOX
-    k.box(((x0 + x1) / 2, 0, (z0 + z1) / 2), (x1 - x0, 2 * HALF, z1 - z0), "matte", SKIN)
-    for s in (1, -1):
-        p = [(x0 + 0.05, (HALF + 0.02) * s, 1.72), (x1 - 0.05, (HALF + 0.02) * s, 1.72), (x1 - 0.05, (HALF + 0.02) * s, 2.5), (x0 + 0.05, (HALF + 0.02) * s, 2.5)]
-        k.face(p if s < 0 else p[::-1], "body", 0xf4f4f4)
-    k.box((-0.9, 0, 0.86), (9.4, 1.7, 0.5), "matte", FRAME)
-    back_lamps(k, -5.66, 0.86, 0.88, 1)
-    far_cab(LorryCab(), k, L)
-    truck_wheels(k, 0, (-3.75, 4.6))
-    return finish(k, 0.3).occlude(0.4, reach=1.0)
+    h = Shell(lambda x, z: HALF)
+    P = [(x1, z0), (x1, z1), (x0, z1), (x0, z0)]
+    h.across(*P, mat="matte", col=SKIN).side(P, "matte", SKIN)
+    h.side([(x1 - 0.08, 1.72), (x1 - 0.08, 2.5), (x0 + 0.08, 2.5), (x0 + 0.08, 1.72)], "body", 0xf4f4f4, 0.015)
+    h.side([(x1, z1 - 0.10), (x1, z1), (x0, z1), (x0, z1 - 0.10)], "metal", EDGE, 0.015)
+    h.lid(x1, x1 + 0.45, 1.55, 2.92, 3.56, "matte", 0xe4e3dc, open=((-1, 0),))
+    far_under(h)
+    return finish(far_cab(LorryCab(), h.k, L, back=False)).occlude(0.4, reach=1.0)
 
 
 if __name__ == "__main__":

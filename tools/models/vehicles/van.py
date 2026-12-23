@@ -40,8 +40,8 @@ class Delivery(Van):
             for x in (-2.12, 0.57):
                 k.tube((x - 0.03, -0.45, z + 0.06), (x + 0.03, -0.45, z + 0.06), 0.095, "matte", 0xb8432e, sides=14)
 
-    def far_more(self, k, skin):
-        k.box((-0.72, 0.37, skin.top(-0.7, 0).z + 0.13), (3.1, 0.42, 0.06), "metal", 0xb59a50)
+    def far_more(self, h):
+        h.lid(-2.25, 0.80, 0.42, 2.17, 2.33, "metal", 0xb59a50, y=0.37)
 
 
 if __name__ == "__main__":

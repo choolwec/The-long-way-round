@@ -101,9 +101,10 @@ class OldSuv(Car):
         k.sweep([(2.28, -0.43, 0.82), (2.285, 0, 0.82), (2.28, 0.43, 0.82)], 0.02, "matte", BLACK, sides=6)
         k.tube((-2.12, 0.55, 0.42), (-1.90, 0.55, 0.42), 0.03, "metal", 0x6a5a4c, sides=9)
 
-    def far_more(self, k):
-        k.box((-0.675, 0, 2.12), (2.45, 1.40, 0.16), "matte", 0x4a4a3c)
-        k.box((-2.17, -0.10, 1.02), (0.18, 0.66, 0.66), "matte", RUBBER)
+    def far_more(self, h):
+        h.end([-2.20] * 6, [(-0.10 + 0.40 * math.cos(i / 6 * math.tau), 1.02 + 0.40 * math.sin(i / 6 * math.tau)) for i in range(6)], "matte", RUBBER)
+        h.lid(-1.90, 0.55, 1.42, 1.98, 2.10, "matte", 0x2f3130)
+        h.lid(-1.70, -0.55, 1.10, 2.10, 2.34, "matte", 0x756349, top=(0.9, 0.85))
 
 
 if __name__ == "__main__":

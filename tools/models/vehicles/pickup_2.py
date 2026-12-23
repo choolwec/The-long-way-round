@@ -82,14 +82,9 @@ class DoubleCab(Car):
             k.box(self.canopy.back(0, 1.16, 0.01), (0.03, 0.10, 0.05), "metal", CHROME, bevel=0.008, steps=1)
             p = self.top.top(-0.55, 0)
             k.sweep([p, p + Vector((-0.20, 0, 0.18))], [0.007, 0.003], "matte", BLACK, sides=4)
-    far_grid = ([0.95], 2, 1)
-
-    def far_more(self, k):
-        k.box((-1.60, 0, 1.42), (1.05, 1.62, 0.72), "body", 0xffffff, top=(0.92, 0.86))
-        for s in (1, -1):
-            p = [(-2.0, 0.80 * s, 1.24), (-1.2, 0.80 * s, 1.24), (-1.2, 0.755 * s, 1.60), (-1.95, 0.755 * s, 1.60)]
-            k.face(p if s < 0 else p[::-1], "glass", GLASS)
-        k.face([(-2.13, 0.68, 1.24), (-2.13, -0.68, 1.24), (-2.10, -0.60, 1.60), (-2.10, 0.60, 1.60)], "glass", GLASS)
+    # The canopy stands as high as the cab: far off the two are one shape with a pillar between the windows.
+    far_rear, far_pillar = (-2.10, -2.03), -0.98
+    far_glass = [(0.92, 1.17), (-1.96, 1.20), (-1.90, 1.61), (0.47, 1.64)]
 
 
 if __name__ == "__main__":

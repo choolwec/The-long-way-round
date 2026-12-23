@@ -83,8 +83,10 @@ class Suv(Car):
         k.tube((-2.12, -0.5, 0.40), (-1.95, -0.5, 0.40), 0.03, "metal", STEEL, sides=10)
         k.sweep([self.top.side(0.98, 1.12, 1, 0.0), (0.82, 0.90, 1.55), (0.70, 0.91, 1.95)], [0.008, 0.005, 0.003], "matte", BLACK, sides=4)
 
-    def far_more(self, k):
-        k.box((-2.13, -0.12, 0.99), (0.16, 0.62, 0.62), "matte", TRIM)
+    far_pillar = -0.97
+
+    def far_more(self, h):
+        h.end([-2.16] * 6, [(-0.12 + 0.38 * math.cos(i / 6 * math.tau), 0.99 + 0.38 * math.sin(i / 6 * math.tau)) for i in range(6)], "matte", TRIM)
 
 
 if __name__ == "__main__":
