@@ -40,7 +40,7 @@ def paints(green, deep, light):
     return colours
 
 
-def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), parts=5, size=1.12, **how):
+def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 560), parts=5, size=1.12, **how):
     clumps, limbs, trunk = plan(seed, pads, **how)
     green, deep, light = look
     colours = paints(*look)
@@ -53,7 +53,7 @@ def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), part
     near = Tree()
     wood(near, limbs, seed, (5, 3), least=0.03, skip=3)
     near.cores(clumps, 0.8, mix(deep, green, 0.6), sides=7, rings=3, rnd=r(1), low=0.4)
-    near.dress(clumps, sprays[1], 0.38, 0.23, colours, r(3), fan=1, plain=True, lift=0.2, droop=0.04, under=0.25, bury=0.78)
+    near.dress(clumps, sprays[1], 0.41, 0.25, colours, r(3), fan=1, plain=True, lift=0.2, droop=0.04, under=0.25, bury=0.78)
     near.occlude(0.42, reach=1.0, rays=20)
     far = Tree()
     for g in groups(clumps, parts):
