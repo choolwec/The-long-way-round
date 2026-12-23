@@ -86,6 +86,7 @@ struct Globals {
     misc: Vec4,
     look: Vec4,
     fine: Vec4,
+    shade: [Vec4; 2],
 }
 
 /// The yards of one chunk, gathered.
@@ -144,8 +145,10 @@ struct Targets {
 
 struct Pipes {
     stat: RenderPipeline,
+    stat_far: RenderPipeline,
     inst: RenderPipeline,
     facade: RenderPipeline,
+    facade_far: RenderPipeline,
     sky: RenderPipeline,
     water: RenderPipeline,
     glow: RenderPipeline,
@@ -392,8 +395,10 @@ impl Renderer {
         let line_b = [buffers(16, VertexStepMode::Vertex, &line_a)];
         let pipes = Pipes {
             stat: pipe(&l_scene, &m_scene, "vs_static", Some("fs"), std::slice::from_ref(&vert), hdr, None, solid, back),
-            inst: pipe(&l_scene, &m_scene, "vs_inst", Some("fs"), &[vert.clone(), inst.clone()], hdr, None, solid, back),
+            stat_far: pipe(&l_scene, &m_scene, "vs_static", Some("fs_far"), std::slice::from_ref(&vert), hdr, None, solid, back),
+            inst: pipe(&l_scene, &m_scene, "vs_inst", Some("fs_thing"), &[vert.clone(), inst.clone()], hdr, None, solid, back),
             facade: pipe(&l_scene, &m_facade, "vs", Some("fs"), &[vert.clone(), part.clone()], hdr, None, solid, back),
+            facade_far: pipe(&l_scene, &m_facade, "vs", Some("fs_far"), &[vert.clone(), part.clone()], hdr, None, solid, back),
             sky: pipe(&l_scene, &m_extra, "vs_sky", Some("fs_sky"), &[], hdr, None, test, None),
             water: pipe(&l_scene, &m_extra, "vs_water", Some("fs_water"), &[buffers(12, VertexStepMode::Vertex, &water_a)], hdr, alpha, solid, None),
             glow: pipe(&l_scene, &m_extra, "vs_glow", Some("fs_glow"), &[buffers(32, VertexStepMode::Instance, &glow_a)], hdr, Some(add), test, None),
@@ -826,6 +831,10 @@ impl Renderer {
         }
         let far_m = self.far_shadow.map_or(near_m, |f| f.2);
         let reach = self.quality.reach;
+        // Shade is lit by the whole street and not only by blue sky.
+        let street = |c: Vec3| c.lerp(vec3(1.12, 1.03, 0.98) * c.dot(vec3(0.35, 0.45, 0.20)), 0.42 * (1.0 - l.night));
+        let (below, above) = (street(l.bounce), street(l.horizon.lerp(l.zenith, 0.55)));
+        let clear = 1.0 - { let t = ((l.fog - 0.0002) / 0.001).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
         let g = Globals {
             view_proj: vp,
             inv_view_proj: still.inverse(),
@@ -842,7 +851,8 @@ impl Renderer {
             jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
             misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
             look: cam.forward().extend(view.weather.y),
-            fine: Vec4::new(self.fine() as u32 as f32, reach, low, 0.0),
+            fine: Vec4::new(self.fine() as u32 as f32, 2.0 * (camera::FOV * 0.5).tan() / inner.y, low, clear),
+            shade: [below.extend(l.fog + 0.00005), above.extend((1.0 - l.night * 0.8) * 0.075)],
         };
         self.prev = still;
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
@@ -964,8 +974,13 @@ impl Renderer {
             // Nearest first, so hidden pixels are cheap.
             let mut seen = seen.clone();
             seen.sort_by(|a, b| a.1.total_cmp(&b.1));
+            // Pieces of the map without anything within 120 m use a shorter shader. Buildings may stand over their edge a little.
+            let far = seen.partition_point(|x| x.1 < if self.fine() { 160.0 } else { f32::MAX });
             p.set_pipeline(&self.pipes.facade);
-            for (i, d) in &seen {
+            for (k, (i, d)) in seen.iter().enumerate() {
+                if k == far {
+                    p.set_pipeline(&self.pipes.facade_far);
+                }
                 for s in 0..SHAPES {
                     self.solids(&mut p, *i, s, 0, &mut n);
                     if *d < 650.0 * reach {
@@ -990,7 +1005,10 @@ impl Renderer {
                 }
             }
             p.set_pipeline(&self.pipes.stat);
-            for (i, d) in &seen {
+            for (k, (i, d)) in seen.iter().enumerate() {
+                if k == far {
+                    p.set_pipeline(&self.pipes.stat_far);
+                }
                 mesh_draw(&mut p, &self.chunks[*i].base, &mut n);
                 if *d < 1100.0 * reach {
                     mesh_draw(&mut p, &self.chunks[*i].detail, &mut n);
@@ -998,6 +1016,7 @@ impl Renderer {
             }
             for (b, lo, hi, _) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
                 let d = gap(eye, *lo, *hi);
+                p.set_pipeline(if self.fine() && d > 160.0 { &self.pipes.stat_far } else { &self.pipes.stat });
                 let lod = [500.0, 1500.0, 3200.0].iter().filter(|x| d > **x * reach).count();
                 // Skirts hang 8 m, so anything lower holds water. Rough steps would put teeth in its banks, and swallow distant roads.
                 let lod = if lo.z < -8.2 || reach >= 1.0 { lod.min(1) } else { lod };
@@ -1008,10 +1027,11 @@ impl Renderer {
                 n.draws += 1;
                 n.triangles += ix.count as u64 / 3;
             }
+            p.set_pipeline(&self.pipes.stat);
             mesh_draw(&mut p, &self.apron, &mut n);
             if self.fine() {
                 p.set_pipeline(&self.pipes.wear);
-                for (i, _) in seen.iter().filter(|x| x.1 < 560.0 * reach) {
+                for (i, _) in seen.iter().filter(|x| x.1 < 190.0) {
                     mesh_draw(&mut p, &self.chunks[*i].wear, &mut n);
                 }
             }
