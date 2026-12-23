@@ -116,7 +116,7 @@ def near(solid):
 def far(solid):
     m = Kit()
     h = L / 2
-    slab(m, (0, -h, -0.16), (D, h, 0), "concrete", 0xb4ac9d, "b")
+    slab(m, (0, -h, -0.16), (D, h, 0), "concrete", 0xb4ac9d, "blrt" if solid else "blr")
     if solid:
         return slab(m, (0, -h, 0), (D, h, 0.86), "body", 0xe2e2e2, "but")
     plate(m, D - 0.05, -h, h, 0.94, 1.03, "body", 0xc8c8c8, both=True)

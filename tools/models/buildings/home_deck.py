@@ -45,7 +45,7 @@ def deck():
                 m.tube(a + up(0.16), a + up(1.0), 0.03, "matte", 0x77614a, sides=6, caps=False)
     # Two steps.
     for i in range(2):
-        bar(m, (D + 0.03 + 0.32 * i, -0.8, -0.6), (D + 0.35 + 0.32 * i, 0.8, Z - 0.13 * (i + 1)), "matte", 0x7f6850, 0.012, "bu")
+        bar(m, (D + 0.03 + 0.32 * i, -0.8, -1.6), (D + 0.35 + 0.32 * i, 0.8, Z - 0.13 * (i + 1)), "matte", 0x7f6850, 0.012, "bu")
     # Lanterns on the posts by the steps.
     for y in (ys[2], ys[3]):
         m.lathe([(0.05, 0), (0.075, 0.02), (0.075, 0.03)], "matte", IRON, at=(D - 0.02, y, Z + 1.0), sides=8)
@@ -75,7 +75,7 @@ def plain(near):
             strip(m, (*a, Z + 0.45), (*b, Z + 0.45), (0, 0, 0.09), "matte", 0x77614a)
     if near:
         for i in range(2):
-            slab(m, (D + 0.32 * i, -0.8, -0.6), (D + 0.35 + 0.32 * i, 0.8, Z - 0.13 * (i + 1)), "matte", 0x7f6850, "bulr")
+            slab(m, (D + 0.32 * i, -0.8, -1.6), (D + 0.35 + 0.32 * i, 0.8, Z - 0.13 * (i + 1)), "matte", 0x7f6850, "bulr")
         for y in (-0.85, 0.85):
             m.lathe([(0.09, 0), (0, 0.27)], "lamp", 0xffd9a0, at=(D - 0.02, y, Z + 1.0), sides=4)
         return m.occlude(0.45, 0.8)
