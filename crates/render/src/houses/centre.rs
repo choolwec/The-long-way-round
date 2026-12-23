@@ -436,6 +436,14 @@ pub(super) fn site(f: &mut Frame, d: f32, w: f32, h: f32, now: f32) -> bool {
                 }
             }
         }
+        // What is going on on the top floor, in as many places as fit, with the rails towards the edges.
+        let (nx, ny) = ((d / 4.4).floor().max(1.0), (w / 4.4).floor().max(1.0));
+        for i in 0..(nx * ny) as i32 {
+            let (x, y) = ((i % nx as i32) as f32, (i / nx as i32) as f32);
+            if own.chance(0.7) {
+                f.prop(false, "centre_site_deck", [-d + (x * 2.0 + 1.0) * d / nx, -w + (y * 2.0 + 1.0) * w / ny, now], if x == 0.0 && nx > 1.0 { PI } else { 0.0 }, Vec3::ONE, NONE);
+            }
+        }
         let n = ((w * 2.0 + 3.0) / 3.0).round();
         let c = [[0x4a, 0x78, 0x8c, 255], [0xc8, 0xc4, 0xb8, 255], [0x5c, 0x80, 0x5e, 255]][own.below(3)];
         for k in 0..n as i32 {

@@ -98,14 +98,14 @@ def middle():
     m.face([(-2.5, -3.3, 1.45), (-1.3, -3.3, 1.45), (-1.3, -2.85, 1.72), (-2.5, -2.85, 1.72)], "metal", 0xaab0b2, both=True)
     for y in (-1.6, 1.9):
         for x in (-2.35, -1.45):
-            m.tube((x, y, 0), (x, y, 0.88), 0.05, "metal", 0x6b7175, sides=3, caps=False)
+            strip(m, (x, y, 0), (x, y, 0.88), 0.09, "metal", 0x6b7175)
     for i, (x, col) in enumerate(((-0.35, 0xe0e2de), (-0.65, 0xc9cbc6))):
-        m.sweep([(0.1, 2.6 - i * 0.4, 0.6), (x, 2.5 - i * 0.4, 0.42), (x, -2.8, 0.42), (x, -2.9, 0.0)], 0.11, "matte", col, sides=4)
+        m.sweep([(0.1, 2.6 - i * 0.4, 0.6), (x, 2.5 - i * 0.4, 0.42), (x, -2.8, 0.42), (x, -2.9, 0.0)], 0.12, "matte", col, sides=3)
     slab(m, (2.5, 3.2), (-3.4, 3.4), (0.3, 0.38), "metal", 0x7b8184, "b")
     for z in (0.9, 1.38):
-        m.tube((3.15, -3.35, z), (3.15, 3.35, z), 0.025, "metal", 0xc9992e, sides=3, caps=False)
+        strip(m, (3.15, -3.35, z), (3.15, 3.35, z), 0.05, "metal", 0xc9992e)
     for y in (-3.35, -1.1, 1.1, 3.35):
-        m.tube((3.15, y, 0.38), (3.15, y, 1.38), 0.025, "metal", 0xc9992e, sides=3, caps=False)
+        strip(m, (3.15, y, 0.38), (3.15, y, 1.38), 0.05, "metal", 0xc9992e)
     m.occlude(reach=1.6)
     return grime(m, foot=0.15, high=0.5)
 

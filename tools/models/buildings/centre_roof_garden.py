@@ -93,7 +93,7 @@ def middle():
         slab(m, (x, x + 1.1), (-4.35, 0.25), (0, 0.15), "matte", shade(WOOD, 0.88 + 0.24 * ((i * 0.618) % 1)), "bfkl")
     for x, y in ((-1.5, 1.2), (-0.7, 1.75), (0.1, 2.2), (0.9, 2.7)):
         m.face([(x - 0.35, y - 0.25, 0.22), (x + 0.3, y - 0.35, 0.22), (x + 0.35, y + 0.25, 0.22), (x - 0.3, y + 0.35, 0.22)], "concrete", 0xc3bcae)
-    for x0, x1, y0, y1, n, seed in ((2.4, 3.1, -4.3, 1.9, 5, 1), (-3.1, -2.4, 0.9, 4.3, 3, 2), (-2.0, 2.6, 3.85, 4.55, 4, 3)):
+    for x0, x1, y0, y1, n, seed in ((2.4, 3.1, -4.3, 1.9, 4, 1), (-3.1, -2.4, 0.9, 4.3, 2, 2), (-2.0, 2.6, 3.85, 4.55, 3, 3)):
         slab(m, (x0, x1), (y0, y1), (0, 0.55), "concrete", WALL, "b", {"t": 0x5c4632})
         for i in range(n):
             t = (i + 0.5) / n
@@ -102,15 +102,15 @@ def middle():
             r = 0.5 * max(x1 - x0, y1 - y0) / n
             bush(m, c, (0.36 if tall else r, r if tall else 0.36, 0.34 + 0.2 * ((seed + i * 0.38) % 1)), seed * 7 + i, 3, 5, col=GREENS[(seed + i) % 4])
     m.tube((1.35, 2.9, 0.2), (1.28, 2.95, 1.9), 0.08, "bark", 0x6d5a48, sides=4, caps=False)
-    for i, (x, y, z, r) in enumerate(((1.3, 2.9, 2.45, 0.95), (1.85, 3.2, 2.15, 0.62), (0.85, 2.5, 2.2, 0.66))):
+    for i, (x, y, z, r) in enumerate(((1.2, 2.85, 2.45, 0.98), (1.8, 3.2, 2.1, 0.68))):
         bush(m, (x, y, z), (r, r, r * 0.72), 11 + i, 3, 6, col=0x4c5a32)
     for x in (-2.3, 0.1):
         for y in (-4.0, -0.4):
-            m.tube((x, y, 0.1), (x, y, 2.6), 0.09, "matte", 0x7a5a3e, sides=4, caps=False)
+            m.tube((x, y, 0.1), (x, y, 2.6), 0.1, "matte", 0x7a5a3e, sides=3, caps=False)
         slab(m, (x - 0.05, x + 0.05), (-4.4, 0.0), (2.52, 2.72), "matte", 0x7a5a3e, "bt")
     for i in range(6):
         y = -4.25 + i * 0.82
-        slab(m, (-2.65, 0.45), (y - 0.04, y + 0.04), (2.71, 2.84), "matte", 0x8a684a, "bfk")
+        slab(m, (-2.65, 0.45), (y - 0.05, y + 0.05), (2.71, 2.84), "matte", 0x8a684a, "bfkl")
     bush(m, (-1.1, -3.3, 2.86), (1.0, 0.8, 0.16), 3, 3, 6, col=0x4a5830)
     for x, back in ((-2.0, -1), (-0.2, 1)):
         slab(m, (x - 0.28, x + 0.28), (-3.3, -1.1), (0.45, 0.56), "matte", 0xa07a52, "b")
@@ -122,7 +122,7 @@ def middle():
     disc(m, (1.5, -3.2, 0.86), 0.44, "matte", 0xd8d4ca, 7)
     for i in range(3):
         a = i / 3 * math.tau + 0.4
-        m.box((1.5 + 0.75 * math.cos(a), -3.2 + 0.75 * math.sin(a), 0.6), (0.42, 0.42, 0.1), "matte", 0x4f7a80, turn=(0, 0, a))
+        disc(m, (1.5 + 0.75 * math.cos(a), -3.2 + 0.75 * math.sin(a), 0.6), 0.28, "matte", 0x4f7a80, 4)
     m.occlude(reach=1.4, strength=0.55)
     for i in range(3):
         for x in (-2.38, 0.18):

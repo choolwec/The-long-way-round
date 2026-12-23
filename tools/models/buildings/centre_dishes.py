@@ -61,16 +61,16 @@ def middle():
         bx = x - 0.45 * r
         m.tube((bx, y, 0.2), (bx, y, z - 0.05 * r), 0.09 * max(0.8, r), "metal", 0x8d9396, sides=4, caps=False)
         for s in (-1, 1):
-            m.tube((bx + s * 0.75, y, 0.24), (bx, y, z * 0.62), 0.04, "metal", 0x8d9396, sides=3, caps=False)
+            strip(m, (bx + s * 0.75, y, 0.24), (bx, y, z * 0.62), 0.08, "metal", 0x8d9396)
         d = Kit()
-        dep, k = r * 0.32, 10
+        dep, k = r * 0.32, 9
         d.lathe([(r, dep), (r * 0.6, dep * 0.36), (0, 0)], "matte", 0xe8e8e2, sides=k)
         d.lathe([(0, -0.06), (r, dep - 0.01)], "matte", 0xb0b2ad, sides=k)
         f = dep + r * 0.62
         for i in range(3):
             a = i / 3 * math.tau + 0.5
-            d.tube((r * 0.94 * math.cos(a), r * 0.94 * math.sin(a), dep), (0, 0, f), 0.025 * max(1, r), "metal", 0x7d8386, sides=3, caps=False)
-        d.tube((0, 0, f - 0.12 * r), (0, 0, f + 0.1 * r), 0.09 * r, "matte", 0xd8d4c8, sides=5)
+            strip(d, (r * 0.94 * math.cos(a), r * 0.94 * math.sin(a), dep), (0, 0, f), 0.05 * max(1, r), "metal", 0x7d8386)
+        d.tube((0, 0, f - 0.12 * r), (0, 0, f + 0.1 * r), 0.09 * r, "matte", 0xd8d4c8, sides=4)
         m.join(d, at=(x, y, z), turn=(0, math.pi / 2 - t, 0))
     slab(m, (-1.0, -0.5), (-2.35, -1.65), (0.2, 1.28), "matte", 0xb9beb8, "b")
     m.occlude(reach=1.0, strength=0.5)

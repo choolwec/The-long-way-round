@@ -45,13 +45,12 @@ def fan(m, at, r, sides=20, blades=5, ring=STEEL, h=0.16):
 def light_fan(m, at, r, sides=8, ring=STEEL, h=0.16):
     """The same fan for the middle distance: a ring, a dark well and three blades."""
     x, y, z = at
-    m.lathe([(r * 1.1, z), (r * 1.02, z + h)], "metal", ring, at=(x, y, 0), sides=sides)
-    m.lathe([(r * 1.02, z + h), (r * 0.8, z + 0.03)], "matte", 0x4a5054, at=(x, y, 0), sides=sides)
-    disc(m, (x, y, z + 0.03), r * 0.82, "matte", BLACK, sides)
+    m.lathe([(r * 1.1, z), (r * 1.04, z + h)], "metal", ring, at=(x, y, 0), sides=sides)
+    disc(m, (x, y, z + h * 0.8), r * 1.04, "matte", BLACK, sides)
     for i in range(3):
         a = i / 3 * math.tau
         c, s, c2, s2 = math.cos(a), math.sin(a), math.cos(a + 0.6), math.sin(a + 0.6)
-        m.face([(x, y, z + h * 0.6), (x + c * r * 0.9, y + s * r * 0.9, z + h * 0.6), (x + c2 * r * 0.9, y + s2 * r * 0.9, z + h * 0.8)], "metal", 0x7d8488)
+        m.face([(x, y, z + h), (x + c * r * 0.9, y + s * r * 0.9, z + h), (x + c2 * r * 0.9, y + s2 * r * 0.9, z + h * 1.15)], "metal", 0x7d8488)
 
 
 def disc(m, at, r, mat, col, sides=8):
@@ -107,6 +106,17 @@ def lean(m, a, b, w, t, mat, col):
     u = d.cross(s)
     ring = lambda p: [p + s * w / 2 + u * t / 2, p - s * w / 2 + u * t / 2, p - s * w / 2 - u * t / 2, p + s * w / 2 - u * t / 2]
     return m.loft([ring(a), ring(b)], mat, col)
+
+
+def strip(m, a, b, w, mat, col):
+    """The cheapest bar there is, for the middle distance: one flat strip that can be seen from both sides."""
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    s = Vector((0, 0, 1)).cross(d)
+    s = (s if s.length > 0.05 else Vector((-0.7, 0.7, 0))).normalized() * w / 2
+    if abs(d.z) < 0.5:
+        s = d.cross(s)
+    return m.face([a - s, a + s, b + s, b - s], mat, col, both=True)
 
 
 def rail(m, pts, h=1.0, r=0.022, mat="metal", col=STEEL, sides=6, mid=True, posts=True):
