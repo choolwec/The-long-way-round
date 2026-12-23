@@ -80,6 +80,7 @@ Not measured yet: battery power, and speed and memory after 30 minutes.
 | Props beyond 20 m throw the shadow of their simplest shape, small ones beyond 90 m none; trees keep theirs to 90 m, because the simple one showed corners | 45 | 20.2 | 49 | 18.6 |
 | Newer drafts | 47 | 19.8 | 48 | 19.1 |
 | The scene is held in half the memory (`Rg11b10Ufloat`), the past pictures as before | 48 | 19.0 | 51 | 18.0 |
+| Lighter middle and far versions from seven of the nine jobs | 54 | 16.9 | 55 | 16.5 |
 
 At half the drawing size the scene pass falls from 9.9 to 7.2 ms high up and from 9.0 to 6.1 ms in a street, so shapes cost more than pixels. The most triangles are in distant trees, then in vehicles (`TALLY=1` with `play … shot:x` lists them). The agents were asked for lighter middle and far versions, and for cheaper shaders.
 
