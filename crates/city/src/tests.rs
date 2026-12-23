@@ -383,3 +383,43 @@ fn ways_out_of_the_region_stay() {
     assert!(g.build("Demolition", |net, _| lwr_world::edit::remove(net, s).map(|_| Default::default())).is_err());
     assert!(g.world.net.segs().contains(s));
 }
+/// A full crossroads becomes a roundabout, and back again: the cars stay where they stood, or go, but none is left on the grass.
+#[test]
+fn rebuilding_a_jam_leaves_nobody_on_the_grass() {
+    let mut g = Game::load(include_bytes!("../../../docs/testing/saves/twenty-years-busy.lwr")).unwrap();
+    while !(6.95..7.3).contains(&g.hour_now()) {
+        g.step();
+    }
+    let middle = vec2(403.0, 607.0);
+    let (n, at) = g.world.net.nodes().iter().map(|(id, n)| (id, n.pos)).min_by(|a, b| a.1.distance(middle).total_cmp(&b.1.distance(middle))).unwrap();
+    let stand = |g: &Game| g.traffic.flow.veh.iter().filter(|(_, v)| v.track != lwr_traffic::vehicle::TRACK_NONE).map(|(id, v)| (id, g.traffic.flow.pos(&g.graph, v).0.truncate())).collect::<std::collections::BTreeMap<_, _>>();
+    let check = |g: &Game, before: &std::collections::BTreeMap<VehId, Vec2>| {
+        let lanes = g.graph.lanes.len() as u32;
+        let now = stand(g);
+// Driving itself puts a car a little before the start of a lane now and then; such a car has not moved.
+        let settled = |(id, v): (VehId, &lwr_traffic::vehicle::Vehicle)| v.track >= lanes || v.s >= 0.0 || now[&id].distance(before[&id]) < 0.2;
+        assert!(g.traffic.flow.veh.iter().filter(|x| now.contains_key(&x.0)).all(settled), "somebody was put before the start of the road");
+        for (id, p) in &now {
+            let gone = p.distance(before[id]);
+            // Whoever was in the middle of the junction goes on to the road they were turning into.
+            assert!(gone < 12.0 || before[id].distance(at) < 60.0 && gone < 45.0, "moved {gone} m, at {p}");
+            assert!(gone < 0.2 || p.distance(at) < 500.0, "moved {gone} m, far away at {p}");
+        }
+        assert!(now.len() + 100 > before.len(), "{} of {} left", now.len(), before.len());
+    };
+    let before = stand(&g);
+    assert!(before.values().filter(|p| p.distance(at) < 130.0).count() > 60, "no jam to test with");
+    let tuning = g.tuning.clone();
+    let t = lwr_world::template::find("r_turbo").unwrap();
+    g.build("Turbo roundabout", |net, land| lwr_world::shape::place_joined(net, land, &tuning, t, &Default::default(), at, Some(n))).unwrap();
+    check(&g, &before);
+    for _ in 0..300 {
+        g.step();
+    }
+    let before = stand(&g);
+    g.undo().unwrap().unwrap();
+    check(&g, &before);
+    for _ in 0..100 {
+        g.step();
+    }
+}

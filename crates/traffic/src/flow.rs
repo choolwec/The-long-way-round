@@ -1,6 +1,7 @@
 //! Traffic dynamics: following, lane changing, junction conflicts, signals (C25-C30, C35, C36 driving half).
 use crate::route::Costs;
 use crate::vehicle::*;
+use lwr_core::grid::Aabb;
 use lwr_core::slab::Key;
 use lwr_core::*;
 use lwr_world::graph::ConflictKind;
@@ -181,6 +182,28 @@ fn eta(d: f32, v: f32, vmax: f32, a: f32) -> f32 {
     if d < da { (-v + (v * v + 2.0 * a * d).sqrt()) / a } else { ta + (d - da) / vmax }
 }
 
+/// Whether a path runs just as it did.
+fn same(a: &Path, b: &Path) -> bool {
+    (a.len() - b.len()).abs() < 0.05 && a.start().distance(b.start()) < 0.05 && a.end().distance(b.end()) < 0.05 && a.at(a.len() * 0.5).distance(b.at(b.len() * 0.5)) < 0.05
+}
+/// The lane of a rebuilt network that runs under a vehicle where it stands, and how far along it is. `own` is the lane its road has
+/// become, which may lie further to the side than another road may.
+fn settle(g: &LaneGraph, p: Vec3, dir: Vec2, own: Option<LaneIx>) -> Option<(LaneIx, f32)> {
+    let on = |l: LaneIx, aside: f32| {
+        let k = &g.lanes[l as usize];
+        let (s, off) = k.path.nearest(p.truncate());
+        // Past either end only a small step is allowed.
+        let most = if s < 0.01 || s > k.len - 0.01 { 6.0f32.min(aside) } else { aside };
+        (off < most && k.path.dir(s).dot(dir) > 0.7 && (k.path.at(s).z - p.z).abs() < 2.5).then(|| (l, s.clamp(0.0, (k.len - 0.5).max(0.0)), off))
+    };
+    if let Some((l, s, _)) = own.and_then(|l| on(l, 8.0)) {
+        return Some((l, s));
+    }
+    let mut segs = g.grid.query(&Aabb::around(p.truncate(), 3.0));
+    segs.sort_unstable();
+    segs.into_iter().filter_map(|s| g.seg(s)).flat_map(|q| q.links).filter(|l| *l != NO_IX).flat_map(|l| g.links[l as usize].lanes.clone()).filter_map(|l| on(l, 2.5)).min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0))).map(|x| (x.0, x.1))
+}
+
 impl Flow {
     pub fn new(g: &LaneGraph, net: &Network, seed: u64) -> Self {
         let mut f = Self { rng: Some(Rng::new(seed ^ 0xf10)), ..Default::default() };
@@ -318,19 +341,38 @@ impl Flow {
         self.attach(new, net);
 
         let mut lost = vec![];
+        // Lanes where somebody stands who was not there just so before. All others are left alone.
+        let mut stirred = vec![false; new.lanes.len()];
         let ids: Vec<VehId> = self.veh.keys().collect();
         for id in ids {
             let v = &mut self.veh[id];
             v.pass = NO_IX;
             v.want = 0;
+            let mut kept = false;
             let place = if v.track == TRACK_NONE {
                 None
             } else if v.track < nl {
-                lane_to(v.track, v.s)
+                let o = &old.lanes[v.track as usize];
+                let moved = lane_to(v.track, v.s);
+                match moved {
+                    Some((t, _)) if same(&o.path, &new.lanes[t as usize].path) => {
+                        kept = true;
+                        Some((t, v.s))
+                    }
+                    _ => settle(new, o.path.at(v.s), o.path.dir(v.s), moved.map(|m| m.0)).or_else(|| {
+                        // The road itself was shifted or bent, so everybody on it goes along. Where it was only cut short they cannot.
+                        moved.filter(|(t, _)| new.lanes[*t as usize].len > o.len * 0.7 && new.lanes[*t as usize].path.nearest(o.path.pos(o.len * 0.5)).1 > 3.0)
+                    }),
+                }
             } else {
-                // Inside a junction: carry on at the start of the next road.
                 let c = &old.conns[(v.track - nl) as usize];
-                lane_to(c.to, 0.0).map(|(l, _)| (l, 0.0)).inspect(|_| v.at += 1).or_else(|| lane_to(c.from, old.lanes[c.from as usize].len))
+                let (from, to) = (lane_to(c.from, 0.0), lane_to(c.to, 0.0));
+                let still = from.zip(to).and_then(|(a, b)| new.lanes[a.0 as usize].conns.iter().copied().find(|k| new.conns[*k as usize].to == b.0 && same(&c.path, &new.conns[*k as usize].path)));
+                match still {
+                    // Another junction was changed, not this one.
+                    Some(k) => Some((new.lanes.len() as u32 + k, v.s)),
+                    None => settle(new, c.path.at(v.s), c.path.dir(v.s), None).or_else(|| to.map(|(l, _)| (l, 0.0)).inspect(|_| v.at += 1)),
+                }
             };
             let links: Option<Vec<LinkIx>> = v.route.links.iter().skip(v.at as usize).map(|l| link_to[*l as usize]).collect();
             let goal = link_to.get(v.goal.link as usize).copied().flatten();
@@ -338,7 +380,8 @@ impl Flow {
             match (place, links, goal) {
                 (Some((lane, s)), links, goal) => {
                     (v.track, v.s) = (lane, s);
-                    let here = new.lanes[lane as usize].link;
+                    let from = if (lane as usize) < new.lanes.len() { lane } else { new.conns[lane as usize - new.lanes.len()].from };
+                    let here = new.lanes[from as usize].link;
                     let ok = links.filter(|r| r.first() == Some(&here) && joined(r));
                     v.at = 0;
                     if let (Some(r), Some(gl)) = (ok, goal) {
@@ -349,19 +392,34 @@ impl Flow {
                         lost.push(id);
                     }
                     self.on[lane as usize].push(id);
+                    if !kept && let Some(x) = stirred.get_mut(lane as usize) {
+                        *x = true;
+                    }
                 }
                 _ => lost.push(id),
             }
         }
-        // Put each queue back in order and push apart anything the new shape squeezed together.
-        for t in 0..new.lanes.len() {
+        // Put each queue back in order and push apart anything the new shape squeezed together. Whoever would then stand before
+        // the start of the road has no place left: behind it lie the junction and its grass.
+        for t in 0..self.on.len() {
             let mut list = std::mem::take(&mut self.on[t]);
             list.sort_by(|a, b| self.veh[*b].s.total_cmp(&self.veh[*a].s).then(a.cmp(b)));
-            let mut front = f32::MAX;
-            for id in &list {
-                let v = &mut self.veh[*id];
-                v.s = v.s.min(front - 0.6).max(-40.0);
-                front = v.s - v.len;
+            if stirred.get(t) == Some(&true) {
+                let mut front = f32::MAX;
+                list.retain(|id| {
+                    let v = &mut self.veh[*id];
+                    let s = v.s.min(front - 0.6);
+                    if s < 0.0 {
+                        v.track = TRACK_NONE;
+                        if !lost.contains(id) {
+                            lost.push(*id);
+                        }
+                        return false;
+                    }
+                    v.s = s;
+                    front = v.s - v.len;
+                    true
+                });
             }
             self.on[t] = list;
         }
