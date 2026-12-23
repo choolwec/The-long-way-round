@@ -8,6 +8,7 @@ fn made(kind: SiteKind) -> Made {
     match kind {
         SiteKind::Stadium => ([37.0, 37.0], 0x9a948a, &[("landmark_stadium", 18.5, 18.5, false), ("landmark_stadium", -18.5, -18.5, true), ("landmark_stadium_b", 18.5, -18.5, false), ("landmark_stadium_b", -18.5, 18.5, true), ("landmark_stadium_gate", 37.6, 0.0, false), ("landmark_stadium_board", 0.0, 34.4, false)]),
         SiteKind::Hospital => ([20.0, 28.0], 0xa09a90, &[("landmark_hospital", 0.0, 0.0, false)]),
+        SiteKind::Market => ([20.0, 25.0], 0xa88462, &[("landmark_market", 0.0, 0.0, false)]),
         _ => ([1.0; 2], 0, &[]),
     }
 }

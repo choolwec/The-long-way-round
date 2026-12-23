@@ -8,7 +8,7 @@ from mathutils import noise
 FAR, NEAR, CLOSE = 0, 1, 2
 NAVY, STEEL, DARK, WHITE = 0x2c3e50, 0x9aa0a4, 0x2a2c2e, 0xeceae2
 # Dark enough by day to pass for curtains, and lit rooms at night.
-LIT = [0x5a4b38, 0x524536, 0x62523c, 0x4e5458]
+LIT = [0x6a5e4a, 0x5f5442, 0x71634b, 0x5a6064]
 # Letters that are pale by day and lit at night.
 GLOW = 0xa89c78
 GLASS = [0x1c262c, 0x222e34, 0x182024, 0x26343a]
@@ -36,6 +36,8 @@ class M(Kit):
 
     def poly(self, pts, mat, col):
         """One face, or one colour for each corner when col is a list."""
+        if mat == "leaf":
+            col = shade(col, 1.35)
         f = self.bm.faces.new([self.bm.verts.new(p) for p in pts])
         f.material_index = MATS.index(mat)
         if isinstance(col, list):
@@ -477,7 +479,7 @@ class M(Kit):
             j = 0.0 if self.lod == FAR else 0.10
             return a.lerp(b, i / n) + s * side + Vector((self.r.uniform(-j, j), self.r.uniform(-j, j), z + self.r.uniform(-j, j)))
         lines = [(1.0, 0.0), (1.08, h * 0.55), (0.8, h), (-0.8, h), (-1.08, h * 0.55), (-1.0, 0.0)]
-        self.sheet([[row(i, k, z) for i in range(n + 1)] for k, z in lines], "leaf", lambda i, j: shade(col, (0.62, 0.85, 1.05, 0.85, 0.62)[j] * self.r.uniform(0.82, 1.18)))
+        self.sheet([[row(i, k, z) for i in range(n + 1)] for k, z in lines], "leaf", lambda i, j: shade(col, 1.35 * (0.62, 0.85, 1.05, 0.85, 0.62)[j] * self.r.uniform(0.82, 1.18)))
         for i, turn in ((0, 1), (n, -1)):
             p = [a.lerp(b, i / n) + s * k + Vector((0, 0, z)) for k, z in lines]
             self.poly(p[::turn], "leaf", shade(col, 0.8))
