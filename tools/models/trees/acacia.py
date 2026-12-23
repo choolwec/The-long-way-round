@@ -47,7 +47,7 @@ def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), part
     r = lambda k: random.Random(seed + k)
     close = Tree()
     wood(close, limbs, seed, (10, 6))
-    close.cores(clumps, 0.7, mix(deep, green, 0.25), sides=9, rings=4, rnd=r(1), low=0.4)
+    close.cores(clumps, 0.7, mix(deep, green, 0.45), sides=9, rings=4, rnd=r(1), low=0.4)
     close.dress(clumps, sprays[0], 0.31, 0.105, colours, r(2), fan=2, spread=0.9, lift=0.24, droop=0.05, under=0.3, bury=0.78)
     close.occlude(0.42, reach=1.0, rays=20)
     near = Tree()
