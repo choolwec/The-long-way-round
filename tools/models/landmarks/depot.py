@@ -120,7 +120,7 @@ def shed(lod):
     if lod:
         for i in range(docks + 1):
             y = y0 + i * w
-            m.bar((x1 + 0.1, y, 7.0), (x1 + 3.4, y, 4.85), 0.08, 0.08, "metal", 0x50585c)
+            m.bar((x1 + 0.1, y, 7.0 if not -10.2 < y < 9.4 else 5.5), (x1 + 3.4, y, 4.85), 0.08, 0.08, "metal", 0x50585c)
         for i in range(docks):
             y = y0 + (i + 0.5) * w
             # Rubber cushions, a leveller plate, a number, a lamp.

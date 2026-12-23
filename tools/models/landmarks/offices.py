@@ -58,7 +58,7 @@ def build(lod):
             if s == "f" and abs(c - n / 2) < 8.2:
                 continue
             out.append((c - 0.7, c + 0.7, 0.9, 3.0, "arch", PALE, 0.35, 2, 2))
-            out.append((c - 0.75, c + 0.75, 5.0, 7.9, "win", PALE, 0.4, 2, 3))
+            out.append((c - 0.75, c + 0.75, 5.0, 7.9, "win", PALE, 0.55, 2, 3))
             out.append((c - 0.75, c + 0.75, 9.2, 11.3, "win", PALE, 0.35, 2, 2))
             out.append((c - 0.6, c + 0.6, 12.4, 13.5, "win", PALE, 0.25, 2, 1))
         return out
@@ -71,6 +71,9 @@ def build(lod):
                 m.blk(a, b, z, c, d, z + 0.12, "concrete", shade(STONE, 0.88), "tdf") if f in (0, 3) else None
     for z, h, o, c in ((base - 0.1, 0.4, 0.22, PALE), (8.5, 0.18, 0.1, PALE), (11.8, 0.22, 0.14, PALE), (top - 1.1, 0.35, 0.3, PALE), (top - 0.75, 0.35, 0.75, PALE), (top - 0.4, 0.4, 0.95, PALE)):
         m.blk(x0 - o, -w - o, z, x1 + o, w + o, z + h, "concrete", c, "tdfblr" if z < 14 else "dfblr")
+    # Hidden lamps wash the cornice and the drum: a pale line by day, a warm one at night.
+    g = 0.09 if lod else 0.16
+    m.blk(x0 - 0.33, -w - 0.33, top - 1.1 - g, x1 + 0.33, w + 0.33, top - 1.1, "lamp", 0x9a8c6c, "fblr")
     # Teeth under the cornice.
     if lod:
         n = 74 if lod == CLOSE else 36
@@ -137,6 +140,7 @@ def build(lod):
             for z in (z0 + 1.4, z0 + 2.3):
                 m.bar(F(-0.55, z, 0.03), F(0.55, z, 0.03), 0.07, 0.07, "matte", PALE)
     m.lathe([(5.7, 6.3), (7.25, 6.3), (7.25, 6.75), (7.7, 6.8), (7.7, 7.15), (6.5, 7.15), (6.5, 8.0), (6.35, 8.05)], "concrete", PALE, at=(cx, 0, dz), sides=n)
+    m.lathe([(7.3, 6.75 - g), (7.3, 6.75)], "lamp", 0x9a8c6c, at=(cx, 0, dz), sides=n)
     # Copper sheets between ribs, greener where the rain runs.
     R, zb = 6.35, dz + 8.0
     tall = 7.0

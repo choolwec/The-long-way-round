@@ -34,6 +34,10 @@ def canopy(m, x, y0, y1):
                 m.poly(p if s > 0 else p[::-1], "matte", 0xd9d6ca)
         e = [(x + s * w, y0, prof(1) - 0.24), (x + s * w, y1, prof(1) - 0.24), (x + s * w, y1, prof(1) + 0.08), (x + s * w, y0, prof(1) + 0.08)]
         m.poly(e if s > 0 else e[::-1], "matte", ORG)
+        # A line of light under the edge.
+        g = 0.09 if lod else 0.14
+        e = [(x + s * (w + 0.02), y0 + 0.3, prof(1) - 0.24 - g), (x + s * (w + 0.02), y1 - 0.3, prof(1) - 0.24 - g), (x + s * (w + 0.02), y1 - 0.3, prof(1) - 0.24), (x + s * (w + 0.02), y0 + 0.3, prof(1) - 0.24)]
+        m.poly(e if s > 0 else e[::-1], "lamp", GLOW)
         for y, t in ((y0, -1), (y1, 1)):
             q = [(x, y, prof(0) - 0.24), (x + s * w, y, prof(1) - 0.24), (x + s * w, y, prof(1) + 0.08), (x, y, prof(0) + 0.05)]
             m.poly(q if s * t < 0 else q[::-1], "matte", ORG)

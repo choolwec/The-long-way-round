@@ -281,7 +281,7 @@ def build(lod):
         if lod:
             for i in range(11):
                 a, b = [(lerp(-14.5, 17.5, j / 11), y + (0.5 if j % 2 else -0.5), 3.47 - 0.3 * (j % 2)) for j in (i, i + 1)]
-                m.bar(a, b, 0.025, 0.025, "matte", 0x222222)
+                m.bar(a, b, 0.014, 0.014, "matte", 0x4a4640)
     # Water tower, trees, a hand cart and a pick-up being unloaded.
     m.tank((-18.4, -22.0, 3.3), 1.05, 2.0, 0x2c5a8a, 3.6)
     m.tree((19.2, -12.5, 0), 7.0, 0x44602c)

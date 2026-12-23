@@ -398,7 +398,7 @@ def gate(lod):
     else:
         m.blk(x1 - 0.1, -5.8, 3.75, x1 + 2.6, 5.8, 4.05, "concrete", 0xd6cfc0, "tdflr")
     # Flag masts carry nothing but a brass ball.
-    for y in (-3.9, 3.9) if lod else ():
+    for y in (-3.9, 3.9):
         m.rod((x0 + 1, y, 11.8), (x0 + 1, y, 17.0), 0.07, "metal", 0xd8dadc)
     return m.weather(0.8, streak=0.12).finish(0.6, 2.5)
 
