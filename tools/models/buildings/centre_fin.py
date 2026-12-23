@@ -20,4 +20,4 @@ def build(ring, cap=True):
 fine = [(0, -0.20, 0x9d9a94), (0.10, -0.20, 0xb8b5ae), (0.12, -0.09, 0xcfccc5), (0.40, -0.09, 0xf2f0ea), (0.44, -0.12, 0xffffff), (0.52, -0.12, 0xffffff), (0.52, 0.12, 0xffffff), (0.44, 0.12, 0xf2f0ea), (0.40, 0.09, 0xcfccc5), (0.12, 0.09, 0xb8b5ae), (0.10, 0.20, 0x9d9a94), (0, 0.20, None)]
 near = [(0, -0.2, 0xaaa7a0), (0.12, -0.12, 0xd0cdc6), (0.52, -0.12, 0xffffff), (0.52, 0.12, 0xd0cdc6), (0.12, 0.12, 0xaaa7a0), (0, 0.2, None)]
 far = [(0, -0.15, 0xc8c5be), (0.52, -0.13, 0xffffff), (0.52, 0.13, 0xc8c5be), (0, 0.15, None)]
-save("buildings", "centre_fin", close=build(fine), near=build(near), far=build(far))
+save("buildings", "centre_fin", close=build(fine), near=build(near, False), far=build(far, False))

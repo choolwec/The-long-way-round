@@ -71,6 +71,45 @@ def build(fine):
     return grime(m, foot=0.15, high=0.5)
 
 
+def middle():
+    m = Kit()
+    L = 6.4
+    m.face([(-0.5, -3.7, 0.05), (2.4, -3.7, 0.05), (2.4, 3.7, 0.05), (-0.5, 3.7, 0.05)], "concrete", 0x948f87)
+    slab(m, (0.05, 1.95), (-L / 2, L / 2), (0.1, 0.96), "matte", 0xc9ccc6, "b")
+    ring = lambda y: [(0.55, y, 0.96), (1.45, y, 0.96), (2.05, y, 2.1), (-0.05, y, 2.1)]
+    m.loft([ring(L / 2 - 0.05), ring(-L / 2 + 0.05)], "matte", 0x34393b)
+    for i in range(5):
+        y = -L / 2 + 0.1 + i * (L - 0.2) / 4
+        for s in (-1, 1):
+            q = [(1 + s * 0.48, y - 0.06, 0.95), (1 + s * 0.48, y + 0.06, 0.95), (1 + s * 1.09, y + 0.06, 2.1), (1 + s * 1.09, y - 0.06, 2.1)]
+            m.face(q if s > 0 else q[::-1], "metal", 0xc4c8c8)
+    slab(m, (-0.12, 2.12), (-L / 2 - 0.05, L / 2 + 0.05), (2.09, 2.31), "matte", 0xd6d8d2, "")
+    for i in range(4):
+        light_fan(m, (1.0, -L / 2 + (i + 0.5) * L / 4, 2.31), 0.62, 8, 0xb4b9ba, 0.2)
+    slab(m, (0.4, 1.6), (L / 2, L / 2 + 0.33), (0.25, 1.55), "matte", 0xb7bbb4, "b")
+    # Duct with its flanges, cowl and legs.
+    c = 0xb7bcbe
+    slab(m, (-2.4, -1.4), (-2.9, 2.6), (0.87, 1.63), "metal", c, "")
+    slab(m, (-2.4, -1.4), (2.55, 3.45), (0, 1.72), "metal", c, "b")
+    slab(m, (-1.4, 0.0), (-1.7, -0.9), (0.95, 1.55), "metal", c, "fk")
+    for y in (-1.9, 0.1, 2.1):
+        slab(m, (-2.45, -1.35), (y - 0.04, y + 0.04), (0.82, 1.68), "metal", 0x8f9598, "b")
+    m.face([(-2.3, -2.92, 0.95), (-1.5, -2.92, 0.95), (-1.5, -2.92, 1.55), (-2.3, -2.92, 1.55)], "matte", BLACK)
+    m.face([(-2.5, -3.3, 1.45), (-1.3, -3.3, 1.45), (-1.3, -2.85, 1.72), (-2.5, -2.85, 1.72)], "metal", 0xaab0b2, both=True)
+    for y in (-1.6, 1.9):
+        for x in (-2.35, -1.45):
+            m.tube((x, y, 0), (x, y, 0.88), 0.05, "metal", 0x6b7175, sides=3, caps=False)
+    for i, (x, col) in enumerate(((-0.35, 0xe0e2de), (-0.65, 0xc9cbc6))):
+        m.sweep([(0.1, 2.6 - i * 0.4, 0.6), (x, 2.5 - i * 0.4, 0.42), (x, -2.8, 0.42), (x, -2.9, 0.0)], 0.11, "matte", col, sides=4)
+    slab(m, (2.5, 3.2), (-3.4, 3.4), (0.3, 0.38), "metal", 0x7b8184, "b")
+    for z in (0.9, 1.38):
+        m.tube((3.15, -3.35, z), (3.15, 3.35, z), 0.025, "metal", 0xc9992e, sides=3, caps=False)
+    for y in (-3.35, -1.1, 1.1, 3.35):
+        m.tube((3.15, y, 0.38), (3.15, y, 1.38), 0.025, "metal", 0xc9992e, sides=3, caps=False)
+    m.occlude(reach=1.6)
+    return grime(m, foot=0.15, high=0.5)
+
+
 far = Kit()
 slab(far, (0.05, 1.95), (-3.2, 3.2), (0.1, 0.98), "matte", 0xb4b7b1, "bt")
 for s in (-1, 1):
@@ -83,4 +122,4 @@ slab(far, (-2.4, -1.4), (-2.9, 2.6), (0.85, 1.65), "metal", 0xa8adaf, "b")
 slab(far, (-2.4, -1.4), (2.5, 3.45), (0, 1.72), "metal", 0x9da3a5, "b")
 slab(far, (-1.4, 0.05), (-1.7, -0.9), (0.95, 1.55), "metal", 0xa8adaf, "bfk")
 slab(far, (3.12, 3.2), (-3.35, 3.35), (1.32, 1.4), "metal", 0xc9992e, "blr")
-save("buildings", "centre_plant", close=build(True), near=build(False), far=far)
+save("buildings", "centre_plant", close=build(True), near=middle(), far=far)

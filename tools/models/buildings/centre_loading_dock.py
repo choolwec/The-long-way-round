@@ -64,6 +64,41 @@ def build(fine):
     return grime(m, foot=0.2, high=0.8)
 
 
+def middle():
+    m = Kit()
+    q = lambda x, y0, y1, z0, z1: [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)]
+    n = 7
+    for i in range(n):
+        a, c = 0.16 + i * (H - 0.16) / n, 0.16 + (i + 1) * (H - 0.16) / n
+        m.face([(0.10, -W, a), (0.10, W, a), (0.145, W, a + 0.12), (0.145, -W, a + 0.12)], "body", 0xb0b0ac)
+        m.face([(0.145, -W, a + 0.12), (0.145, W, a + 0.12), (0.10, W, c), (0.10, -W, c)], "body", 0xeeeeec)
+    m.face(q(0.16, -W, W, 0.04, 0.2), "metal", 0x8d9396)
+    for s in (-1, 1):
+        y = s * (W + 0.14)
+        slab(m, (0, 0.32), (y - 0.14, y + 0.14), (1.5, H + 0.05), "metal", 0xaeb4b6, "btk")
+        for i in range(3):
+            slab(m, (0, 0.33), (y - 0.15, y + 0.15), (0.1 + i * 0.47, 0.57 + i * 0.47), "matte", 0xc99a30 if i % 2 == 0 else 0x35383a, "btk")
+        slab(m, (0.33, 0.52), (y - 0.13, y + 0.13), (0.5, 1.0), "matte", 0x2e3133, "bk")
+        m.face([(0.45, s * 2.3 - 0.07, 0.13), (4.1, s * 2.3 - 0.07, 0.043), (4.1, s * 2.3 + 0.07, 0.043), (0.45, s * 2.3 + 0.07, 0.13)], "matte", 0xc99a30)
+        m.lathe([(0.1, 0), (0.1, 1.0), (0, 1.09)], "matte", 0xc99a30, at=(0.95, s * 2.55, 0), sides=5)
+        m.lathe([(0.108, 0.62), (0.108, 0.8)], "matte", 0x2e3133, at=(0.95, s * 2.55, 0), sides=5)
+    slab(m, (0, 0.52), (-W - 0.35, W + 0.35), (H + 0.02, H + 0.54), "metal", 0xc0c5c6, "k")
+    slab(m, (0.13, 0.47), (W + 0.35, W + 0.67), (H + 0.05, H + 0.45), "matte", 0x5a6266, "kr")
+    z = 5.0
+    m.box((1.15, 0, z + 0.14), (2.4, 5.0, 0.08), "body", 0xf2f2ee, turn=(0, 0.1, 0))
+    slab(m, (2.28, 2.42), (-2.52, 2.52), (z - 0.1, z + 0.06), "metal", 0xb4babc, "kt")
+    for y in (-2.2, 0, 2.2):
+        m.tube((0.03, y, z + 1.1), (1.9, y, z + 0.06), 0.035, "metal", 0x767d81, sides=3, caps=False)
+    for y in (-1.3, 1.3):
+        m.face([(1.05, y - 0.35, z + 0.05), (1.05, y + 0.35, z + 0.05), (1.35, y + 0.35, z + 0.02), (1.35, y - 0.35, z + 0.02)], "lamp", 0xfff0cc)
+    slab(m, (0, 0.12), (-W - 0.79, -W - 0.45), (1.2, 1.7), "matte", 0xc4c8c2, "bk")
+    m.loft([[(0, y, 0), (4.2, y, 0), (4.2, y, 0.03), (0.4, y, 0.12), (0, y, 0.12)][::-1] for y in (-2.6, 2.6)], "concrete", 0xaaa397)
+    for y in (-1.0, 1.0):
+        m.face([(0.5, y - 0.18, 0.125), (4.1, y - 0.22, 0.038), (4.1, y + 0.2, 0.038), (0.5, y + 0.16, 0.125)], "asphalt", 0x6f6b65)
+    m.occlude(reach=1.6, strength=0.5)
+    return grime(m, foot=0.2, high=0.8)
+
+
 far = Kit()
 far.face([(0.12, -W, 0.05), (0.12, W, 0.05), (0.12, W, H), (0.12, -W, H)], "body", 0xd4d4d0)
 for z in (1.0, 2.0, 3.0):
@@ -76,4 +111,4 @@ far.box((1.15, 0, 5.14), (2.4, 5.0, 0.12), "body", 0xf2f2ee, turn=(0, 0.1, 0))
 far.face([(0, -2.6, 0.12), (4.2, -2.6, 0.03), (4.2, 2.6, 0.03), (0, 2.6, 0.12)], "concrete", 0xa8a195)
 for y in (-2.2, 2.2):
     far.face([(0.03, y - 0.04, 6.1), (0.03, y + 0.04, 6.1), (1.9, y + 0.04, 5.06), (1.9, y - 0.04, 5.06)][::-1], "metal", 0x767d81, both=True)
-save("buildings", "centre_loading_dock", close=build(True), near=build(False), far=far)
+save("buildings", "centre_loading_dock", close=build(True), near=middle(), far=far)

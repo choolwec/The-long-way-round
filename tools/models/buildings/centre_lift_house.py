@@ -49,6 +49,35 @@ def build(fine):
     return grime(m, foot=0.22, high=0.9)
 
 
+def middle():
+    m = Kit()
+    slab(m, (-D / 2 - 0.08, D / 2 + 0.08), (-W / 2 - 0.08, W / 2 + 0.08), (0, 0.2), "concrete", 0x8a847b, "b")
+    slab(m, (-D / 2, D / 2), (-W / 2, W / 2), (0.2, H), "body", 0xf2f0ea, "tb")
+    slab(m, (-D / 2 - 0.25, D / 2 + 0.25), (-W / 2 - 0.25, W / 2 + 0.25), (H - 0.02, H + 0.18), "body", 0xdedbd4, "", {"t": 0xa29e96})
+    x = D / 2
+    slab(m, (x, x + 0.07), (-1.46, -0.34), (0.2, 2.34), "metal", 0x6b7276, "bk")
+    slab(m, (x + 0.07, x + 0.1), (-1.37, -0.43), (0.2, 2.24), "matte", 0x8a5a48, "bk")
+    slab(m, (x, x + 0.7), (-1.6, -0.2), (0, 0.2), "concrete", 0xa9a298, "bk")
+    slab(m, (x, x + 0.2), (-1.05, -0.75), (2.46, 2.58), "lamp", 0xb0a080, "k")
+    slab(m, (x, x + 0.05), (0.38, 1.92), (1.3, 2.4), "metal", STEEL, "k", {"f": BLACK})
+    for i in range(4):
+        z = 1.42 + i * 0.25
+        m.face([(x + 0.06, 0.45, z), (x + 0.06, 1.85, z), (x + 0.03, 1.85, z + 0.14), (x + 0.03, 0.45, z + 0.14)], "metal", 0xb4b9bb)
+        for s in (-1, 1):
+            y = s * (W / 2 + 0.03)
+            m.face([(0.6 * s, y, z - 0.1), (-1.2 * s, y, z - 0.1), (-1.2 * s, y, z + 0.06), (0.6 * s, y, z + 0.06)], "metal", 0x5a6063)
+    for s in (-1, 1):
+        m.tube((-x - 0.12, 1.2 + s * 0.21, 0.1), (-x - 0.12, 1.2 + s * 0.21, H + 0.9), 0.03, "metal", STEEL, sides=3, caps=False)
+    m.lathe([(0.62, H + 0.18), (0.64, H + 1.25), (0.2, H + 1.46), (0, H + 1.47)], "matte", 0x34424a, at=(-0.75, -1.2, 0), sides=10)
+    for y, h in ((1.5, 0.7), (1.9, 0.5)):
+        m.tube((0.9, y, H + 0.2), (0.9, y, H + 0.3 + h), 0.09, "metal", 0xa8adb0, sides=5)
+    m.tube((-1.4, 1.9, H + 0.2), (-1.4, 1.9, H + 2.6), 0.025, "metal", STEEL, sides=3, caps=False)
+    for z, l in ((2.4, 0.5), (1.95, 0.8)):
+        m.tube((-1.4, 1.9 - l / 2, H + z), (-1.4, 1.9 + l / 2, H + z), 0.018, "metal", STEEL, sides=3, caps=False)
+    m.occlude(reach=1.4)
+    return grime(m, foot=0.22, high=0.9)
+
+
 far = Kit()
 slab(far, (-D / 2, D / 2), (-W / 2, W / 2), (0, H), "body", 0xe8e6e0, "tb")
 slab(far, (-D / 2 - 0.25, D / 2 + 0.25), (-W / 2 - 0.25, W / 2 + 0.25), (H - 0.02, H + 0.22), "body", 0xdedbd4, "", {"t": 0x9d9992, "b": 0x77746e})
@@ -62,4 +91,4 @@ for i in range(6):
     far.face([p(a, H + 0.2), p(b, H + 0.2), p(b, H + 1.4), p(a, H + 1.4)], "matte", 0x34424a)
 disc(far, (-0.75, -1.2, H + 1.4), 0.63, "matte", 0x465660, 6)
 far.tube((-1.4, 1.9, H + 0.2), (-1.4, 1.9, H + 2.6), 0.04, "metal", STEEL, sides=3, caps=False)
-save("buildings", "centre_lift_house", close=build(True), near=build(False), far=far)
+save("buildings", "centre_lift_house", close=build(True), near=middle(), far=far)

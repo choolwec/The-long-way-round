@@ -34,7 +34,24 @@ def build(fine):
     return grime(m, foot=0.2, high=0.5)
 
 
+def middle():
+    m = Kit()
+    slab(m, (-0.42, 0.42), (-0.58, 0.58), (0, 0.17), "matte", 0x5a5751, "tb")
+    slab(m, (-0.525, 0.525), (-0.675, 0.675), (0.17, 1.23), "matte", 0xd0d2cd, "b")
+    q = lambda y0, y1, z0, z1, e: [(0.525 + e, y0, z0), (0.525 + e, y1, z0), (0.525 + e, y1, z1), (0.525 + e, y0, z1)]
+    m.face(q(-0.55, 0.55, 0.33, 1.11, 0.01), "matte", BLACK)
+    for i in range(2):
+        z = 0.5 + i * 0.32
+        m.face(q(-0.55, 0.55, z, z + 0.07, 0.02), "metal", 0xaeb3b5)
+        for s in (-1, 1):
+            p = [(-0.4 * s, s * 0.69, z + 0.07), (0.4 * s, s * 0.69, z + 0.07), (0.4 * s, s * 0.69, z), (-0.4 * s, s * 0.69, z)]
+            m.face(p, "matte", 0x4a5054)
+    light_fan(m, (0, 0, 1.23), 0.44, 7, 0xb8bcbd, 0.13)
+    m.occlude(reach=0.9)
+    return grime(m, foot=0.2, high=0.5)
+
+
 far = Kit()
 slab(far, (-0.52, 0.52), (-0.67, 0.67), (0.1, 1.24), "matte", 0x8d9190, "b", {"t": 0xc8cac6, "k": 0xa8aba8})
 disc(far, (0, 0, 1.27), 0.46, "matte", 0x33373a, 8)
-save("buildings", "centre_fan", close=build(True), near=build(False), far=far)
+save("buildings", "centre_fan", close=build(True), near=middle(), far=far)

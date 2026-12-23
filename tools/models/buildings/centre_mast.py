@@ -55,6 +55,37 @@ def build(fine):
     return m
 
 
+def middle():
+    m = Kit()
+    red, white = 0xb5392c, 0xdcdcd6
+    n = 5
+    zs = [10.4 * (1 - (1 - i / n) ** 1.2) for i in range(n + 1)]
+    for i in range(3):
+        for k, (a, b) in enumerate(zip(zs, zs[1:])):
+            c = (red, white)[k % 2]
+            m.tube(leg(i, a), leg(i, b), 0.06, "metal", c, sides=3, caps=False)
+            j = (i + 1) % 3
+            p, q = (leg(i, a), leg(j, b)) if k % 2 else (leg(j, a), leg(i, b))
+            m.tube(p, q, 0.03, "metal", c, sides=3, caps=False)
+            m.tube(leg(i, b), leg(j, b), 0.03, "metal", c, sides=3, caps=False)
+    m.tube((0, 0, 10.0), (0, 0, H), 0.06, "metal", white, sides=3, r2=0.035, caps=False)
+    for i in range(3):
+        a = i / 3 * math.tau + 0.5
+        for z in (8.6, 6.4):
+            m.box((0.92 * math.cos(a), 0.92 * math.sin(a), z), (0.12, 0.26, 1.7), "matte", 0xe6e6e0, turn=(0, 0.06, a))
+            m.tube((0.2 * math.cos(a), 0.2 * math.sin(a), z), (0.88 * math.cos(a), 0.88 * math.sin(a), z), 0.03, "metal", STEEL, sides=3, caps=False)
+    for z, a, r in ((4.6, 0.3, 0.45), (3.4, 2.9, 0.34)):
+        d = Kit().lathe([(0, 0), (r, 0.02), (r, 0.2), (0, 0.29)], "matte", 0xe0e0da, sides=7)
+        m.join(d, at=(math.cos(a) * 0.62, math.sin(a) * 0.62, z), turn=(0, math.pi / 2, a))
+    slab(m, (-0.55, 0.15), (-1.35, -0.85), (0, 1.1), "matte", 0xb9beb8, "b")
+    m.occlude(reach=0.6, strength=0.4)
+    m.lathe([(0.10, H), (0.15, H + 0.03), (0.14, H + 0.2), (0, H + 0.32)], "lamp", 0xff2a18, sides=4)
+    for i in range(2):
+        p = leg(i, 5.4)
+        m.lathe([(0.09, 0), (0.09, 0.14), (0, 0.2)], "lamp", 0xff2a18, at=(p.x * 1.25, p.y * 1.25, 5.4), sides=3)
+    return m
+
+
 far = Kit()
 for i in range(3):
     j = (i + 1) % 3
@@ -71,5 +102,5 @@ far.tube((0, 0, 10.2), (0, 0, H), 0.07, "metal", 0xd0d0ca, sides=3, caps=False)
 for i in range(3):
     a = i / 3 * math.tau + 0.5
     far.box((0.9 * math.cos(a), 0.9 * math.sin(a), 8.6), (0.14, 0.3, 1.7), "matte", 0xe0e0da, turn=(0, 0, a))
-far.lathe([(0.17, H), (0.17, H + 0.2), (0, H + 0.32)], "lamp", 0xff2a18, sides=4)
-save("buildings", "centre_mast", close=build(True), near=build(False), far=far)
+far.lathe([(0.26, H - 0.05), (0.26, H + 0.22), (0, H + 0.32)], "lamp", 0xff2a18, sides=4)
+save("buildings", "centre_mast", close=build(True), near=middle(), far=far)

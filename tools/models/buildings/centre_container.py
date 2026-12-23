@@ -74,6 +74,36 @@ def build(fine):
     return m.paint(rust)
 
 
+def middle():
+    m = Kit()
+    x1, y1 = L / 2, W / 2
+    n = 7
+    w = (L - 0.3) / n
+    for s in (-1, 1):
+        for i in range(n):
+            a = -x1 + 0.15 + i * w
+            for u0, u1, i0, i1, tone in ((0, 0.5, 0, 0, 0xf0f0ec), (0.5, 0.6, 0, 0.05, 0xb4b4b0), (0.6, 0.9, 0.05, 0.05, 0xd8d8d4), (0.9, 1, 0.05, 0, 0xc8c8c4)):
+                y0, y2 = s * (y1 - 0.02 - i0), s * (y1 - 0.02 - i1)
+                q = [(a + u1 * w, y2, 0.3), (a + u0 * w, y0, 0.3), (a + u0 * w, y0, H - 0.1), (a + u1 * w, y2, H - 0.1)]
+                m.face(q if s > 0 else q[::-1], "body", tone)
+        slab(m, (-x1, x1), (s * (y1 - 0.05) - 0.05, s * (y1 - 0.05) + 0.05), (H - 0.12, H), "body", 0xffffff, "")
+        slab(m, (-x1, x1), (s * (y1 - 0.05) - 0.05, s * (y1 - 0.05) + 0.05), (0.1, 0.32), "body", 0xe2e2de, "b")
+        for x in (-x1 + 0.08, x1 - 0.08):
+            slab(m, (x - 0.09, x + 0.09), (s * (y1 - 0.05) - 0.07, s * (y1 - 0.05) + 0.07), (0.05, H + 0.01), "body", 0xf4f4f0, "b")
+    for i in range(4):
+        a, b = -x1 + i * L / 4, -x1 + (i + 1) * L / 4
+        m.face([(a, -y1 + 0.1, H - 0.03), (b, -y1 + 0.1, H - 0.03), (b, y1 - 0.1, H - 0.03), (a, y1 - 0.1, H - 0.03)], "body", (0xdededa, 0xccccc8)[i % 2])
+    m.face([(-x1 + 0.03, y1, 0.1), (-x1 + 0.03, -y1, 0.1), (-x1 + 0.03, -y1, H), (-x1 + 0.03, y1, H)], "body", 0xdcdcd8)
+    for s in (-1, 1):
+        q = [(x1 - 0.01, s * 0.01, 0.25), (x1 - 0.01, s * 1.1, 0.25), (x1 - 0.01, s * 1.1, H - 0.1), (x1 - 0.01, s * 0.01, H - 0.1)]
+        m.face(q if s > 0 else q[::-1], "body", 0xeeeeea)
+        for y in (0.28, 0.82):
+            m.tube((x1 + 0.03, s * y, 0.2), (x1 + 0.03, s * y, H - 0.1), 0.028, "metal", 0xc4c8c8, sides=3, caps=False)
+    m.face([(x1 - 0.03, -y1, 0.1), (x1 - 0.03, y1, 0.1), (x1 - 0.03, y1, H), (x1 - 0.03, -y1, H)], "body", 0xc4c4c0)
+    m.occlude(reach=1.0, strength=0.45)
+    return m
+
+
 far = Kit()
 slab(far, (-L / 2, L / 2), (-W / 2, W / 2), (0.1, H), "body", 0xe4e4e0, "b", {"t": 0xdcdcd8, "f": 0xd4d4d0})
 for s in (-1, 1):
@@ -83,4 +113,4 @@ for s in (-1, 1):
         far.face(q if s > 0 else q[::-1], "body", 0xb8b8b4)
 for y in (-0.8, -0.28, 0.28, 0.8):
     far.face([(L / 2 + 0.03, y - 0.04, 0.2), (L / 2 + 0.03, y + 0.04, 0.2), (L / 2 + 0.03, y + 0.04, H - 0.1), (L / 2 + 0.03, y - 0.04, H - 0.1)], "metal", 0xc4c8c8)
-save("buildings", "centre_container", close=build(True), near=build(False), far=far)
+save("buildings", "centre_container", close=build(True), near=middle(), far=far)

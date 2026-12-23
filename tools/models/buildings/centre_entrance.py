@@ -74,6 +74,51 @@ def build(fine):
     return grime(m, foot=0.15, high=0.5)
 
 
+def middle():
+    m = Kit()
+    for s in (-1, 1):
+        slab(m, (0, 0.6), (s * 2.95 - 0.3, s * 2.95 + 0.3), (0.44, 3.87), "body", 0xf4f2ee, "btk")
+        slab(m, (0, 0.68), (s * 2.95 - 0.35, s * 2.95 + 0.35), (0, 0.44), "body", 0xc4c1bb, "bk")
+    slab(m, (0, 0.64), (-3.25, 3.25), (3.87, 4.36), "body", 0xf4f2ee, "tk")
+    slab(m, (0, 0.78), (-3.35, 3.35), (4.36, 4.48), "body", 0xd8d5ce, "k")
+    slab(m, (0, 1.7), (-2.95, 2.95), (0, 0.15), "concrete", 0xb9b2a6, "bk")
+    slab(m, (0, 1.3), (-2.65, 2.65), (0.15, 0.3), "concrete", 0xc6bfb2, "bk")
+    m.face([(0.45, -1.3, 0.306), (1.25, -1.3, 0.306), (1.25, 1.3, 0.306), (0.45, 1.3, 0.306)], "matte", 0x3a3634)
+    q = lambda x, y0, y1, z0, z1: [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)]
+    m.face(q(0.14, -2.65, 2.65, 0.3, 2.62), "glass", GLASS)
+    m.face(q(0.14, -2.65, 2.65, 2.62, 3.88), "lamp", 0x4f4636)
+    for y in (-2.6, -1.62, 1.62, 2.6):
+        slab(m, (0.14, 0.27), (y - 0.05, y + 0.05), (0.3, 3.87), "metal", FRAME, "btk")
+    slab(m, (0.14, 0.28), (-2.6, 2.6), (2.56, 2.68), "metal", FRAME, "klr")
+    for i in range(1, 6):
+        m.face(q(0.2, -2.68 + i * 5.3 / 6, -2.62 + i * 5.3 / 6, 2.66, 3.87), "metal", FRAME)
+    for y in (-0.8, 0.0, 0.8):
+        m.face(q(0.2, y - 0.07, y + 0.07, 0.3, 2.56), "metal", TRIM)
+    for z in (0.3, 2.44):
+        m.face(q(0.21, -1.58, 1.58, z, z + 0.13), "metal", TRIM)
+    # Canopy: frame, glass, lamps, rods.
+    z = 3.42
+    slab(m, (0.65, 2.3), (-2.65, 2.65), (z - 0.12, z + 0.1), "metal", FRAME, "kt", {"b": 0x565c60})
+    m.face([(0.65, -2.65, z + 0.1), (2.3, -2.65, z + 0.1), (2.3, 2.65, z + 0.1), (0.65, 2.65, z + 0.1)], "glass", 0x3f5a62)
+    for i in range(5):
+        y = -2.62 + i * 5.24 / 4
+        m.face([(0.65, y - 0.05, z + 0.11), (2.3, y - 0.05, z + 0.11), (2.3, y + 0.05, z + 0.11), (0.65, y + 0.05, z + 0.11)], "metal", FRAME)
+        if i < 4:
+            m.face([(1.35, y + 0.75, z - 0.13), (1.65, y + 0.75, z - 0.13), (1.65, y + 0.5, z - 0.13), (1.35, y + 0.5, z - 0.13)], "lamp", 0xffe2ae)
+            m.tube((0.62, (-2.6, -0.87, 0.87, 2.6)[i], 4.25), (2.18, (-2.6, -0.87, 0.87, 2.6)[i], z + 0.1), 0.028, "metal", TRIM, sides=3, caps=False)
+    m.face(q(2.32, -2.66, 2.66, z - 0.03, z + 0.04), "metal", 0xc8ccce)
+    for s in (-1, 1):
+        y = s * 2.45
+        m.tube((0.62, y, 1.2), (1.62, y, 1.05), 0.028, "metal", STEEL, sides=3, caps=False)
+        for x, z0 in ((0.62, 0.3), (1.62, 0.15)):
+            m.tube((x, y, z0), (x, y, z0 + 0.9), 0.028, "metal", STEEL, sides=3, caps=False)
+        slab(m, (0.38, 1.12), (s * 3.85 - 0.5, s * 3.85 + 0.5), (0, 0.6), "concrete", 0x8d8880, "b", {"t": 0x5a4432})
+        bush(m, (0.75, s * 3.62, 0.86), (0.36, 0.38, 0.42), 1 + s, 3, 5)
+        bush(m, (0.74, s * 4.06, 0.78), (0.32, 0.32, 0.34), 4 + s, 3, 5, col=0x54702c)
+    m.occlude(reach=1.6)
+    return grime(m, foot=0.15, high=0.5)
+
+
 def far():
     m = Kit()
     for s in (-1, 1):
@@ -89,4 +134,4 @@ def far():
     return m
 
 
-save("buildings", "centre_entrance", close=build(True), near=build(False), far=far())
+save("buildings", "centre_entrance", close=build(True), near=middle(), far=far())

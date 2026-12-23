@@ -80,12 +80,13 @@ def build(fine):
 far = Kit()
 o, b, u = octa(R, Z), octa(R, Z - 0.35), octa(R + 1.0, Z - 0.05)
 far.face(o, "matte", 0x55695d)
+far.lathe([(R - 1.5, 0), (R - 1.2, Z - 0.3)], "metal", 0x4a4f54, sides=5)
 for i in range(8):
     j = (i + 1) % 8
     far.face([b[i], b[j], o[j], o[i]], "metal", 0xc9ccca)
     far.face([u[i].lerp(b[i], 0.12), u[i], u[j], u[j].lerp(b[j], 0.12)][::-1], "metal", 0xb39a55, both=True)
-    q = octa(R - 1.0, 0)[i]
-    far.face([q + Vector((0, 0, 0)), q + Vector((0.3, 0, 0)), q + Vector((0.3, 0, Z - 0.3)), q + Vector((0, 0, Z - 0.3))], "metal", 0x8d9396)
+    q = octa(R - 0.7, Z + 0.05)[i]
+    far.face([q + Vector(v) for v in ((-0.2, -0.2, 0), (0.2, -0.2, 0), (0.2, 0.2, 0), (-0.2, 0.2, 0))], "lamp", 0x9cf0a0)
 far.face([(-6.0, 1.45, Z), (-8.0, 1.45, 0), (-8.0, 2.35, 0), (-6.0, 2.35, Z)][::-1], "metal", STEEL, both=True)
 far.tube((5.6, 5.2, 0), (5.6, 5.2, 4.2), 0.06, "metal", 0xd8d8d2, sides=3, caps=False)
 far.tube((5.6, 5.2, 4.1), (7.2, 5.2, 3.95), 0.24, "matte", 0xdd8a5a, sides=3, r2=0.14)
