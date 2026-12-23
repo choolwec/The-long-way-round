@@ -42,7 +42,7 @@ def build(q):
                 for s in (1, -1):
                     ps = [(x + s * 0.42, y0, 0.3), (x + s * 0.42, y1, 0.3), (x + s * 0.1, y1, 1.25), (x + s * 0.1, y0, 1.25)]
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a70)
-                m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "matte", 0xa8862a)
+                m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "leaf", 0xb0a060)
             continue
         n = 12
         for i in range(n):

@@ -252,8 +252,10 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     py += 2.6;
                 }
             }
-            f.plain(false, [a - 1.2, b - 1.4, 0.0], [0.9, 0.9], 2.4, 0xd8d2c4);
-            f.plain(true, [a - 1.2, b - 1.4, 2.4], [1.2, 1.2], 0.15, 0x2c5fa0);
+            if !f.prop(false, "yard_pay_machine", [a - 1.2, b - 1.4, 0.0], 0.0, Vec3::ONE, rgb(0x2c5fa0)) {
+                f.plain(false, [a - 1.2, b - 1.4, 0.0], [0.9, 0.9], 2.4, 0xd8d2c4);
+                f.plain(true, [a - 1.2, b - 1.4, 2.4], [1.2, 1.2], 0.15, 0x2c5fa0);
+            }
             f.plain(true, [a - 0.5, -b + 1.0, 0.0], [0.08, 0.08], 3.2, 0x7a8088);
             f.plain(true, [a - 0.5, -b + 1.0, 2.6], [0.06, 0.6], 1.1, 0x2c5fa0);
         }
@@ -434,12 +436,21 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
             let wall = rgb([0xeae4d6, 0xe0d2b4, 0xc98a62][r.below(3)]);
             let roof = rgb([0x8e4a35, 0x4f6f7a, 0x5d6a63][r.below(3)]);
-            f.put(false, Shape::Box, [-2.0, 0.0, 0.0], [8.5, 4.6], 5.2, 1, wall, roof);
-            f.put(false, Shape::Gable, [-2.0, 0.0, 5.2], [9.0, 5.0], 3.6, TILES, roof, wall);
-            f.put(false, Shape::Box, [8.0, 0.0, 0.0], [1.9, 1.9], 9.5, PLAIN, wall, wall);
-            f.put(false, Shape::Hip, [8.0, 0.0, 9.5], [2.1, 2.1], 4.2, TILES, roof, wall);
-            f.plain(true, [8.0, 0.0, 13.4], [0.1, 0.1], 1.8, 0xf2f2ee);
-            f.plain(true, [8.0, 0.0, 14.3], [0.1, 0.55], 0.2, 0xf2f2ee);
+            if f.prop(true, "yard_chapel", [0.0; 3], 0.0, Vec3::ONE, wall) {
+                // A path to the door, with benches and flowers beside it.
+                f.plain(false, [a - 1.0, 0.0, 0.0], [1.0, 1.4], 0.03, 0xc9bda6);
+                for s in [1.0f32, -1.0] {
+                    f.prop(false, "yard_bench", [a - 1.6, s * 4.6, 0.0], 0.0, Vec3::ONE, WHITE);
+                    f.prop(false, "yard_flower_bed", [a - 2.0, s * 6.9, 0.0], 0.0, vec3(0.8, 0.8, 0.9), rgb([0xd8456a, 0xe8b52f, 0x8a4fb0][q.below(3)]));
+                }
+            } else {
+                f.put(false, Shape::Box, [-2.0, 0.0, 0.0], [8.5, 4.6], 5.2, 1, wall, roof);
+                f.put(false, Shape::Gable, [-2.0, 0.0, 5.2], [9.0, 5.0], 3.6, TILES, roof, wall);
+                f.put(false, Shape::Box, [8.0, 0.0, 0.0], [1.9, 1.9], 9.5, PLAIN, wall, wall);
+                f.put(false, Shape::Hip, [8.0, 0.0, 9.5], [2.1, 2.1], 4.2, TILES, roof, wall);
+                f.plain(true, [8.0, 0.0, 13.4], [0.1, 0.1], 1.8, 0xf2f2ee);
+                f.plain(true, [8.0, 0.0, 14.3], [0.1, 0.55], 0.2, 0xf2f2ee);
+            }
             tree(a * 0.7, b * 0.85, 1, r);
             tree(-a * 0.8, -b * 0.85, 1, r);
             for _ in 0..r.int(2, 7) {
@@ -511,11 +522,17 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Pool => {
             slab(&mut f, PLOT, 0xcfc4ae, 0xcfc4ae);
-            f.put(false, Shape::Box, [0.0, 0.0, 0.0], [3.0, 4.6], 0.05, POOL, rgb(0x3fa3bf), rgb(0x3fa3bf));
-            for k in 0..3 {
-                f.plain(true, [4.6, -3.0 + k as f32 * 3.0, 0.0], [0.95, 0.35], 0.35, 0xf0ece0);
+            let c = BRIGHT[r.below(7)];
+            if !f.prop(false, "yard_pool", [-0.6, 0.6, 0.0], 0.0, Vec3::ONE, WHITE) {
+                f.put(false, Shape::Box, [0.0, 0.0, 0.0], [3.0, 4.6], 0.05, POOL, rgb(0x3fa3bf), rgb(0x3fa3bf));
             }
-            umbrella(&mut f, 4.6, -1.5, BRIGHT[r.below(7)]);
+            let sets = [-1.6f32, 2.8].iter().all(|y| f.prop(false, "yard_pool_set", [4.6, *y, 0.0], PI, Vec3::ONE, rgb(c)));
+            if !sets {
+                for k in 0..3 {
+                    f.plain(true, [4.6, -3.0 + k as f32 * 3.0, 0.0], [0.95, 0.35], 0.35, 0xf0ece0);
+                }
+            }
+            umbrella(&mut f, if sets { 5.3 } else { 4.6 }, if sets { 0.6 } else { -1.5 }, c);
             wall(&mut f, a, b, 0xd6c9b0, 1.7);
             tree(-a * 0.8, b * 0.8, 2, r);
             tree(-a * 0.8, -b * 0.8, 2, r);
@@ -542,10 +559,12 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             // The gantry that moves them.
             let c = rgb(0xe0a21f);
-            for s in [1.0f32, -1.0] {
-                f.put(false, Shape::Box, [s * 10.8, 7.8, 0.0], [0.4, 0.5], 13.0, SHEET, c, c);
+            if !f.prop(true, "yard_gantry", [0.0, 7.8, 0.0], q.below(2) as f32 * PI, Vec3::ONE, WHITE) {
+                for s in [1.0f32, -1.0] {
+                    f.put(false, Shape::Box, [s * 10.8, 7.8, 0.0], [0.4, 0.5], 13.0, SHEET, c, c);
+                }
+                f.put(false, Shape::Box, [0.0, 7.8, 13.0], [11.4, 0.7], 1.1, SHEET, c, c);
             }
-            f.put(false, Shape::Box, [0.0, 7.8, 13.0], [11.4, 0.7], 1.1, SHEET, c, c);
         }
         Tanks => {
             slab(&mut f, PLOT, 0x9a948a, 0x9a948a);
@@ -572,7 +591,12 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     life(1.0, py, Life::Truck, if r.chance(0.8) { x } else { -x });
                 }
             }
-            f.plain(false, [-a + 2.2, b - 3.0, 0.0], [1.8, 2.4], 3.0, 0xd0c8b4);
+            if f.prop(false, "yard_hut", [-a + 2.2, b - 3.0, 0.0], 0.0, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
+                f.prop(false, "yard_pallets", [-a + 1.6, b - 7.6, 0.0], 0.0, Vec3::ONE, WHITE);
+                f.prop(false, "yard_floodlight", [-a + 0.6, 0.0, 0.0], 0.0, vec3(1.0, 1.0, 0.8), WHITE);
+            } else {
+                f.plain(false, [-a + 2.2, b - 3.0, 0.0], [1.8, 2.4], 3.0, 0xd0c8b4);
+            }
             for _ in 0..r.int(1, 4) {
                 let (py, d) = (r.range(-b, b) * 0.8, any(r));
                 life(a * 0.8, py, Life::Stand, d);
@@ -698,20 +722,29 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Solar => {
             slab(&mut f, PLOT, 0x9a8f66, 0x9a8f66);
-            fence(&mut f, a, b, 0x8a9094, 1.6);
+            if !border(&mut f, a, b, "yard_mesh_fence", 0.8, WHITE) {
+                fence(&mut f, a, b, 0x8a9094, 1.6);
+            }
             for i in 0..6 {
                 let px = -a + 3.0 + i as f32 * 5.6;
+                let n = ((b * 1.8) / 5.0) as i32;
+                if (0..n).all(|k| px > a - 1.6 || f.prop(false, "yard_solar_panel", [px, (k as f32 - (n - 1) as f32 * 0.5) * 5.0, 0.0], 0.0, Vec3::ONE, WHITE)) {
+                    continue;
+                }
                 f.put(false, Shape::Box, [px, 0.0, 1.1], [1.4, b * 0.9], 0.12, COURT, rgb(0x1a2c4a), rgb(0x3c5878));
                 f.plain(true, [px, 0.0, 0.0], [0.1, b * 0.85], 1.1, 0x9aa0a4);
             }
         }
         WaterTower => {
             slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
-            for (px, py) in [(1.5, 1.5), (1.5, -1.5), (-1.5, 1.5), (-1.5, -1.5)] {
-                f.plain(false, [px, py, 0.0], [0.13, 0.13], 7.0, 0x8a9094);
+            let c = [0x3f7f5a, 0x4a7f9a, 0xc9ccc4, 0x8a5a44][q.weighted(&[3.0, 2.0, 2.0, 1.0])];
+            if !f.prop(true, "yard_water_tower", [0.0; 3], 0.0, Vec3::ONE, rgb(c)) {
+                for (px, py) in [(1.5, 1.5), (1.5, -1.5), (-1.5, 1.5), (-1.5, -1.5)] {
+                    f.plain(false, [px, py, 0.0], [0.13, 0.13], 7.0, 0x8a9094);
+                }
+                f.put(false, Shape::Drum, [0.0, 0.0, 7.0], [2.3, 2.3], 2.8, PLAIN, rgb(0x3f7f5a), rgb(0x3f7f5a));
+                f.plain(true, [2.8, 0.0, 0.0], [0.3, 0.8], 0.9, 0x9c9690);
             }
-            f.put(false, Shape::Drum, [0.0, 0.0, 7.0], [2.3, 2.3], 2.8, PLAIN, rgb(0x3f7f5a), rgb(0x3f7f5a));
-            f.plain(true, [2.8, 0.0, 0.0], [0.3, 0.8], 0.9, 0x9c9690);
             for _ in 0..r.int(2, 6) {
                 let py = r.range(-2.5, 2.5);
                 life(3.8, py, Life::Stand, -x);
@@ -719,11 +752,15 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Mast => {
             slab(&mut f, PLOT, 0xa8a298, 0xa8a298);
-            fence(&mut f, a, b, 0x8a9094, 1.8);
-            for k in 0..6 {
-                f.plain(false, [0.0, 0.0, k as f32 * 6.0], [0.55 - k as f32 * 0.07, 0.55 - k as f32 * 0.07], 6.0, if k % 2 == 0 { 0xc8322b } else { 0xf0ece4 });
+            if !border(&mut f, a, b, "yard_mesh_fence", 0.9, WHITE) {
+                fence(&mut f, a, b, 0x8a9094, 1.8);
             }
-            f.put(true, Shape::Drum, [0.7, 0.0, 27.0], [0.9, 0.9], 0.7, PLAIN, rgb(0xe4e6e6), rgb(0xe4e6e6));
+            if !f.prop(true, "yard_mast", [0.0; 3], 0.0, Vec3::ONE, WHITE) {
+                for k in 0..6 {
+                    f.plain(false, [0.0, 0.0, k as f32 * 6.0], [0.55 - k as f32 * 0.07, 0.55 - k as f32 * 0.07], 6.0, if k % 2 == 0 { 0xc8322b } else { 0xf0ece4 });
+                }
+                f.put(true, Shape::Drum, [0.7, 0.0, 27.0], [0.9, 0.9], 0.7, PLAIN, rgb(0xe4e6e6), rgb(0xe4e6e6));
+            }
         }
         Fuel => {
             slab(&mut f, PLOT, 0x7f7c76, 0x7f7c76);

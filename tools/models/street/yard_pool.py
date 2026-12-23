@@ -23,7 +23,7 @@ def build(q):
         inner = lambda y: HX - 0.05 if abs(y) < HY - r else HX - r + math.sqrt(max(0, r * r - (abs(y) - HY + r) ** 2)) - 0.05
         ys = [-HY + 0.05 + (2 * HY - 0.1) * i / (rows * 2) for i in range(rows * 2 + 1)]
         for y0, y1 in zip(ys, ys[1:]):
-            c = lambda y: mix(0x2a86a8, 0x7cd0d8, (y + HY) / (2 * HY))
+            c = lambda y: mix(0x176c90, 0x4fb4c4, (y + HY) / (2 * HY))
             a, b = inner(y0), inner(y1)
             for x0, x1 in ((-1, 0), (0, 1)):
                 part = Kit().face([(a * x0, y0, 0.06), (a * x1, y0, 0.06), (b * x1, y1, 0.06), (b * x0, y1, 0.06)], "glass", 0xffffff)
@@ -31,9 +31,9 @@ def build(q):
                 m.join(part)
         # Steps under the water at the shallow end show as pale bands.
         for i in range(3):
-            m.box((0, HY - 0.35 - 0.32 * i, 0.063), (2.2 + 0.4 * i, 0.05, 0.004), "glass", 0xc8eef0)
+            m.box((0, HY - 0.35 - 0.32 * i, 0.063), (2.2 + 0.4 * i, 0.05, 0.004), "glass", 0x9fd8de)
     else:
-        m.face(ring(-0.05, 0.06), "glass", 0x4fa9c0)
+        m.face(ring(-0.05, 0.06), "glass", 0x2f8aa6)
     if q == 2:
         # Joints in the coping.
         for i in range(12):

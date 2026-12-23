@@ -75,7 +75,7 @@ def build(q):
             k = 6 if q == 2 else 3 if q else 1
             for i in range(k):
                 x0, x1 = X0 - 0.35 + (2 * hx + 0.45) * i / k, X0 - 0.35 + (2 * hx + 0.45) * (i + 1) / k
-                c = shade(TILE, 0.88 + 0.2 * (((i * 5 + j * 3 + (s > 0)) % 6) / 5)) if q else TILE
+                c = shade(TILE, 0.96 + (0.2 if q == 2 else 0.08) * ((((i * 5 + j * 3 + (s > 0)) % 6) / 5) - 0.5)) if q else TILE
                 ps = [(x0, y0, z0 + up), (x1, y0, z0 + up), (x1, y1, z1), (x0, y1, z1)]
                 m.face(ps if s < 0 else ps[::-1], "roof", c)
                 if up:

@@ -74,7 +74,9 @@ def build(q):
             if q == 2:
                 m.box((x, y, 0.58), (0.05, 0.18, 0.05), "matte", c, bevel=0.015)
                 m.tube((x, y - 0.1, 0.53), (x, y - 0.1, 0.61), 0.03, "matte", c, sides=8)
-        disc(m, (3.6, 0, 0.012), 0.7, 1.6, "dirt", 0x6f5538, 14, 0.4)
+        disc(m, (3.4, 0, 0.012), 0.7, 1.6, "dirt", 0x6f5538, 14, 0.4)
+    if not q:
+        m.box((2.8, 0, 0.45), (1.3, 2.4, 0.9), "concrete", 0xada493, top=(0.4, 0.8))
     return m
 
 
