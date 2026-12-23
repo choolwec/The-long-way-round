@@ -16,16 +16,16 @@ def build(q):
         for i in range(n):
             y0, y1 = -HY + 2 * HY * i / n, -HY + 2 * HY * (i + 1) / n
             ps = [(s * HX, y0, 0.3), (s * HX, y1, 0.3), (s * HX, y1, EAVE), (s * HX, y0, EAVE)]
-            m.face(ps if s > 0 else ps[::-1], "body", tone(i, s + 2))
+            m.face(ps if s > 0 else ps[::-1], "leaf", tone(i, s + 2))
             if q == 2:
-                m.box((s * (HX + 0.012), y0, (EAVE + 0.3) / 2), (0.024, 0.05, EAVE - 0.3), "body", 0xc8c8c8)
+                m.box((s * (HX + 0.012), y0, (EAVE + 0.3) / 2), (0.024, 0.05, EAVE - 0.3), "leaf", 0xc8c8c8)
         for i in range(k):
             x0, x1 = -HX + 2 * HX * i / k, -HX + 2 * HX * (i + 1) / k
             top = lambda x: EAVE + (RIDGE - 0.1 - EAVE) * (1 - abs(x) / HX)
             ps = [(x0, s * HY, 0.3), (x1, s * HY, 0.3), (x1, s * HY, top(x1)), (x0, s * HY, top(x0))]
             if k == 1:
                 ps = [(-HX, s * HY, 0.3), (HX, s * HY, 0.3), (HX, s * HY, EAVE), (0, s * HY, RIDGE - 0.1), (-HX, s * HY, EAVE)]
-            m.face(ps if s < 0 else ps[::-1], "body", tone(i, s + 4))
+            m.face(ps if s < 0 else ps[::-1], "leaf", tone(i, s + 4))
     # Stone footing.
     slab(m, (0, 0, 0.17), (2 * HX + 0.16, 2 * HY + 0.16, 0.34), "concrete", 0x9c9284, 0 if q < 2 else 2, 0.03)
     # Roof: two slopes with an overhang, in sheets that rusted differently.
@@ -69,7 +69,7 @@ def build(q):
     def door(x, y, z, wide, high, q):
         for t in (1, -1):
             yy = y + t * wide / 4
-            slab(m, (x + 0.05, yy, z + high / 2), (0.08, wide / 2 - 0.04, high), "body", 0xb4b4b4, q, 0.01)
+            slab(m, (x + 0.05, yy, z + high / 2), (0.08, wide / 2 - 0.04, high), "leaf", 0xb4b4b4, q, 0.01)
             if q:
                 w2 = wide / 2 - 0.04
                 for a, b in (((yy - w2 / 2 + 0.07, z), (yy - w2 / 2 + 0.07, z + high)), ((yy + w2 / 2 - 0.07, z), (yy + w2 / 2 - 0.07, z + high)), ((yy - w2 / 2, z + 0.07), (yy + w2 / 2, z + 0.07)), ((yy - w2 / 2, z + high - 0.07), (yy + w2 / 2, z + high - 0.07)), ((yy - t * w2 / 2, z + 0.07), (yy + t * w2 / 2, z + high - 0.07))):
@@ -93,7 +93,7 @@ def build(q):
         for s in (1, -1):
             # A round-headed loft door in each gable with its beam and pulley.
             m.box((0, s * (HY + 0.03), 4.95), (1.5, 0.08, 1.6), "matte", TRIM)
-            m.box((0, s * (HY + 0.05), 4.95), (1.26, 0.08, 1.38), "body", 0xa8a8a8)
+            m.box((0, s * (HY + 0.05), 4.95), (1.26, 0.08, 1.38), "leaf", 0xa8a8a8)
             m.box((0, s * (HY + 0.35), 6.55), (0.12, 1.1, 0.14), "matte", 0x6a5238)
             for x in (1, -1):
                 for y in (1, -1):
@@ -102,4 +102,9 @@ def build(q):
     return m
 
 
-finish("yard_barn", build, shadow=0.45, foot=0.8, dust=0.4, patch=0.06)
+def half(m):
+    """`leaf` takes the colour twice, and is dull like old timber, where `body` would shine."""
+    return m.paint(lambda p, n, c, k: shade(c, 0.5) if k == "leaf" else c)
+
+
+finish("yard_barn", lambda q: half(build(q)), shadow=0.45, foot=0.8, dust=0.4, patch=0.06)

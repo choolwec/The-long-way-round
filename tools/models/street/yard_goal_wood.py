@@ -24,7 +24,7 @@ def build(q):
             for i in range(3):
                 m.tube((0.0, y - 0.09, H - 0.03 + 0.03 * i), (0.0, y + 0.09, H - 0.05 + 0.03 * i), 0.075, "matte", 0x2b2b2d, sides=8)
     if q:
-        disc(m, (0.2, 0, 0.012), 0.7, 1.2, "dirt", 0x86633f, 18, 0.25)
+        disc(m, (0.2, 0, 0.012), 0.45, 1.2, "dirt", 0x86633f, 18, 0.25)
     return m
 
 

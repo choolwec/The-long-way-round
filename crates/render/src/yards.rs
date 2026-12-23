@@ -449,8 +449,27 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Plots => {
             slab(&mut f, CROPS, 0x6a4a34, 0x3a5422);
-            fence(&mut f, a, b, 0x8a6a48, 0.8);
-            f.put(true, Shape::Box, [-a * 0.8, b * 0.8, 0.0], [1.2, 1.3], 2.0, SHEET, rgb(0x8a8f92), rgb(0x8a8f92));
+            if !border(&mut f, a, b, "yard_fence", 0.85, WHITE) {
+                fence(&mut f, a, b, 0x8a6a48, 0.8);
+            }
+            if f.prop(false, "yard_shed", [-a * 0.8, b * 0.8, 0.0], 0.0, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
+                full.push((-a * 0.8, b * 0.8, 1.7));
+                f.prop(false, "yard_scarecrow", [a * q.range(0.1, 0.5), b * q.range(-0.4, 0.3), 0.0], q.range(-0.8, 0.8), Vec3::ONE, rgb(BRIGHT[q.below(7)]));
+            } else {
+                f.put(true, Shape::Box, [-a * 0.8, b * 0.8, 0.0], [1.2, 1.3], 2.0, SHEET, rgb(0x8a8f92), rgb(0x8a8f92));
+            }
+            // A bed of each kind: greens, maize, beans.
+            let (n, m) = (rows(a - 0.6), ((b * 2.0 - 1.4) / 3.0) as i32);
+            for j in 0..m {
+                let name = ["yard_crop", "yard_maize", "yard_crop", "yard_sunflower"][q.weighted(&[3.0, 2.0, 2.0, 0.6])];
+                let c = rgb([0x4f7a2c, 0x5f8a34, 0x6f8f3a, 0x3f6a34][q.below(4)]);
+                for i in 0..n {
+                    let (px, py) = ((i as f32 - (n - 1) as f32 * 0.5) * ROWS, (j as f32 - (m - 1) as f32 * 0.5) * 3.0);
+                    if px > -a + 5.2 || py < b - 5.5 {
+                        crop(&mut f, name, px, py, 0.5, c);
+                    }
+                }
+            }
             for _ in 0..r.int(1, 4) {
                 let (px, py, d) = (r.range(-a, a) * 0.8, r.range(-b, b) * 0.8, any(r));
                 life(px, py, Life::Stand, d);
@@ -614,17 +633,33 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             let wall = rgb([0xe0d2b4, 0xd8b38c, 0xeae4d6][r.below(3)]);
             f.put(false, Shape::Box, [6.0, -10.0, 0.0], [4.5, 7.0], 3.2, 1, wall, rgb(0x8e4a35));
             f.put(false, Shape::Hip, [6.0, -10.0, 3.2], [5.4, 7.9], 2.6, TILES, rgb(0x8e4a35), wall);
-            f.put(false, Shape::Box, [-9.0, -9.0, 0.0], [5.0, 8.0], 4.6, 6, rgb(0xa8503a), rgb(0xe8e2d4));
-            f.put(false, Shape::Gable, [-9.0, -9.0, 4.6], [5.4, 8.4], 2.8, SHEET, rgb(0x8f9498), wall);
+            let paint = [0xa8503a, 0x8f4a34, 0x5f7f86, 0x9a8a70][q.weighted(&[3.0, 2.0, 1.0, 1.0])];
+            if !f.prop(true, "yard_barn", [-9.0, -9.0, 0.0], 0.0, Vec3::ONE, rgb(paint)) {
+                f.put(false, Shape::Box, [-9.0, -9.0, 0.0], [5.0, 8.0], 4.6, 6, rgb(0xa8503a), rgb(0xe8e2d4));
+                f.put(false, Shape::Gable, [-9.0, -9.0, 4.6], [5.4, 8.4], 2.8, SHEET, rgb(0x8f9498), wall);
+            }
+            // Between the barn and the kraal.
+            for (name, px, py, turn) in [("yard_tractor", -1.0, -5.0, q.range(-0.5, 0.5)), ("yard_hay", -13.5, 9.5, 0.0), ("yard_windpump", -4.5, 14.0, q.range(-0.6, 0.6))] {
+                if f.prop(name == "yard_windpump", name, [px, py, 0.0], turn, Vec3::ONE, rgb([0xb8402c, 0x2f6a9a, 0x3f7f4a][q.below(3)])) {
+                    full.push((px, py, 2.2));
+                }
+            }
             for k in 0..r.int(1, 4) {
+                if f.prop(true, "yard_grain_store", [-12.0 + k as f32 * 4.6, 3.6, 0.0], PI, Vec3::ONE, WHITE) {
+                    continue;
+                }
                 f.put(false, Shape::Drum, [-12.0 + k as f32 * 4.6, 3.6, 0.0], [1.9, 1.9], 8.0, SHEET, rgb(0xc9ccce), rgb(0xc9ccce));
                 f.put(false, Shape::Hip, [-12.0 + k as f32 * 4.6, 3.6, 8.0], [1.95, 1.95], 1.3, SHEET, rgb(0xb0b4b6), rgb(0xb0b4b6));
             }
             // The kraal.
             let c = rgb(0x7a5a3a);
+            let pen = [vec2(1.0, 3.0), vec2(17.0, 3.0), vec2(17.0, 12.0), vec2(1.0, 12.0), vec2(1.0, 3.0)];
+            let fenced = pen.windows(2).all(|w| row(&mut f, "yard_fence", w[0], w[1], 1.0, WHITE));
             for (px, py, hx, hy) in [(9.0, 12.0, 8.0, 0.07), (9.0, 3.0, 8.0, 0.07), (1.0, 7.5, 0.07, 4.5), (17.0, 7.5, 0.07, 4.5)] {
                 for h in [0.45, 0.95] {
-                    f.put(true, Shape::Box, [px, py, h], [hx, hy], 0.12, PLAIN, c, c);
+                    if !fenced {
+                        f.put(true, Shape::Box, [px, py, h], [hx, hy], 0.12, PLAIN, c, c);
+                    }
                 }
             }
             for _ in 0..r.int(4, 10) {
@@ -639,8 +674,16 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             tree(-15.0, 16.0, 0, r);
         }
         Field => {
-            let (soil, green) = [(0x6a4a34, 0x587a2e), (0x7a5a3a, 0xb0923a), (0x5f4632, 0x44702c), (0x74543a, 0x7f9040)][r.below(4)];
+            let sort = r.below(4);
+            let (soil, green) = [(0x6a4a34, 0x587a2e), (0x7a5a3a, 0xb0923a), (0x5f4632, 0x44702c), (0x74543a, 0x7f9040)][sort];
             slab(&mut f, CROPS, soil, green);
+            let (n, m) = (rows(a), ((b * 2.0 - 1.0) / 6.0) as i32);
+            for i in 0..n {
+                for j in 0..m {
+                    let (px, py) = ((i as f32 - (n - 1) as f32 * 0.5) * ROWS, (j as f32 - (m - 1) as f32 * 0.5) * 6.0);
+                    crop(&mut f, ["yard_maize", "yard_maize", "yard_crop", "yard_sunflower"][sort], px, py, 1.0, rgb(green));
+                }
+            }
             if r.chance(0.3) {
                 // A sprinkler boom on wheels.
                 f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
@@ -769,6 +812,19 @@ fn umbrella(f: &mut Frame, x: f32, y: f32, c: u32) {
     }
     f.plain(true, [x, y, 0.0], [0.05, 0.05], 2.2, 0xd8d2c4);
     f.put(false, Shape::Hip, [x, y, 2.1], [1.5, 1.5], 0.65, SHEET, rgb(c), rgb(c));
+}
+/// Depth of a patch of crops: four of the rows that the ground shader draws.
+const ROWS: f32 = 4.0 * std::f32::consts::TAU / 4.4;
+/// How many patches of crops fit in a plot of this half-depth.
+fn rows(a: f32) -> i32 {
+    (a * 2.0 / ROWS) as i32
+}
+/// Four rows of plants along y, moved a little to stand on the rows of the ground.
+fn crop(f: &mut Frame, name: &str, x: f32, y: f32, long: f32, c: [u8; 4]) {
+    let gap = ROWS / 4.0;
+    let first = x - 1.5 * gap;
+    let x = x + ((first / gap - 0.155).round() + 0.155) * gap - first;
+    f.prop(false, name, [x, y, 0.0], 0.0, vec3(1.0, long, 1.0), c);
 }
 /// A row of 3 m pieces of fence from one place to another, squeezed a little to fit.
 fn row(f: &mut Frame, name: &str, from: Vec2, to: Vec2, h: f32, c: [u8; 4]) -> bool {

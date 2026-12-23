@@ -6,9 +6,9 @@ R, H = 1.9, 8.0
 
 def build(q):
     m = Kit()
-    n = (8, 20, 40)[q]
+    n = (8, 18, 40)[q]
     m.lathe([(R + 0.25, 0), (R + 0.25, 0.22), (R, 0.24)], "concrete", CONCRETE, sides=n)
-    rows = (1, 8, 24)[q]
+    rows = (1, 5, 18)[q]
     prof = []
     for i in range(rows):
         z0 = 0.2 + (H - 0.2) * i / rows

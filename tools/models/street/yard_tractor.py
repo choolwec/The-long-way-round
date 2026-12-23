@@ -5,12 +5,12 @@ DARK = 0x2a2b2d
 
 
 def tyre(m, x, y, r, wide, q, lugs):
-    n = (7, 12, 26)[q]
+    n = (7, 11, 26)[q]
     prof = [(r * 0.56, -wide / 2 + 0.03), (r * 0.88, -wide / 2), (r, -wide / 2 + 0.05), (r, wide / 2 - 0.05), (r * 0.88, wide / 2), (r * 0.56, wide / 2 - 0.03)] if q == 2 else [(r * 0.6, -wide / 2), (r, -wide / 2 * 0.85), (r, wide / 2 * 0.85), (r * 0.6, wide / 2)] if q else [(r, -wide / 2), (r, wide / 2)]
     m.lathe(prof, "matte", DARK, at=(x, y, r), turn=(math.pi / 2, 0, 0), sides=n)
     s = 1 if y > 0 else -1
     for t in (1, -1):
-        m.tube((x, y + t * wide * 0.28, r), (x, y + t * wide * 0.33, r), r * (0.6 if q else 1.0), "matte", 0xd9c04a if q else mix(DARK, 0xd9c04a, 0.35), sides=n)
+        m.tube((x, y + t * wide * 0.28, r), (x, y + t * wide * 0.33, r), r * 0.6, "matte", 0xd9c04a, sides=n if q == 2 else 8)
     if q == 2:
         for i in range(lugs):
             for t in (1, -1):
@@ -19,7 +19,25 @@ def tyre(m, x, y, r, wide, q, lugs):
         m.tube((x, y + s * wide * 0.3, r), (x, y + s * wide * 0.42, r), r * 0.18, "metal", STEEL, sides=10)
 
 
+def simple():
+    m = Kit()
+    for s in (1, -1):
+        for x, y, r, h in ((-0.95, 0.78, 0.78, 0.42),):
+            y0, y1 = s * y + h / 2, s * y - h / 2
+            m.loft([[(x + r * math.cos(a), yy, r + r * math.sin(a)) for a in [i / 6 * math.tau for i in range(6)]] for yy in (y0, y1)], "matte", DARK)
+        m.box((-0.95, s * 0.75, 1.5), (1.1, 0.5, 0.12), "body", 0xf0f0f0)
+    m.box((1.15, 0, 0.45), (0.8, 1.5, 0.8), "matte", DARK, top=(0.6, 1))
+    m.box((0.82, 0, 1.16), (1.35, 0.6, 0.6), "body", 0xffffff, top=(0.94, 0.8))
+    m.box((-0.8, 0, 1.3), (0.4, 0.5, 0.4), "matte", DARK)
+    m.box((-0.55, 0, 2.48), (1.5, 1.15, 0.07), "body", 0xf0f0f0)
+    for s in (1, -1):
+        strip(m, (-1.15, s * 0.46, 1.2), (-1.12, s * 0.46, 2.45), 0.07, "matte", DARK, out=(0, 1, 0))
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     for s in (1, -1):
         tyre(m, -0.95, s * 0.78, 0.78, 0.42, q, 16)

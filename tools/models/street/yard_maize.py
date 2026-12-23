@@ -9,7 +9,7 @@ def plant(m, x, y, h, seed, q):
     base = Vector((x, y, 0))
     if q == 2:
         m.tube(base, base + lean + Vector((0, 0, h * 0.95)), 0.022, "leaf", 0x7c8468, sides=3, r2=0.01, caps=False)
-    k = (0, 4, 8)[q]
+    k = (0, 5, 8)[q]
     for i in range(k):
         t = 0.12 + 0.72 * (i + 0.5) / k
         a = seed * 1.9 + i * math.pi + 0.5 * bump((seed, i, 2), 0.7)
@@ -24,8 +24,8 @@ def plant(m, x, y, h, seed, q):
             m.face([o - s * 0.02, mid - s * 0.045, mid + s * 0.045, o + s * 0.02], "leaf", c, both=True)
             m.face([mid - s * 0.045, tip, mid + s * 0.045], "leaf", shade(c, 1.08), both=True)
         else:
-            m.face([o, mid - s * 0.09, tip], "leaf", c, both=False)
-            m.face([o, tip, mid + s * 0.09], "leaf", shade(c, 1.05), both=False)
+            m.face([o, mid - s * 0.09, mid + s * 0.09], "leaf", c)
+            m.face([mid - s * 0.09, tip, mid + s * 0.09], "leaf", shade(c, 1.12))
     top = base + lean + Vector((0, 0, h))
     if q == 2:
         for i in range(3):
@@ -50,7 +50,7 @@ def build(q):
             for i in range(k):
                 y0, y1 = -LONG / 2 + LONG * i / k, -LONG / 2 + LONG * (i + 1) / k
                 z = lambda y: 1.85 + 0.22 * bump((x, y, 0), 0.9)
-                a0, a1, t0, t1 = (0.42, y0, 0.5), (0.42, y1, 0.5), (0.0, y0, z(y0)), (0.0, y1, z(y1))
+                a0, a1, t0, t1 = (0.5, y0, 0.3), (0.5, y1, 0.3), (0.0, y0, z(y0)), (0.0, y1, z(y1))
                 for s in (1, -1):
                     ps = [(x + s * p[0], p[1], p[2]) for p in (a0, a1, t1, t0)]
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a72)
@@ -63,5 +63,5 @@ def build(q):
     return m
 
 
-kits = [build(q).occlude(0.5, reach=0.9, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.45 + 0.35 * p.z)) for q in (2, 1, 0)]
+kits = [build(q).occlude(0.5, reach=0.9, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.62 + 0.32 * p.z)) for q in (2, 1, 0)]
 save("street", "yard_maize", close=kits[0], near=kits[1], far=kits[2])

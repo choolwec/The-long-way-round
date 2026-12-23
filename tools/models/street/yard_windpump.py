@@ -10,7 +10,7 @@ def build(q):
     s = (3, 3, 5)[q]
     w = lambda z: 1.0 * (1 - z / H) + 0.12 * z / H
     C = lambda i, z: (w(z) * (1, 1, -1, -1)[i % 4], w(z) * (1, -1, -1, 1)[i % 4], z)
-    levels = [0, 1.9, 3.6, 5.1, 6.4, 7.5] if q else [0, 3.6]
+    levels = [0, 1.9, 3.6, 5.1, 6.4, 7.5] if q else [0]
     for i in range(4):
         m.tube(C(i, 0), C(i, H), r, "metal", GALV, sides=s, caps=False)
         for a, b in zip(levels, levels[1:]):
@@ -53,14 +53,16 @@ def build(q):
         m.face(ps[::-1] if o > 0 else ps, "body", 0xffffff)
         part = Kit().face(ps[::-1] if o > 0 else ps, "body", 0xffffff)
     # Tank and trough at the foot.
-    k = (7, 14, 28)[q]
+    k = (6, 14, 28)[q]
     m.lathe([(1.0, 0), (1.0, 1.05), (0.94, 1.05), (0.94, 0.85)] if q else [(1.0, 0), (1.0, 1.05), (0.9, 0.95)], "concrete", 0xb0a898, at=(0, 2.3, 0), sides=k)
     m.lathe([(0.96, 0.88), (0, 0.88)], "glass", 0x35606a, at=(0, 2.3, 0), sides=k)
+    if not q:
+        m.box((1.5, 2.3, 0.22), (0.6, 1.7, 0.44), "concrete", 0xa89f8e)
     if q:
         m.tube((0, 0, 1.2), (0, 1.5, 1.2), 0.035, "metal", GALV, sides=6 if q == 2 else 3)
         m.box((1.5, 2.3, 0.22), (0.6, 1.7, 0.44), "concrete", 0xa89f8e, bevel=0.03 if q == 2 else 0)
         m.box((1.5, 2.3, 0.446), (0.42, 1.5, 0.01), "glass", 0x35606a)
-        disc(m, (1.7, 2.2, 0.012), 1.2, 1.7, "dirt", 0x7a5f3e, 16, 0.3)
+        disc(m, (1.6, 2.2, 0.012), 0.9, 1.6, "dirt", 0x7a5f3e, 16, 0.3)
     return m
 
 
