@@ -1,0 +1,917 @@
+diff --git a/.gitignore b/.gitignore
+index 7e5b5fe..03bdddc 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -4,3 +4,4 @@ target/
+ .agents/
+ .venv/
+ __pycache__/
++/trailer/work/
+diff --git a/crates/app/examples/film.rs b/crates/app/examples/film.rs
+new file mode 100644
+index 0000000..2ae5392
+--- /dev/null
++++ b/crates/app/examples/film.rs
+@@ -0,0 +1,539 @@
++//! The film camera: `play` with these added, so that every picture is kept.
++//! `rec:name,fps` `cut` `pace:n` (city speed) `ease:0|1` `fly:secs;x,y,z,yaw,pitch,dist,fov;…` `ride:n;secs;…` (the same, from a vehicle)
++//! `hours:from,to` (over the next flight) `glide:x,y,secs` (the pointer) `hold:secs` `lens:fov` `find:x,y,radius` (vehicles near)
++//! Plays the game from a script, without a window, and takes pictures. Each argument is one command:
++//! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
++//! `down:x,y` `up:x,y` (button held between them) `sweep:x,y,x,y,…` (ground places with the button held) `shift:1` or `shift:0`
++//! `stdin` (more commands, one a line) `fuzz:seed,steps` (random input) `ground:x,y` (where a pixel is) `net` (counts)
++//! `wheel:n` `sky:hour,weather` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` (picture, in `play` in the temporary folder) `info`
++use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
++use lwr_app::app::{App, Pick, Screen};
++use lwr_app::files::Files;
++use lwr_app::shell::{Painter, save_picture};
++use wgpu::*;
++
++struct Rig {
++    app: App,
++    ctx: egui::Context,
++    paint: Painter,
++    size: (u32, u32),
++    tex: Texture,
++    time: f64,
++    events: Vec<Event>,
++    texts: Vec<(String, Rect)>,
++    mods: Modifiers,
++    dt: f64,
++    rec: Option<(std::process::Child, u64, String)>,
++    pace: f32,
++    behind: f32,
++    ease: bool,
++    hours: Option<(f32, f32)>,
++    mouse: Option<Pos2>,
++    back: Option<Buffer>,
++}
++impl Rig {
++    /// The city moves on by one picture.
++    fn city(&mut self) {
++        if !lwr_app::clock::filming() {
++            return;
++        }
++        lwr_app::clock::tick(self.dt);
++        let speed = self.pace;
++        if speed <= 0.0 || self.app.speed == 0 {
++            return;
++        }
++        self.behind += self.dt as f32;
++        let shared = self.app.shared.clone();
++        let mut guard = shared.lock();
++        let Some(g) = guard.as_mut() else { return };
++        let gap = g.tuning.dt / speed;
++        // One picture is shown for each step, or for several when the city runs fast.
++        let n = (self.behind / gap) as u32;
++        for k in 0..n {
++            g.step();
++            self.behind -= gap;
++            if k + 1 == n {
++                let before = shared.snap.lock().unwrap().clone();
++                shared.show(g, Some(&before), gap.max(self.dt as f32));
++            }
++        }
++    }
++    fn keep(&mut self) {
++        use std::io::Write;
++        let (w, h) = self.size;
++        let stride = (w * 4).next_multiple_of(256);
++        let (dev, queue) = (self.paint.city.device.clone(), self.paint.city.queue.clone());
++        let buf = self.back.get_or_insert_with(|| dev.create_buffer(&BufferDescriptor { label: None, size: (stride * h) as u64, usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ, mapped_at_creation: false }));
++        let mut e = dev.create_command_encoder(&Default::default());
++        e.copy_texture_to_buffer(self.tex.as_image_copy(), TexelCopyBufferInfo { buffer: buf, layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } }, self.tex.size());
++        queue.submit([e.finish()]);
++        buf.slice(..).map_async(MapMode::Read, |_| {});
++        dev.poll(PollType::wait_indefinitely()).unwrap();
++        {
++            let data = buf.slice(..).get_mapped_range().unwrap();
++            let rec = self.rec.as_mut().unwrap();
++            let out = rec.0.stdin.as_mut().unwrap();
++            for row in data.chunks(stride as usize) {
++                out.write_all(&row[..w as usize * 4]).unwrap();
++            }
++            rec.1 += 1;
++        }
++        buf.unmap();
++    }
++    fn at(&mut self, k: [f32; 7]) {
++        let c = lwr_render::Camera { target: glam::vec3(k[0], k[1], k[2]), yaw: k[3].to_radians(), pitch: k[4].to_radians(), distance: k[5] };
++        self.app.cam.goal = c;
++        self.app.cam.now = c;
++        lwr_render::camera::lens(if k[6] > 1.0 { k[6].to_radians() } else { lwr_render::camera::FOV });
++    }
++    fn frame(&mut self, shot: Option<&str>) {
++        self.time += self.dt;
++        self.city();
++        let s = self.ctx.zoom_factor();
++        let raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(self.size.0 as f32, self.size.1 as f32) / s)), time: Some(self.time), predicted_dt: self.dt as f32, events: std::mem::take(&mut self.events), focused: true, ..Default::default() };
++        let t = std::time::Instant::now();
++        let mut full = self.app.frame(&self.ctx, raw, &mut self.paint.city);
++        let ms = t.elapsed().as_secs_f32() * 1000.0;
++        if ms > 25.0 {
++            println!("slow frame: {ms:.0} ms");
++        }
++        self.texts.clear();
++        for c in &full.shapes {
++            gather(&c.shape, c.clip_rect, &mut self.texts);
++        }
++        if self.rec.is_some() {
++            if let Some(p) = self.mouse.filter(|_| !self.app.hidden) {
++                // The pointer, drawn by hand.
++                let q = |x: f32, y: f32| pos2(p.x + x * 1.35, p.y + y * 1.35);
++                let arrow = vec![q(0.0, 0.0), q(0.0, 16.5), q(3.9, 12.9), q(6.5, 18.8), q(9.0, 17.7), q(6.5, 12.0), q(11.8, 11.6)];
++                let clip = Rect::EVERYTHING;
++                // Filled as triangles, because the arrow is not convex.
++                for t in [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]] {
++                    full.shapes.push(egui::epaint::ClippedShape { transform_after_tessellation: Default::default(), clip_rect: clip, shape: egui::Shape::convex_polygon(t.iter().map(|i| arrow[*i]).collect(), egui::Color32::WHITE, egui::Stroke::NONE) });
++                }
++                full.shapes.push(egui::epaint::ClippedShape { transform_after_tessellation: Default::default(), clip_rect: clip, shape: egui::Shape::closed_line(arrow, egui::Stroke::new(1.3, egui::Color32::BLACK)) });
++            }
++            let v = self.tex.create_view(&Default::default());
++            self.paint.paint(&v, self.size, &self.app, &self.ctx, &mut full);
++            self.keep();
++            return;
++        }
++        match shot {
++            None => self.paint.textures(&mut full),
++            Some(name) => {
++                let v = self.tex.create_view(&Default::default());
++                self.paint.city.cut();
++                let copy = full.shapes.clone();
++                for k in 0..4 {
++                    // The last of the four, by itself.
++                    self.paint.city.tally = (k == 3 && std::env::var("TALLY").is_ok()).then(Default::default);
++                    full.shapes = copy.clone();
++                    self.paint.paint(&v, self.size, &self.app, &self.ctx, &mut full);
++                    full.textures_delta = Default::default();
++                }
++                save_picture(&self.paint.city.device, &self.paint.city.queue, &self.tex, std::path::Path::new(name)).unwrap();
++                println!("{name}: {} triangles, {} draws", self.paint.city.counts.triangles, self.paint.city.counts.draws);
++                if let Some(t) = self.paint.city.tally.take() {
++                    // Where the triangles are, shadows included. Levels: 0 near, 1 far, 2 close.
++                    let mut v: Vec<_> = t.into_inner().unwrap().into_iter().collect();
++                    v.sort_by_key(|x| std::cmp::Reverse(x.1.0));
++                    let count = lwr_render::Model::COUNT;
++                    for ((m, l), (n, k)) in v.into_iter().take(28) {
++                        let name = if m >= count { lwr_render::assets::kit().props[m - count].0.clone() } else { format!("{:?}", lwr_render::Model::ALL[m]) };
++                        println!("    {n:>8} triangles, {k:>6} times: {name}, level {l}");
++                    }
++                }
++            }
++        }
++    }
++    fn click(&mut self, p: Pos2, b: PointerButton) {
++        self.events.push(Event::PointerMoved(p));
++        self.frame(None);
++        for pressed in [true, false] {
++            self.events.push(Event::PointerButton { pos: p, button: b, pressed, modifiers: self.mods });
++            self.frame(None);
++        }
++        self.frame(None);
++    }
++    fn screen(&self, at: glam::Vec2) -> Pos2 {
++        let c = self.app.cam.now;
++        let q = c.project(at.extend(self.paint.city.land(at)), self.size.0 as f32 / self.size.1 as f32).unwrap_or_default();
++        pos2(q.x * self.size.0 as f32, q.y * self.size.1 as f32)
++    }
++}
++fn gather(s: &egui::Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
++    match s {
++        egui::Shape::Text(t) if clip.intersects(t.visual_bounding_rect()) => out.push((t.galley.job.text.to_string(), t.visual_bounding_rect())),
++        egui::Shape::Vec(v) => v.iter().for_each(|x| gather(x, clip, out)),
++        _ => {}
++    }
++}
++
++/// Catmull-Rom through all the views, at an even pace.
++fn spline(k: &[[f32; 7]], t: f32) -> [f32; 7] {
++    if k.len() == 1 {
++        return k[0];
++    }
++    let n = k.len() - 1;
++    let x = t.clamp(0.0, 1.0) * n as f32;
++    let i = (x as usize).min(n - 1);
++    let f = x - i as f32;
++    let g = |j: isize| k[j.clamp(0, n as isize) as usize];
++    let (a, b, c, d) = (g(i as isize - 1), k[i], k[i + 1], g(i as isize + 2));
++    std::array::from_fn(|q| 0.5 * (2.0 * b[q] + (c[q] - a[q]) * f + (2.0 * a[q] - 5.0 * b[q] + 4.0 * c[q] - d[q]) * f * f + (3.0 * b[q] - a[q] - 3.0 * c[q] + d[q]) * f * f * f))
++}
++
++fn main() {
++    let args: Vec<String> = std::env::args().skip(1).collect();
++    let i = Instance::default();
++    let ad = pollster::block_on(i.request_adapter(&Default::default())).expect("graphics");
++    let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_features: ad.features() & Features::RG11B10UFLOAT_RENDERABLE, ..Default::default() })).unwrap();
++    let size = std::env::var("SIZE").ok().and_then(|s| s.split_once('x').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))).unwrap_or((1280, 720));
++    let fmt = TextureFormat::Rgba8Unorm;
++    let tex = dev.create_texture(&TextureDescriptor { label: None, size: Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format: fmt, usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC, view_formats: &[] });
++    let home = std::env::var("LWR_HOME").map_or_else(|_| std::env::temp_dir().join("lwr-play"), Into::into);
++    let mut app = App::new(Files::at(home.into()), lwr_audio::Audio::silent());
++    app.fixed_dt = Some(1.0 / 30.0);
++    app.set.tutorial_done = std::env::var("TUTOR").is_err();
++    let mut paint = Painter::new(dev, queue, fmt);
++    paint.city.quality.scale = std::env::var("SCALE").map_or(1.0, |s| s.parse().unwrap());
++    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE, dt: 1.0 / 30.0, rec: None, pace: 1.0, behind: 0.0, ease: true, hours: None, mouse: None, back: None };
++    for a in args {
++        if a == "stdin" {
++            for l in std::io::stdin().lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()) {
++                l.split(" ; ").for_each(|c| run(&mut r, c.trim()));
++                println!("ok");
++            }
++        } else {
++            run(&mut r, &a);
++        }
++    }
++    r.app.shared.stop();
++}
++fn run(r: &mut Rig, a: &str) {
++        let (cmd, x) = a.split_once(':').unwrap_or((a, ""));
++        let n: Vec<f32> = x.split(',').filter_map(|v| v.parse().ok()).collect();
++        match cmd {
++            "title" => r.app.open_title(),
++            "rec" => {
++                let (name, fps) = x.split_once(',').unwrap_or((x, "60"));
++                let fps: f64 = fps.parse().unwrap();
++                r.dt = 1.0 / fps;
++                r.app.fixed_dt = Some(r.dt as f32);
++                lwr_app::clock::film();
++                // The picture is built up over a few frames, so let it settle before the first one that counts.
++                r.paint.city.cut();
++                let to = std::path::PathBuf::from(std::env::var("FILM").unwrap_or_else(|_| ".".into()));
++                std::fs::create_dir_all(&to).unwrap();
++                let c = std::process::Command::new(std::env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()))
++                    .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", r.size.0, r.size.1), "-r", &fps.to_string(), "-i", "-", "-vf"])
++                    .arg(std::env::var("VF").unwrap_or_else(|_| "scale=1920:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p".into()))
++                    .args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
++                    .arg(to.join(format!("{name}.mp4")))
++                    .stdin(std::process::Stdio::piped())
++                    .spawn()
++                    .expect("ffmpeg");
++                r.rec = Some((c, 0, name.into()));
++            }
++            "cut" => {
++                if let Some((mut c, n, name)) = r.rec.take() {
++                    drop(c.stdin.take());
++                    println!("{name}: {n} pictures, {:?}", c.wait().unwrap().success());
++                }
++                lwr_app::clock::hold(false);
++            }
++            "mark" => println!("mark {x} at {}", r.rec.as_ref().map_or(0, |c| c.1)),
++            "pace" => r.pace = n[0],
++            "speed" => r.app.speed = n[0] as u32,
++            "ease" => r.ease = n[0] > 0.0,
++            "hours" => r.hours = Some((n[0], n[1])),
++            "hide" => r.app.hidden = n[0] > 0.0,
++            "hold" => (0..(n[0] as f64 / r.dt).round() as u32).for_each(|_| r.frame(None)),
++            "free" => lwr_app::clock::hold(false),
++            "glide" => {
++                let to = pos2(n[0], n[1]);
++                let from = r.mouse.unwrap_or(pos2(r.size.0 as f32 * 0.5, r.size.1 as f32 * 0.6));
++                let k = (n[2] as f64 / r.dt).round().max(1.0) as u32;
++                for i in 1..=k {
++                    let t = i as f32 / k as f32;
++                    let t = t * t * (3.0 - 2.0 * t);
++                    let p = from + (to - from) * t;
++                    r.mouse = Some(p);
++                    r.events.push(Event::PointerMoved(p));
++                    r.frame(None);
++                }
++            }
++            "find" => {
++                let at = glam::vec2(n[0], n[1]);
++                let snap = r.app.shared.snap.lock().unwrap().clone();
++                let mut v: Vec<_> = snap.pairs.iter().enumerate().map(|(i, p)| (p.1.pos.truncate().distance(at), i, p.1.pos, p.1.dir)).filter(|p| p.0 < n[2]).collect();
++                v.sort_by(|a, b| a.0.total_cmp(&b.0));
++                v.iter().take(12).for_each(|p| println!("vehicle {} at {:.0} {:.0}, going {:.0} degrees", p.1, p.2.x, p.2.y, (-p.3.x).atan2(p.3.y).to_degrees()));
++            }
++            // Flights: a smooth line through the given views. `ride` counts places and directions from a vehicle.
++            "fly" | "ride" => {
++                let mut parts: Vec<&str> = x.split(';').collect();
++                let who = (cmd == "ride").then(|| parts.remove(0).trim().parse::<usize>().unwrap()).and_then(|i| r.app.shared.snap.lock().unwrap().pairs.get(i).map(|p| p.1.id));
++                let secs: f64 = parts.remove(0).trim().parse().unwrap();
++                let keys: Vec<[f32; 7]> = parts
++                    .iter()
++                    .map(|k| {
++                        let v: Vec<f32> = k.split(',').filter_map(|v| v.trim().parse().ok()).collect();
++                        let mut o = [0.0; 7];
++                        o[..v.len().min(7)].copy_from_slice(&v[..v.len().min(7)]);
++                        if who.is_none() {
++                            o[2] += r.paint.city.land(glam::vec2(o[0], o[1])).max(0.0);
++                        }
++                        o
++                    })
++                    .collect();
++                let count = (secs / r.dt).round() as u32;
++                lwr_app::clock::hold(true);
++                let mut near: Option<(glam::Vec3, f32)> = None;
++                let from = r.hours.take();
++                for i in 0..count {
++                    let t = i as f32 / (count - 1).max(1) as f32;
++                    let e = if r.ease { t * t * (3.0 - 2.0 * t) } else { t };
++                    let mut k = spline(&keys, e);
++                    if let Some(id) = who {
++                        let p = r.app.pose_of(id);
++                        if let Some(p) = p {
++                            let way = (-p.dir.x).atan2(p.dir.y);
++                            let (at, w) = near.unwrap_or((p.pos, way));
++                            let turn = (way - w + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
++                            let f = 1.0 - (-r.dt as f32 * 2.2).exp();
++                            // Close behind the car, slower to turn.
++                            near = Some((at + (p.pos - at) * (1.0 - (-r.dt as f32 * 14.0).exp()), w + turn * f));
++                        }
++                        let Some((at, w)) = near else { break };
++                        let (s, c) = w.sin_cos();
++                        k = [at.x + c * k[0] - s * k[1], at.y + s * k[0] + c * k[1], at.z + k[2], k[3] + w.to_degrees(), k[4], k[5], k[6]];
++                    }
++                    if let Some((a, b)) = from {
++                        let w = r.app.sky.map_or(lwr_core::Weather::Clear, |s| s.1);
++                        r.app.sky = Some(((a + (b - a) * t).rem_euclid(24.0), w));
++                    }
++                    r.at(k);
++                    r.frame(None);
++                }
++            }
++            "new" => {
++                r.app.screen = Screen::Settling;
++                r.app.start_game(n[0] as u64, lwr_city::Difficulty::presets()[1].clone(), lwr_city::Way::Term, "Laying out the region");
++            }
++            "load" => {
++                r.app.screen = Screen::Settling;
++                r.app.load_game(x.into());
++            }
++            "settle" => {
++                let t = std::time::Instant::now();
++                while r.app.screen != Screen::Play || r.app.coming.is_some() {
++                    r.frame(None);
++                    std::thread::sleep(std::time::Duration::from_millis(5));
++                }
++                println!("ready in {:.1} s", t.elapsed().as_secs_f32());
++                for _ in 0..40 {
++                    r.frame(None);
++                }
++            }
++            "wait" => (0..n[0] as u32).for_each(|_| r.frame(None)),
++            // Real time, for the city to move on.
++            "run" => {
++                let t = std::time::Instant::now();
++                while t.elapsed().as_secs_f32() < n[0] {
++                    r.frame(None);
++                    std::thread::sleep(std::time::Duration::from_millis(10));
++                }
++            }
++            "key" | "ctrl" => {
++                let modifiers = if cmd == "ctrl" { Modifiers::CTRL | Modifiers::COMMAND } else { Modifiers::NONE };
++                r.events.push(Event::ModifiersChanged(modifiers));
++                for pressed in [true, false] {
++                    r.events.push(Event::Key { key: Key::from_name(x).expect("key"), physical_key: None, pressed, repeat: false, modifiers });
++                    r.frame(None);
++                }
++                r.events.push(Event::ModifiersChanged(Modifiers::NONE));
++            }
++            "text" => {
++                r.events.push(Event::Text(x.into()));
++                r.frame(None);
++            }
++            "click" => r.click(pos2(n[0], n[1]), PointerButton::Primary),
++            "right" => r.click(pos2(n[0], n[1]), PointerButton::Secondary),
++            "at" | "rat" => {
++                let p = r.screen(glam::vec2(n[0], n[1]));
++                r.click(p, if cmd == "at" { PointerButton::Primary } else { PointerButton::Secondary });
++            }
++            "hover" => {
++                let p = r.screen(glam::vec2(n[0], n[1]));
++                r.events.push(Event::PointerMoved(p));
++                r.frame(None);
++                r.frame(None);
++            }
++            "move" => {
++                r.events.push(Event::PointerMoved(pos2(n[0], n[1])));
++                r.frame(None);
++            }
++            "drag" => {
++                r.events.push(Event::PointerMoved(pos2(n[0], n[1])));
++                r.frame(None);
++                r.events.push(Event::PointerButton { pos: pos2(n[0], n[1]), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
++                r.frame(None);
++                for k in 1..=6 {
++                    let f = k as f32 / 6.0;
++                    r.events.push(Event::PointerMoved(pos2(n[0] + (n[2] - n[0]) * f, n[1] + (n[3] - n[1]) * f)));
++                    r.frame(None);
++                }
++                r.events.push(Event::PointerButton { pos: pos2(n[2], n[3]), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
++                r.frame(None);
++                r.frame(None);
++            }
++            "press" => {
++                r.frame(None);
++                let (want, nth) = x.split_once('#').map_or((x, 0), |(a, b)| (a, b.parse().unwrap()));
++                match r.texts.iter().filter(|t| t.0 == want).nth(nth).map(|t| t.1.center()) {
++                    Some(p) => r.click(p, PointerButton::Primary),
++                    None => println!("NO BUTTON: {x}"),
++                }
++            }
++            // The hour, and 0 to 3 for clear, overcast, rain or fog.
++            "sky" => {
++                r.app.sky = Some((n[0], [lwr_core::Weather::Clear, lwr_core::Weather::Overcast, lwr_core::Weather::Rain, lwr_core::Weather::Fog][n.get(1).map_or(0, |w| *w as usize).min(3)]));
++                (0..120).for_each(|_| r.frame(None));
++            }
++            "wheel" => {
++                r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, n[0]), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });
++                (0..12).for_each(|_| r.frame(None));
++            }
++            "cam" => {
++                let c = lwr_render::Camera { target: glam::vec3(n[0], n[1], 0.0), yaw: n[2].to_radians(), pitch: n[3].to_radians(), distance: n[4] };
++                r.app.cam.goal = c;
++                r.app.cam.now = c;
++                r.frame(None);
++            }
++            "worst" => {
++                let id = r.app.shared.lock().as_ref().map(|g| g.worst_junctions(60)[n[0] as usize].0).unwrap();
++                r.app.set_pick(Pick::Junction(id));
++                let p = r.app.shared.lock().as_ref().map(|g| g.world.net.node(id).pos).unwrap();
++                r.app.cam.go(p, Some(130.0));
++                (0..40).for_each(|_| r.frame(None));
++            }
++            "veh" => {
++                let id = r.app.shared.lock().as_ref().map(|g| g.traffic.flow.veh.keys().nth(n[0] as usize).unwrap()).unwrap();
++                r.app.set_pick(Pick::Vehicle(id));
++                if let Some(p) = r.app.pose_of(id) {
++                    r.app.cam.go(p.pos.truncate(), Some(60.0));
++                }
++                (0..40).for_each(|_| r.frame(None));
++            }
++            "shot" => {
++                let to = std::env::temp_dir().join("play");
++                let _ = std::fs::create_dir_all(&to);
++                r.frame(Some(&to.join(format!("{x}.png")).to_string_lossy()));
++            }
++            // Money for trying things out.
++            "cash" => {
++                if let Some(g) = r.app.shared.lock().as_mut() {
++                    g.money.balance = lwr_core::Money::from_f64(1e9);
++                }
++            }
++            "texts" => r.texts.iter().for_each(|t| println!("{:?} {:?}", t.1.center(), t.0)),
++            "info" => println!("screen {:?}, pick {:?}, tool {:?}, toasts {:?}, step {:.1} ms", r.app.screen, r.app.pick, r.app.bench.as_ref().map(|b| b.tool.clone()), r.app.toasts.iter().map(|t| t.text.clone()).collect::<Vec<_>>(), r.app.shared.step_ms()),
++            "shift" => {
++                r.mods = if n[0] > 0.0 { Modifiers::SHIFT } else { Modifiers::NONE };
++                r.events.push(Event::ModifiersChanged(r.mods));
++                r.frame(None);
++            }
++            "down" | "up" => {
++                let p = r.screen(glam::vec2(n[0], n[1]));
++                r.events.push(Event::PointerMoved(p));
++                r.frame(None);
++                r.events.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: cmd == "down", modifiers: r.mods });
++                r.frame(None);
++                r.frame(None);
++            }
++            "sweep" => {
++                let pts: Vec<glam::Vec2> = n.chunks_exact(2).map(|c| glam::vec2(c[0], c[1])).collect();
++                let button = |r: &mut Rig, at: glam::Vec2, pressed: bool| {
++                    let p = r.screen(at);
++                    r.events.push(Event::PointerMoved(p));
++                    r.frame(None);
++                    r.events.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: r.mods });
++                    r.frame(None);
++                };
++                button(r, pts[0], true);
++                for w in pts.windows(2) {
++                    for k in 1..=12 {
++                        let p = r.screen(w[0].lerp(w[1], k as f32 / 12.0));
++                        r.events.push(Event::PointerMoved(p));
++                        r.frame(None);
++                    }
++                }
++                button(r, *pts.last().unwrap(), false);
++                r.frame(None);
++            }
++            "ground" => {
++                let at = vec2(n[0] / r.size.0 as f32, n[1] / r.size.1 as f32);
++                println!("{:?}", r.paint.city.pick(&r.app.cam.now, glam::vec2(at.x, at.y), r.size.0 as f32 / r.size.1 as f32));
++            }
++            "net" => {
++                if let Some(g) = r.app.shared.lock().as_ref() {
++                    println!("{} roads, {} junctions, {} vehicles, {}, faults {:?}, check {:?}", g.world.net.segs().iter().count(), g.world.net.nodes().iter().count(), g.traffic.flow.count(), lwr_core::text::money(g.money.balance), g.faults(), g.world.net.check());
++                }
++            }
++            "fuzz" => {
++                let mut x = lwr_core::Rng::new(n[0] as u64);
++                let mut pick = |k: usize| x.below(k);
++                let keys = [Key::R, Key::J, Key::U, Key::M, Key::X, Key::B, Key::P, Key::Escape, Key::Space, Key::Num1, Key::Num2, Key::Num3, Key::PageUp, Key::PageDown, Key::Comma, Key::Period, Key::F1, Key::F2, Key::F3, Key::F4, Key::F5, Key::F6, Key::N, Key::K, Key::L, Key::F, Key::I, Key::H, Key::Enter, Key::Tab, Key::Backspace, Key::Delete, Key::Home, Key::V, Key::W, Key::Q, Key::T, Key::Z, Key::Y];
++                let mut last = Pos2::ZERO;
++                for step in 0..n[1] as usize {
++                    let p = if pick(3) == 0 && !r.texts.is_empty() { r.texts[pick(r.texts.len())].1.center() } else { pos2(pick(r.size.0 as usize) as f32, pick(r.size.1 as usize) as f32) };
++                    let what = pick(12);
++                    if std::env::var("LOUD").is_ok() {
++                        println!("{step}: {what} {p:?} {:?}", r.texts.iter().find(|t| t.1.contains(p)).map(|t| &t.0));
++                    }
++                    match what {
++                        0..=4 => r.click(p, PointerButton::Primary),
++                        5 => r.click(p, PointerButton::Secondary),
++                        6 | 7 => {
++                            let k = keys[pick(keys.len())];
++                            let modifiers = [Modifiers::NONE, Modifiers::NONE, Modifiers::CTRL | Modifiers::COMMAND, Modifiers::SHIFT][pick(4)];
++                            for pressed in [true, false] {
++                                r.events.push(Event::Key { key: k, physical_key: None, pressed, repeat: false, modifiers });
++                                r.frame(None);
++                            }
++                        }
++                        8 => {
++                            r.events.push(Event::PointerMoved(last));
++                            r.events.push(Event::PointerButton { pos: last, button: PointerButton::Primary, pressed: true, modifiers: r.mods });
++                            r.frame(None);
++                            r.events.push(Event::PointerMoved(p));
++                            r.frame(None);
++                            r.events.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: false, modifiers: r.mods });
++                            r.frame(None);
++                        }
++                        9 => {
++                            r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, pick(400) as f32 - 200.0), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });
++                            r.frame(None);
++                        }
++                        10 => {
++                            r.events.push(Event::Text(["a", "Ω", "999999999", "-1", " ", "../", "\u{0}"][pick(7)].into()));
++                            r.frame(None);
++                        }
++                        _ => {
++                            r.mods = [Modifiers::NONE, Modifiers::SHIFT][pick(2)];
++                            r.frame(None);
++                        }
++                    }
++                    last = p;
++                    r.app.asks.clear();
++                    if step % 200 == 0 {
++                        run(r, "net");
++                    }
++                }
++                r.mods = Modifiers::NONE;
++                run(r, "net");
++            }
++            _ => println!("unknown command {cmd}"),
++        }
++}
+diff --git a/crates/app/src/app.rs b/crates/app/src/app.rs
+index 8daef6c..f0ff1f0 100644
+--- a/crates/app/src/app.rs
++++ b/crates/app/src/app.rs
+@@ -66,6 +66,10 @@ impl Rig {
+         }
+     }
+     fn glide(&mut self, dt: f32, calm: bool, land: impl Fn(Vec2) -> f32) {
++        // A filmed camera goes exactly where it is told.
++        if crate::clock::held() {
++            return;
++        }
+         let g = &mut self.goal;
+         let half = lwr_world::terrain::HALF - 50.0;
+         g.target = g.target.truncate().clamp(Vec2::splat(-half), Vec2::splat(half)).extend(0.0);
+@@ -196,13 +200,13 @@ impl App {
+             fixed_dt: None,
+             sky: None,
+             frames: 0,
+-            started: Instant::now(),
+-            last: Instant::now(),
++            started: crate::clock::now(),
++            last: crate::clock::now(),
+             known: (0, 0),
+             late: false,
+             coloured: None,
+             heard: 0,
+-            sound_due: Instant::now(),
++            sound_due: crate::clock::now(),
+             play_time: 0.0,
+             saved_at: 0.0,
+             works: vec![],
+@@ -417,7 +421,7 @@ impl App {
+             return;
+         }
+         self.audio.effect(if bad { Effect::Refuse } else { Effect::Click });
+-        self.show_toast(Toast { text, bad, at: Instant::now(), place: None });
++        self.show_toast(Toast { text, bad, at: crate::clock::now(), place: None });
+     }
+     pub(crate) fn show_toast(&mut self, t: Toast) {
+         // The same words again only stay longer.
+@@ -450,7 +454,7 @@ impl App {
+         });
+         match r {
+             Ok(q) => {
+-                let now = Instant::now();
++                let now = crate::clock::now();
+                 self.audio.effect(if matches!(op, Op::Remove(_)) { Effect::Demolish } else { Effect::Place });
+                 self.works.extend(made.into_iter().chain(gone).map(|x| (x, now)));
+                 let mut t = if q.total() > Money::ZERO { format!("{}: {}", op.name(), text::money(q.total())) } else { op.name() };
+@@ -494,7 +498,7 @@ impl App {
+         match r {
+             Some(Ok(w)) => {
+                 self.audio.effect(Effect::Undo);
+-                self.show_toast(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: Instant::now(), place: None });
++                self.show_toast(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: crate::clock::now(), place: None });
+             }
+             Some(Err(e)) => self.toast(e, true),
+             None => self.toast(if redo { "There is nothing to do again." } else { "There is nothing to undo." }, true),
+@@ -517,8 +521,8 @@ impl App {
+             // Tab would walk through the buttons unseen, and Space would then press one.
+             raw.events.retain(|e| !matches!(e, egui::Event::Key { key: Key::Tab, .. }));
+         }
+-        let dt = self.fixed_dt.unwrap_or_else(|| self.last.elapsed().as_secs_f32()).clamp(1e-4, 0.25);
+-        self.last = Instant::now();
++        let dt = self.fixed_dt.unwrap_or_else(|| crate::clock::since(self.last).as_secs_f32()).clamp(1e-4, 0.25);
++        self.last = crate::clock::now();
+         self.fps += (1.0 / dt - self.fps) * 0.05;
+         self.frames += 1;
+         self.arrive();
+@@ -592,7 +596,7 @@ impl App {
+             self.speed = 0;
+             self.toast("The traffic simulation hit a fault and was paused. Save under a new name, then carry on.", true);
+         }
+-        self.toasts.retain(|t| t.at.elapsed().as_secs_f32() < if t.bad { 6.0 } else { 4.0 });
++        self.toasts.retain(|t| crate::clock::since(t.at).as_secs_f32() < if t.bad { 6.0 } else { 4.0 });
+         full
+     }
+ 
+@@ -1064,12 +1068,12 @@ impl App {
+             self.coloured = None;
+             self.shared.show(g, None, 0.2);
+         }
+-        if !later && self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || c.2.elapsed().as_secs_f32() > 0.7) {
++        if !later && self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || crate::clock::since(c.2).as_secs_f32() > 0.7) {
+             r.set_lane_colours(&overlay::lanes(g, self.overlay, self.set.palette));
+             if self.overlay.on_ground() {
+                 r.set_zones(&overlay::zones(g, self.overlay, self.set.palette));
+             }
+-            self.coloured = Some((self.overlay, g.changed, Instant::now()));
++            self.coloured = Some((self.overlay, g.changed, crate::clock::now()));
+         }
+         // Something picked may have gone.
+         let gone = match self.pick {
+@@ -1082,7 +1086,7 @@ impl App {
+         };
+         if gone {
+             if matches!(self.pick, Pick::Vehicle(_)) {
+-                self.show_toast(Toast { text: "That vehicle has arrived.".into(), bad: false, at: Instant::now(), place: None });
++                self.show_toast(Toast { text: "That vehicle has arrived.".into(), bad: false, at: crate::clock::now(), place: None });
+             }
+             self.set_pick(Pick::None);
+         }
+@@ -1091,7 +1095,7 @@ impl App {
+             self.cam.goal.target = p.pos;
+         }
+         self.cam.glide(dt, self.set.calm, |p| r.land(p));
+-        let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
++        let time = if self.set.calm { 0.0 } else { crate::clock::since(self.started).as_secs_f32() };
+         let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day || self.overlay.on_ground() { 12.5 } else { g.hour_now() };
+         let hour = self.sky.map_or(hour, |s| s.0);
+         let goal = camera::weather(if let Some(s) = self.sky { s.1 } else if self.screen == Screen::Title { Weather::Clear } else { g.sky.now });
+@@ -1136,7 +1140,7 @@ impl App {
+         let mut say: Vec<_> = new.iter().rev().collect();
+         say.sort_by_key(|n| !n.urgent);
+         for n in say.into_iter().take(4) {
+-            self.show_toast(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: Instant::now(), place: n.at });
++            self.show_toast(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: crate::clock::now(), place: n.at });
+         }
+         if !self.ended && g.over() {
+             self.ended = true;
+@@ -1332,7 +1336,7 @@ impl App {
+             }
+         }
+         // Fresh work: a bright front runs along the new road while dust settles.
+-        self.works.retain(|w| w.1.elapsed().as_secs_f32() < 1.8);
++        self.works.retain(|w| crate::clock::since(w.1).as_secs_f32() < 1.8);
+         if !self.set.calm {
+             // Closed roads have cones across both ends.
+             for s in g.director.temps.iter().filter(|t| t.kind == lwr_city::rules::TempKind::Close).filter_map(|t| t.seg) {
+@@ -1347,7 +1351,7 @@ impl App {
+                 }
+             }
+             for (x, t) in &self.works {
+-                let k = t.elapsed().as_secs_f32() / 1.8;
++                let k = crate::clock::since(*t).as_secs_f32() / 1.8;
+                 let len = x.path.len();
+                 let front = len * (k * 1.5).min(1.0);
+                 if front > 1.0 && len > 1.0 {
+@@ -1374,8 +1378,8 @@ impl App {
+     }
+     fn draw_vehicle(&mut self, g: &Game, sc: &mut Scene, id: VehId, wide: f32, run: f32) {
+         let Some(v) = g.traffic.flow.veh.get(id) else { return };
+-        if self.choices.as_ref().is_none_or(|c| c.0 != id || c.1.elapsed().as_secs_f32() > 3.0) {
+-            self.choices = Some((id, Instant::now(), if matches!(v.task, Task::Drive | Task::Search) { g.choices(id) } else { vec![] }));
++        if self.choices.as_ref().is_none_or(|c| c.0 != id || crate::clock::since(c.1).as_secs_f32() > 3.0) {
++            self.choices = Some((id, crate::clock::now(), if matches!(v.task, Task::Drive | Task::Search) { g.choices(id) } else { vec![] }));
+         }
+         let gr = &g.graph;
+         let draw = |sc: &mut Scene, links: &[LinkIx], off: f32, half: f32, c: [u8; 4], arrows: bool| {
+@@ -1431,10 +1435,10 @@ impl App {
+     }
+ 
+     fn sounds(&mut self, g: &Game, snap: &crate::worker::Snap, night: f32) {
+-        if self.sound_due > Instant::now() {
++        if self.sound_due > crate::clock::now() {
+             return;
+         }
+-        self.sound_due = Instant::now() + std::time::Duration::from_millis(400);
++        self.sound_due = crate::clock::now() + std::time::Duration::from_millis(400);
+         let eye = self.cam.now.eye();
+         let up = (1.0 - eye.z / 900.0).clamp(0.0, 1.0);
+         let v = self.set.city_sound * if self.speed == 0 && self.screen == Screen::Play { 0.35 } else { 1.0 };
+diff --git a/crates/app/src/clock.rs b/crates/app/src/clock.rs
+new file mode 100644
+index 0000000..c960a86
+--- /dev/null
++++ b/crates/app/src/clock.rs
+@@ -0,0 +1,32 @@
++//! Time for the pictures. Usually the real clock; while filming, one that moves exactly one picture at a time.
++use std::sync::OnceLock;
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
++use std::time::{Duration, Instant};
++static FILM: AtomicBool = AtomicBool::new(false);
++static AT: AtomicU64 = AtomicU64::new(0);
++static ZERO: OnceLock<Instant> = OnceLock::new();
++pub fn filming() -> bool {
++    FILM.load(Relaxed)
++}
++/// From now on the clock stands still until `tick`.
++pub fn film() {
++    ZERO.get_or_init(Instant::now);
++    FILM.store(true, Relaxed);
++}
++pub fn tick(seconds: f64) {
++    AT.fetch_add((seconds * 1e6).round() as u64, Relaxed);
++}
++pub fn now() -> Instant {
++    if filming() { *ZERO.get().unwrap() + Duration::from_micros(AT.load(Relaxed)) } else { Instant::now() }
++}
++pub fn since(t: Instant) -> Duration {
++    now().saturating_duration_since(t)
++}
++static HELD: AtomicBool = AtomicBool::new(false);
++/// The camera is moved by the film alone.
++pub fn hold(on: bool) {
++    HELD.store(on, Relaxed);
++}
++pub fn held() -> bool {
++    HELD.load(Relaxed)
++}
+diff --git a/crates/app/src/lib.rs b/crates/app/src/lib.rs
+index 87beb8c..03dce83 100644
+--- a/crates/app/src/lib.rs
++++ b/crates/app/src/lib.rs
+@@ -1,6 +1,7 @@
+ //! The Long Way Round: window, interface and everything between the player and the city.
+ pub mod app;
+ pub mod brand;
++pub mod clock;
+ pub mod files;
+ pub mod launch;
+ pub mod overlay;
+diff --git a/crates/app/src/ui/guide.rs b/crates/app/src/ui/guide.rs
+index 31d4216..bbf3e87 100644
+--- a/crates/app/src/ui/guide.rs
++++ b/crates/app/src/ui/guide.rs
+@@ -83,14 +83,14 @@ fn draw(g: &Game, p: crate::settings::Palette) -> ColorImage {
+ impl App {
+     /// The whole region in the corner: click or drag to go there.
+     pub(super) fn small_map(&mut self, ctx: &Context, g: &Game) {
+-        if self.guide.map.as_ref().is_none_or(|m| m.1 != g.changed && m.2.elapsed().as_secs_f32() > 0.6 || m.2.elapsed().as_secs_f32() > 6.0) && !self.guide.folded {
++        if self.guide.map.as_ref().is_none_or(|m| m.1 != g.changed && crate::clock::since(m.2).as_secs_f32() > 0.6 || crate::clock::since(m.2).as_secs_f32() > 6.0) && !self.guide.folded {
+             let img = draw(g, self.set.palette);
+             match &mut self.guide.map {
+                 Some(m) => {
+                     m.0.set(img, egui::TextureOptions::LINEAR);
+-                    (m.1, m.2) = (g.changed, Instant::now());
++                    (m.1, m.2) = (g.changed, crate::clock::now());
+                 }
+-                m => *m = Some((ctx.load_texture("map", img, egui::TextureOptions::LINEAR), g.changed, Instant::now())),
++                m => *m = Some((ctx.load_texture("map", img, egui::TextureOptions::LINEAR), g.changed, crate::clock::now())),
+             }
+         }
+         let r = ctx.content_rect();
+@@ -306,8 +306,8 @@ impl App {
+             return;
+         }
+         let Some(at) = ctx.pointer_latest_pos() else { return };
+-        if self.guide.looked.is_none_or(|t| t.elapsed().as_millis() > 90) {
+-            self.guide.looked = Some(Instant::now());
++        if self.guide.looked.is_none_or(|t| crate::clock::since(t).as_millis() > 90) {
++            self.guide.looked = Some(crate::clock::now());
+             let p = match self.what_is_at(ctx, g, at) {
+                 Pick::Area(_) => Pick::None,
+                 p => p,
+diff --git a/crates/app/src/ui/inspect.rs b/crates/app/src/ui/inspect.rs
+index 2bd12a0..eeaeb88 100644
+--- a/crates/app/src/ui/inspect.rs
++++ b/crates/app/src/ui/inspect.rs
+@@ -65,8 +65,8 @@ impl App {
+         if self.pick == Pick::None {
+             return;
+         }
+-        if self.sheet.at.is_none_or(|t| t.elapsed().as_secs_f32() > 0.35) {
+-            self.sheet.at = Some(Instant::now());
++        if self.sheet.at.is_none_or(|t| crate::clock::since(t).as_secs_f32() > 0.35) {
++            self.sheet.at = Some(crate::clock::now());
+             self.sheet.sheet = match self.pick {
+                 Pick::Vehicle(v) => g.vehicle_sheet(v),
+                 Pick::Road(s) => g.road_sheet(s),
+diff --git a/crates/app/src/ui/mod.rs b/crates/app/src/ui/mod.rs
+index e947698..6568482 100644
+--- a/crates/app/src/ui/mod.rs
++++ b/crates/app/src/ui/mod.rs
+@@ -543,7 +543,7 @@ impl App {
+             ui.vertical(|ui| {
+                 for t in &self.toasts {
+                     let Toast { text, bad, at, place } = t;
+-                    let left = (if *bad { 6.0 } else { 4.0 } - at.elapsed().as_secs_f32()).clamp(0.0, 1.0);
++                    let left = (if *bad { 6.0 } else { 4.0 } - crate::clock::since(*at).as_secs_f32()).clamp(0.0, 1.0);
+                     ui.scope(|ui| {
+                         ui.set_opacity(left);
+                         let r = card().inner_margin(Margin::symmetric(14, 7)).stroke(Stroke::new(1.0, if *bad { BAD } else { Color32::from_rgb(70, 84, 102) })).show(ui, |ui| ui.label(text));
+@@ -630,6 +630,6 @@ impl App {
+         }
+     }
+     pub(crate) fn note_here(&mut self, text: String) {
+-        self.show_toast(Toast { text, bad: false, at: Instant::now(), place: None });
++        self.show_toast(Toast { text, bad: false, at: crate::clock::now(), place: None });
+     }
+ }
+diff --git a/crates/app/src/worker.rs b/crates/app/src/worker.rs
+index 4f89bf3..b53dfeb 100644
+--- a/crates/app/src/worker.rs
++++ b/crates/app/src/worker.rs
+@@ -16,7 +16,7 @@ pub struct Snap {
+ impl Snap {
+     /// Places at this moment, between the two steps.
+     pub fn now(&self) -> impl Iterator<Item = Pose> + '_ {
+-        let t = (self.at.elapsed().as_secs_f32() / self.gap.max(1e-3)).clamp(0.0, 1.0);
++        let t = (crate::clock::since(self.at).as_secs_f32() / self.gap.max(1e-3)).clamp(0.0, 1.0);
+         self.pairs.iter().map(move |(a, b)| Pose { pos: a.pos.lerp(b.pos, t), dir: a.dir.lerp(b.dir, t).normalize_or(b.dir), pitch: a.pitch + (b.pitch - a.pitch) * t, ..*b })
+     }
+ }
+@@ -37,7 +37,7 @@ pub struct Shared {
+ }
+ impl Shared {
+     pub fn start() -> Arc<Self> {
+-        let snap = Snap { pairs: vec![], at: Instant::now(), gap: 0.2 };
++        let snap = Snap { pairs: vec![], at: crate::clock::now(), gap: 0.2 };
+         let s = Arc::new(Self { game: Mutex::new(None), snap: Mutex::new(Arc::new(snap)), speed: AtomicU32::new(0), wanted: AtomicBool::new(false), quit: AtomicBool::new(false), failed: AtomicBool::new(false), cost: AtomicU32::new(0), night: AtomicBool::new(false) });
+         let t = s.clone();
+         std::thread::Builder::new().name("city".into()).stack_size(16 << 20).spawn(move || t.run()).expect("city thread");
+@@ -77,14 +77,14 @@ impl Shared {
+             // A jump means it was moved, not driven.
+             (was.filter(|w| w.id == p.id && w.pos.distance_squared(p.pos) < 225.0).unwrap_or(p), p)
+         });
+-        let s = Snap { pairs: pairs.collect(), at: Instant::now(), gap };
++        let s = Snap { pairs: pairs.collect(), at: crate::clock::now(), gap };
+         *self.snap.lock().unwrap() = Arc::new(s);
+     }
+     fn run(&self) {
+         let mut due = Instant::now();
+         while !self.quit.load(Relaxed) {
+             let speed = self.speed.load(Relaxed);
+-            if speed == 0 {
++            if speed == 0 || crate::clock::filming() {
+                 std::thread::sleep(Duration::from_millis(8));
+                 due = Instant::now();
+                 continue;
+diff --git a/crates/render/src/camera.rs b/crates/render/src/camera.rs
+index 5900177..59c6bdc 100644
+--- a/crates/render/src/camera.rs
++++ b/crates/render/src/camera.rs
+@@ -13,6 +13,15 @@ pub struct Camera {
+     pub distance: f32,
+ }
+ pub const FOV: f32 = 0.78;
++static LENS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++/// Another angle of view, for filming.
++pub fn lens(angle: f32) {
++    LENS.store(angle.to_bits(), std::sync::atomic::Ordering::Relaxed);
++}
++pub fn fov() -> f32 {
++    let v = f32::from_bits(LENS.load(std::sync::atomic::Ordering::Relaxed));
++    if v > 0.0 { v } else { FOV }
++}
+ impl Default for Camera {
+     fn default() -> Self {
+         Self { target: Vec3::ZERO, yaw: 0.0, pitch: 0.75, distance: 420.0 }
+@@ -34,7 +43,7 @@ impl Camera {
+     }
+     /// Reversed depth without a far limit.
+     pub fn projection(aspect: f32) -> Mat4 {
+-        glam::camera::rh::proj::directx::perspective_infinite_reverse(FOV, aspect, 0.8)
++        glam::camera::rh::proj::directx::perspective_infinite_reverse(fov(), aspect, 0.8)
+     }
+     pub fn matrix(&self, aspect: f32) -> Mat4 {
+         Self::projection(aspect) * self.view()
+diff --git a/crates/render/src/renderer.rs b/crates/render/src/renderer.rs
+index 31d541d..37539b3 100644
+--- a/crates/render/src/renderer.rs
++++ b/crates/render/src/renderer.rs
+@@ -888,7 +888,7 @@ impl Renderer {
+             jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
+             misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
+             look: cam.forward().extend(view.weather.y),
+-            fine: Vec4::new(self.fine() as u32 as f32, 2.0 * (camera::FOV * 0.5).tan() / inner.y, low, clear),
++            fine: Vec4::new(self.fine() as u32 as f32, 2.0 * (camera::fov() * 0.5).tan() / inner.y, low, clear),
+             shade: [below.extend(l.fog + 0.00005), above.extend((1.0 - l.night * 0.8) * 0.075)],
+         };
+         self.prev = still;
