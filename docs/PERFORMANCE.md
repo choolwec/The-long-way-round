@@ -159,3 +159,15 @@ All parts again with the final changes, 5 s each:
 These are the same as in runs of 5 s, so heat does not slow it down. Memory: 950 MB in use after one minute and 954 MB near the end; private memory 853 and 867 MB. The longest frames come when streets are added.
 
 Not measured yet: on battery.
+
+## Third round, 23/12/2026 (not finished)
+Busy city, laptop on mains power, 5 s a view, frames a second:
+
+| | Look first (900 lines) | Balanced (810 lines) |
+|---|---|---|
+| Before | 55 to 57 | 60 to 61 |
+| Kept picture in 32 bits | 57 to 58 | 61 |
+
+The final pass went from 1.7 to 1.4 ms. The resolve pass did not change (2.8 to 2.9 ms).
+
+**Not measured yet:** the models and ground merged after this (towers, flats, plots, far trees, gardens, ground). Triangles in twelve views are 1.5 to 3.6 million, and draws rose by about 170 to 300 a view. Measure on the laptop with `--bench` before packaging, and compare with the 58 to 81 frames a second of 2.2.0.

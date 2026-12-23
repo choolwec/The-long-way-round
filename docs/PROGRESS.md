@@ -38,3 +38,19 @@ Tick these as they are done. The steps are in `HANDOVER.md`.
 - [ ] speed improved until it meets the targets, or the defaults lowered: 58 to 81 frames a second in every view; one frame of 64 to 85 ms is left when the town adds streets
 - [ ] played by the owner, and what annoyed them fixed
 - [x] next version packaged: 2.2.0 (23/12/2026)
+
+## Version 2.3: a last round of looks and faults before the owner plays
+Asked for on 23/12/2026: an in-depth round of testing, fixes and improvements, and an honest answer to "does it look as good as it can be?". The owner then asked for the rest to be done in the cloud.
+- [x] pictures of twelve views, and a list of what looked weak
+- [x] towers, flats, plots, fields, far trees, church, paving and open land improved and merged; all nine model agents have finished
+- [x] stars no longer shine through rain clouds (built, but not yet checked in a picture)
+- [x] new player's first minutes and menus; 24,000 random actions over five cities without a fault (before the last merges)
+- [x] 83 tests pass after the last merge, and no model is marked WRONG
+- [ ] ground: now too dry and beige. Bring back some green in lawns, parks and open land, keep the clean paving, and soften the dark blotches that look like mould (`shaders/scene.wgsl`, `ground.rs`). The roundabout in the centre should be a green one
+- [ ] some dark green vegetable beds beside markets look like stray blocks: check `yards.rs`
+- [ ] river turns purple at dusk; check it against the sky
+- [ ] Settings says 10,000 vehicles "is an estimate": it has been measured since, so change the wording (`crates/app/src/ui/windows.rs`)
+- [ ] random actions again on the merged version
+- [ ] **laptop only:** speed of the merged version, both cities; then choose the default size of picture (720 lines now; 810 measured 61 frames a second before the merge)
+- [ ] version number, news, manual cover, `package/How to start.txt`, installer and portable zip. Files that carry the number: `Cargo.toml`, `Cargo.lock`, `package/installer/game.nsi`, `docs/manual/manual.html`
+- [ ] the honest answer, with pictures from `docs/testing/pictures`

@@ -53,3 +53,5 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 50. When the town grows, only the 500 m pieces of the map near a change are gathered and planted again. A change to a yard counts as a change, because wild trees keep off yards.
 51. The scene is drawn in a format of 32 bits for each point instead of 64, because shared memory is the narrow place on the laptop. The picture kept from frame to frame stays at 64.
 52. Small props cast shadows only within 90 m, and distant props and trees use simpler shapes for shadows.
+53. The picture kept from frame to frame is now stored in 32 bits as well, as a square root with a little grain. This replaces the last sentence of 51. By day and at night no difference could be seen.
+54. When models and ground change the look, the same twelve views are drawn before and after (`docs/testing/pictures/tour.sh`), and speed is measured on the laptop before a version is packaged.
