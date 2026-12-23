@@ -1,7 +1,7 @@
 """Everything heard: the voices, the music lowered beneath them, and the city's own sounds, all made here. `python trailer/sound.py draft|final` writes work/sound/mix.wav."""
 import os, sys
 import numpy as np, soundfile as sf
-from scipy.signal import butter, sosfilt, fftconvolve, resample_poly
+from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, resample_poly
 from scipy.ndimage import maximum_filter1d, uniform_filter1d
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from timeline import *
@@ -84,7 +84,10 @@ voice = np.zeros((2, N_), 'f4'); L = int(.5 * SR); t = np.arange(L) / SR
 rooms = {R[0]: (.16, .035), N[0]: (.42, .055)}
 room = np.stack([high(np.random.default_rng(i).normal(size=L), 250) for i in (1, 2)])
 for (v, _), n, when, _ in WORDS:
-    x, r = sf.read(f'{W}/sound/{n}.wav'); x = resample_poly(x, SR, r); x = high(x, 75); x = x + high(x, 5000) * .25 + band(x, 110, 220) * .12
+    x, r = sf.read(f'{W}/sound/{n}.wav'); x = resample_poly(x, SR, r); x = high(x, 75); x = x + band(x, 110, 220) * .12
+    # Sharp consonants are held back, more in the resident's voice.
+    body = np.sqrt(np.mean(x[np.abs(x) > .02] ** 2)); s = sosfiltfilt(butter(2, 3800, 'high', fs=SR, output='sos'), x)
+    es = np.sqrt(uniform_filter1d(maximum_filter1d(s ** 2, int(.003 * SR)), int(.004 * SR))) + 1e-6; x = x - s * (1 - np.minimum(1, body * (.32 if v == R[0] else .55) / es))
     e = np.sqrt(uniform_filter1d(x ** 2, int(.03 * SR))) + 1e-5; x = x * np.minimum(1, (.09 / e) ** .45); x *= .125 / np.sqrt(np.mean(x[np.abs(x) > .02] ** 2))
     tail, wet = rooms[v]; x = np.concatenate([x, np.zeros(L)])
     ir = room * np.exp(-t / (tail / 3)); ir /= np.sqrt((ir ** 2).sum(1, keepdims=True))
@@ -96,6 +99,7 @@ m = (m - mid * .45 * duck) * (1 - .5 * duck) * .62
 fx *= 1 - .3 * duck
 fade = np.clip((END - np.arange(N_) / SR) / .5, 0, 1)
 mix = (m + fx + dry + voice * 1.25) * fade
+print('highest point', round(float(np.abs(mix).max()), 2), 'steepest step', round(float(np.abs(np.diff(mix.mean(0))).max()), 2))
 sf.write(f'{W}/sound/mix.wav', mix.T, SR, subtype='FLOAT')
 db = lambda x: 20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-6)
 print('voice above the rest, while it speaks:')

@@ -32,6 +32,6 @@ graph = ';'.join(chains) + ';' + ''.join(f'[v{i}]' for i in range(len(CUTS))) + 
 r = subprocess.run(['ffmpeg', '-hide_banner', '-i', f'{here}/work/sound/mix.wav', '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr
 loud = float(r[r.rindex('I:') + 2:].split()[0]); gain = -14 - loud; print(f'loudness {loud} LUFS, raised by {gain:.1f} dB')
 graph += f';[{m}:a]volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.84:attack=3:release=80:level=0,aresample=48000[a]'
-enc = ['-preset', 'veryfast', '-crf', '20'] if draft else ['-preset', 'medium', '-crf', '17', '-maxrate', '30M', '-bufsize', '60M']
+enc = ['-preset', 'veryfast', '-crf', '20'] if draft else ['-preset', 'medium', '-crf', '19', '-maxrate', '18M', '-bufsize', '36M']
 c = ['ffmpeg', '-y', '-loglevel', 'error'] + inputs + ['-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', str(FPS), '-c:v', 'libx264'] + enc + ['-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '256k', '-t', str(END), '-movflags', '+faststart', out]
 sys.exit(subprocess.run(c).returncode)

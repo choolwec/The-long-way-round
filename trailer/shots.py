@@ -17,7 +17,7 @@ SHOTS = {
  '06b-roundabout': dict(city=T, ui=1, until=9, before=['sky:9.5,0', 'key:1', 'view:1011,585,0,60,40,200,45,0,0,0,3,0,-3', 'key:J', 'press:Roundabouts', 'wait:3'], film=['aim:1011,594,0.8', 'tap', 'hold:2.2']),
  '06d-over': dict(city=B, until=9, before=['sky:8.2,0'], film=['ease:0', 'fly:3.5;2150,-1800,0,40,28,420,45;2150,-1800,0,60,26,330,45']),
  '07a-roads': dict(city=T, ui=1, text=1.6, until=9, before=['sky:10,0', 'key:1', 'view:250,-1350,0,10,40,300,45,0,0,0,3,0,-3', 'key:R', 'press:Local', 'wait:3'], film=['to:Collector,0.35', 'tap', 'to:Arterial,0.4', 'tap', 'to:Motorway,0.4', 'tap', 'to:Rural,0.4', 'tap', 'to:Special,0.4', 'tap', 'hold:0.8']),
- '07b-junctions': dict(city=T, ui=1, text=1.6, until=9, before=['sky:10,0', 'key:1', 'view:250,-1350,0,10,40,300,45,0,0,0,3,0,-3', 'key:J', 'press:Priority', 'wait:3'], film=['to:Roundabouts,0.4', 'tap', 'hold:0.15', 'to:Signals,0.4', 'tap', 'hold:0.15', 'to:Interchanges,0.4', 'tap', 'hold:0.8']),
+ '07b-junctions': dict(city=T, ui=1, text=1.6, until=9, before=['sky:10,0', 'key:1', 'view:250,-1350,0,10,40,300,45,0,0,0,3,0,-3', 'key:J', 'press:Priority', 'wait:3'], film=['to:Roundabouts,0.4', 'tap', 'hold:0.15', 'to:Signals,0.4', 'tap', 'hold:0.15', 'to:Interchanges,0.4', 'tap', 'hold:1.4']),
  '07c-lanes': dict(city=B, until=9, before=['sky:12,0', 'key:F4', 'wait:40'], film=['ease:0', 'fly:3;1000,592,0,0,60,160,45;1000,592,0,15,55,140,45']),
  '07d-light': dict(city=T, until=9, before=['sky:8,0'], film=['ease:0', 'fly:3;1011,594,1,80,9,42,40;1011,594,1,72,9,38,40']),
  '07e-turn': dict(city=B, until=9, before=['sky:8,0'], film=['ease:0', 'ride:@1000,630;4;0,0,1.5,30,18,16,50;0,0,1.5,10,14,14,50']),
