@@ -11,6 +11,8 @@ def veranda(m, a, b, n, out, z0, z1, floor, col=TRIM):
     a, b = Vector((*a, 0)), Vector((*b, 0))
     for i in range(n + 1):
         p = a.lerp(b, i / n)
+        if m.lod == FAR and i % 2:
+            continue
         m.blk(p.x - 0.1, p.y - 0.1, z0, p.x + 0.1, p.y + 0.1, z1, "matte", col, "fblr")
         if m.lod:
             m.blk(p.x - 0.15, p.y - 0.15, z0, p.x + 0.15, p.y + 0.15, z0 + 0.9, "matte", BLUE, "tfblr")

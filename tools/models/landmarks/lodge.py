@@ -92,7 +92,7 @@ def deck(m, x0, y0, x1, y1, z, posts=True, col=WOOD):
             for j in range(max(2, round((y1 - y0) / 2.8)) + 1):
                 x, y = lerp(x0 + 0.15, x1 - 0.15, i / max(2, round((x1 - x0) / 2.6))), lerp(y0 + 0.15, y1 - 0.15, j / max(2, round((y1 - y0) / 2.8)))
                 if min(x - x0, x1 - x) < 0.3 or min(y - y0, y1 - y) < 0.3:
-                    if m.lod or (i + j) % 2 == 0:
+                    if m.lod or (i + j) % 4 == 0:
                         m.blk(x - 0.11, y - 0.11, DOWN, x + 0.11, y + 0.11, z - 0.3, "bark", DARKWOOD, "fblr")
 
 
@@ -115,9 +115,9 @@ def poles(m, a, b, z, n):
 def rondavel(m, x, y, turn, seed):
     """A round chalet on a stone foot, its door along turn, with a small deck and two chairs."""
     k = M(m.lod, seed)
-    r, h, n = 2.55, 2.5, (8, 18, 32)[m.lod]
-    k.lathe([(r + 0.3, DOWN), (r + 0.3, 0.45), (r, 0.5)], "concrete", ROCK, sides=n)
-    k.lathe([(r, 0.5), (r, 0.95), (r, 2.4), (r, h + 0.4)], "concrete", CLAY, sides=n)
+    r, h, n = 2.55, 2.5, (8, 13, 32)[m.lod]
+    k.lathe([(r + 0.3, DOWN), (r + 0.3, 0.45), (r, 0.5)] if m.lod else [(r + 0.3, DOWN), (r, 0.5)], "concrete", ROCK, sides=n)
+    k.lathe([(r, 0.5), (r, 0.95), (r, 2.4), (r, h + 0.4)] if m.lod else [(r, 0.5), (r, h + 0.2)], "concrete", CLAY, sides=n)
     k.lathe([(r + 0.02, 0.5), (r + 0.02, 0.95)], "concrete", 0x8a4a32, sides=n)
     def F(t, z, d=0.05):
         return ((r + d) * math.cos(t), (r + d) * math.sin(t), z)
@@ -132,12 +132,12 @@ def rondavel(m, x, y, turn, seed):
             patch(t, 0.012, 1.28, 2.22, "matte", DARKWOOD, 0.11)
     # A band of painted diamonds under the eaves.
     if m.lod:
-        q = 18 if m.lod == CLOSE else 14
+        q = 18 if m.lod == CLOSE else 12
         for i in range(q):
             t, w = i / q * math.tau, math.tau / q * 0.36
             k.poly([F(t - w, 0.73, 0.035), F(t, 0.56, 0.035), F(t + w, 0.73, 0.035), F(t, 0.9, 0.035)], "matte", 0xe8d9b8 if i % 2 else 0x3a2a20)
     # The cone of thatch, in courses.
-    R, z0, z1, cs = r + 0.95, h, h + 3.0, 2 if m.lod == FAR else 6
+    R, z0, z1, cs = r + 0.95, h, h + 3.0, (1, 4, 6)[m.lod]
     for j in range(cs):
         t0, t1 = max(0, (j - 0.12) / cs), (j + 1) / cs
         lo, hi = [], []
@@ -155,7 +155,7 @@ def rondavel(m, x, y, turn, seed):
                 k.poly([(lo[i][0] * 0.97, lo[i][1] * 0.97, lo[i][2] - (0.1 if j else 0.3)), (lo[e][0] * 0.97, lo[e][1] * 0.97, lo[e][2] - (0.1 if j else 0.3)), lo[e], lo[i]], "matte", shade(col, 0.55))
     if m.lod:
         k.lathe([(R - 0.02, z0 - 0.2), (r - 0.1, z0 + 0.5)][::-1], "matte", 0x4a3c2a, sides=n)
-        k.lathe([(0.4, 0), (0.3, 0.35), (0.12, 0.5), (0.1, 0.8), (0, 0.8)], "matte", shade(THATCH, 0.62), at=(0, 0, z1 - 0.25), sides=8)
+        k.lathe([(0.4, 0), (0.3, 0.35), (0.12, 0.5), (0.1, 0.8), (0, 0.8)] if m.lod == CLOSE else [(0.4, 0), (0.12, 0.5), (0, 0.8)], "matte", shade(THATCH, 0.62), at=(0, 0, z1 - 0.25), sides=8 if m.lod == CLOSE else 5)
         # A lantern by the door and two chairs.
         k.box((r + 0.15, 0.85, 2.0), (0.16, 0.16, 0.26), "lamp", 0xb8924e)
         for s in (1, -1):
@@ -183,7 +183,7 @@ def baobab(m, x, y, z, s=1.0):
         p2 = p0 + Vector((math.cos(a + 0.2) * lng, math.sin(a + 0.2) * lng, up))
         m.sweep([p0, p1, p2], [0.34 * s, 0.2 * s, 0.08 * s], "bark", 0x8c7864, sides=(3, 5, 8)[m.lod])
         for q in range(2 if m.lod else 1):
-            m.leaves(p2 + Vector((m.r.uniform(-0.6, 0.6), m.r.uniform(-0.6, 0.6), 0.2 + q * 0.4)) * s, 0.95 * s, 0x5c7434, (5, 16, 40)[m.lod], 0.6)
+            m.leaves(p2 + Vector((m.r.uniform(-0.6, 0.6), m.r.uniform(-0.6, 0.6), 0.2 + q * 0.4)) * s, 0.95 * s, 0x5c7434, (5, 14, 40)[m.lod], 0.6)
 
 
 def build(lod):
@@ -199,17 +199,17 @@ def build(lod):
             t = i / (60 if lod == CLOSE else 34)
             s = 1 if i % 2 else -1
             p = (lerp(x0, x1, t * 1.0), s * (w + 0.5)) if i % 4 < 2 else (x0 - 0.5, lerp(-w, w, t))
-            m.lathe([(0, -0.22), (0.34, -0.1), (0.38, 0.12), (0, 0.26)], "concrete", m.jit(ROCK, 0.16), at=(*p, r.uniform(0.0, 0.45)), sides=5)
+            m.lathe([(0, -0.22), (0.34, -0.1), (0.38, 0.12), (0, 0.26)] if lod == CLOSE else [(0.37, -0.15), (0.35, 0.14), (0, 0.26)], "concrete", m.jit(ROCK, 0.16), at=(*p, r.uniform(0.0, 0.45)), sides=5)
     top = 3.7
     glaze = [(0.9 + i * 2.55, 0.9 + i * 2.55 + 2.1, fz + 0.05, 3.2, "glaze", DARKWOOD, 0.75, 3, 2) for i in range(7)]
     side = lambda s, n: glaze if s == "f" else [(1.2 + i * 2.9, 2.9 + i * 2.9, 1.5, 3.0, "win", DARKWOOD, 0.6, 2, 2) for i in range(int((n - 1) / 2.9))]
     m.walls(x0, -w, x1, w, fz, top, side, "concrete", CLAY, 0.2)
-    hip(m, x0, -w, x1, w, top - 0.35, 6.6, 1.5, 9 if lod else 8)
+    hip(m, x0, -w, x1, w, top - 0.35, 6.6, 1.5, (4, 6, 9)[lod])
     # A lower wing to the left for the dining room, crossing the hall.
     wx0, wx1, wy0, wy1 = -7.4, 3.8, 8.0, 15.0
     m.blk(wx0 - 0.3, w, DOWN, wx1 + 0.3, wy1 + 0.3, fz, "concrete", ROCK, "fbl")
     m.walls(wx0, w, wx1, wy1, fz, 3.4, lambda s, n: [(0.7 + i * 2.3, 2.6 + i * 2.3, fz + 0.2, 3.0, "glaze", DARKWOOD, 0.8, 2, 2) for i in range(int((n - 0.6) / 2.3))], "concrete", CLAY, 0.2, only="fbl")
-    hip(m, wx0, wy0, wx1, wy1, 3.05, 4.3, 1.1, 6 if lod else 5, "x")
+    hip(m, wx0, wy0, wx1, wy1, 3.05, 4.3, 1.1, (3, 4, 6)[lod], "x")
     # A chimney of rough stone.
     m.blk(-6.9, -w - 1.15, DOWN, -4.7, -w + 0.2, 4.4, "concrete", shade(ROCK, 0.95), "tfblr")
     m.blk(-6.5, -w - 0.95, 4.4, -5.1, -w + 0.05, 9.6, "concrete", ROCK, "tfblr", 0x3a342e)

@@ -17,7 +17,7 @@ def canopy(m, x, y0, y1):
     if lod:
         for s in (1, -1):
             m.poly([(x + s * 1.5 - 0.22 * (s > 0), y0 + 0.4, 0.185), (x + s * 1.5 + 0.22 * (s < 0), y0 + 0.4, 0.185), (x + s * 1.5 + 0.22 * (s < 0), y1 - 0.4, 0.185), (x + s * 1.5 - 0.22 * (s > 0), y1 - 0.4, 0.185)], "matte", 0xe2b13a)
-    k = (6, 26, 44)[lod]
+    k = (5, 18, 44)[lod]
     def prof(t):
         # From the middle out: a gutter, then a rising wing with a curled lip.
         return 4.15 + 0.85 * t ** 1.4
@@ -45,7 +45,7 @@ def canopy(m, x, y0, y1):
         y = lerp(y0 + 2.0, y1 - 2.0, i / (n - 1))
         m.rod((x, y, 0.1), (x, y, 4.1), 0.17, "matte", CREAM, sides=(4, 8, 14)[lod], r2=0.13)
         if lod:
-            m.lathe([(0.26, 0), (0.26, 0.5), (0.17, 0.55)], "matte", ORG, at=(x, y, 0.17), sides=8)
+            m.lathe([(0.26, 0), (0.26, 0.5), (0.17, 0.55)], "matte", ORG, at=(x, y, 0.17), sides=8 if lod == CLOSE else 6)
             for s in (1, -1):
                 m.bar((x, y, 3.5), (x + s * w * 0.82, y, prof(0.82) - 0.16), 0.12, 0.16, "matte", CREAM)
                 m.bench((x + s * 0.55, y + 1.6, 0.17), 0.0 if s > 0 else math.pi, 1.7, ORG)

@@ -62,7 +62,7 @@ def seat_colour(s, tier, i):
 
 def quarter(lod):
     m = M(lod, 11)
-    k = (5, 9, 16)[lod]
+    k = (5, 7, 16)[lod]
     ss = steps(m, k)
     rs, walk, top = rows()
     # --- the ground inside ---
@@ -114,11 +114,24 @@ def quarter(lod):
     walk_c, riser = 0xb5aea2, 0xa39c90
     if lod == FAR:
         for tier in (0, 1):
-            ss = steps(m, 14 if tier else 4)
             tr = [q for q in rs if q[3] == tier]
-            for q0, q1 in zip(tr, tr) if tier else zip(tr[::2], tr[1::2] + [tr[-1]]):
-                c = lambda i, tier=tier, j=q0[4]: mix(seat_colour((ss[i] + ss[i + 1]) / 2, tier, j), 0x2a2622, 0.42 if tier == 0 else 0.25)
-                m.sheet([[P(s, t, Z(s, z)) for s in ss] for t, z in ((q1[1], q1[2] + 0.55), (q0[0], q0[2] + 0.0))], "matte", lambda i, j, c=c: c(i))
+            def on(s, f, up=0.0, tr=tr):
+                return P(s, lerp(tr[0][0], tr[-1][1], f), Z(s, lerp(tr[0][2], tr[-1][2] + 0.55, f)) + up)
+            def dull(c, tier=tier):
+                return mix(c, 0x2a2622, 0.25 if tier else 0.42)
+            top = 1.0 if tier else 1 - 1 / LOW
+            ss = steps(m, k)
+            m.strip([on(s, top) for s in ss], [on(s, 0) for s in ss], "matte", lambda i: dull(m.jit(COPPER if tier else GREEN, 0.05)))
+            if tier == 0:
+                m.strip([on(s, 1) for s in ss], [on(s, top) for s in ss], "matte", dull(CREAM))
+                continue
+            # The pale zigzag of the upper tier.
+            for i in range(24):
+                p = []
+                for s in (i / 8, (i + 1) / 8):
+                    w = abs((s * 2) % 1 - 0.5) * 2
+                    p.append([on(s, min(1, max(0, w + d)), 0.12) for d in (0.2, -0.2)])
+                m.poly([p[0][0], p[1][0], p[1][1], p[0][1]], "matte", dull(CREAM))
         ss = steps(m, k)
         for a in AISLES[1:-1]:
             for q0, q1 in ((rs[0], rs[LOW - 1]), (rs[LOW], rs[-1])):
@@ -154,6 +167,11 @@ def quarter(lod):
                 f, b = c0 + out * deep * 0.38, c0 + out * deep * 0.86
                 h = al * 0.21
                 F, B = Vector((0, 0, zz + 0.40)), Vector((0, 0, zz + 0.37))
+                if lod == NEAR:
+                    # Seat and back in one slope.
+                    T = Vector((0, 0, zz + 0.80))
+                    m.poly([b + h + T, f + h + F, f - h + F, b - h + T], "matte", shade(c, 1.04))
+                    continue
                 m.poly([f - h + F, b - h + B, b + h + B, f + h + F], "matte", shade(c, 0.95))
                 T = Vector((0, 0, zz + 0.82))
                 b2 = b + out * 0.07
@@ -337,7 +355,7 @@ def quarter(lod):
                 nn = (Vector(pts[1]) - Vector(pts[0])).cross(Vector(pts[2]) - Vector(pts[0]))
                 if nn.dot(face) < 0:
                     pts, back = pts[::-1], back[::-1]
-                for q in range(8):
+                for q in range(8) if lod == CLOSE else ():
                     m.poly([back[q], back[(q + 1) % 8], pts[(q + 1) % 8], pts[q]], "metal", 0x50585c)
                 m.poly(pts, "lamp", 0xf6f0d8)
                 continue
@@ -348,7 +366,7 @@ def quarter(lod):
             m.bar(H(-3, b), H(3, b), 0.14, 0.14, "metal", 0x50585c, True)
         m.rail([H(-3, -0.4, 0.5), H(3, -0.4, 0.5)], 0.9, 0x8a9296)
     m.weather(1.2, streak=0.18)
-    m.bm.transform(Matrix.Translation((-MID, -MID, 0)))
+    m.shift(-MID, -MID)
     # Hidden parts are few here; shade falls into the arcade and under the roof.
     return m.finish(0.48, 3.0)
 
