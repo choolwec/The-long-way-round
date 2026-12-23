@@ -3,11 +3,11 @@ Each shot runs about 1.5 s longer than its place in timeline.py, so that the edi
 T, B = 'two-years', 'twenty-years-busy'
 SHOTS = {
  # Opening: a queue. The pointer picks one car, and it is Mulenga Zulu. The edit pushes in on the panel. Keep the view and the times.
- '01-click': dict(city=B, ui=1, text=1.6, until=7.0, before=['sky:7.2,0', 'view:1085,592,1,60,24,48,40,0,0,0,-1.2,0,-0.7'], film=['hold:0.15', 'aim:@1085,592,0.9', 'tap', 'hold:9.5']),
+ '01-click': dict(city=B, ui=1, text=1.6, before=['sky:7.2,0', 'view:1085,592,1,60,24,48,40,0,0,0,-1.2,0,-0.7', 'until:7.0', 'wait:20'], film=['hold:0.15', 'aim:@1085,592,0.9', 'tap', 'hold:0.9', 'glide:2140,575,0.9', 'hold:1.6', 'glide:2475,668,0.7', 'hold:0.8', 'glide:2185,1010,0.7', 'hold:4']),
  # The same queue at bumper height, going nowhere
- '02-bumper': dict(city=B, until=7.0, before=['sky:7.2,0'], film=['ease:0', 'fly:4;1085,591,1.2,300,5,15,40;1085,591,1.2,293,5,13,40']),
+ '02-bumper': dict(city=B, before=['sky:6.9,0', 'until:7.0', 'wait:3'], film=['ease:0', 'fly:4;1091,590.1,1.25,90,2.5,6,32;1081,590.1,1.25,90,2.5,6,32']),
  # The pointer passes along the queue, and every car has a name
- '03-names': dict(city=B, ui=1, text=2.2, until=7.0, before=['sky:7.2,0', 'view:1095,592,1,75,30,40,40,0,0,0,0,0,0'], film=['aim:@1082,592,0.3', 'hold:0.55', 'aim:@1090,592,0.2', 'hold:0.45', 'aim:@1097,592,0.2', 'hold:0.45', 'aim:@1104,592,0.2', 'hold:0.45', 'aim:@1110,592,0.2', 'hold:1.6']),
+ '03-names': dict(city=B, ui=1, text=1.6, before=['sky:7.2,0', 'press:Hide', 'view:1080,592,0,82,24,24,42,5.5,0,0,0,0,0', 'until:7.0', 'aim:@1084,592,0.3', 'run:1'], film=['aim:@1084,592,0.7', 'aim:@1091,592,0.2', 'aim:@1091,592,0.42', 'aim:@1096.5,588,0.2', 'aim:@1096.5,588,0.4', 'aim:@1097,592,0.18', 'aim:@1097,592,0.38', 'aim:@1103,588,0.18', 'aim:@1103,588,0.36', 'aim:@1103,592,0.18', 'aim:@1103,592,0.36', 'aim:@1110,592,0.2', 'aim:@1110,592,1.2']),
  # Up from the roundabout until the whole city is there
  '04-rise': dict(city=B, until=7.0, before=['sky:6.5,0', 'hours:6.5,7.1'], film=['ease:1', 'fly:5.5;1000,592,2,90,9,70,45;700,300,0,105,22,500,45;250,-150,0,115,18,1350,45']),
  # Before dawn: one pale car on an empty road, headlights on. Mulenga's first letter is read over it.
