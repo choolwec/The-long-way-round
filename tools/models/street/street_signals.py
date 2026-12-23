@@ -40,12 +40,11 @@ def head(m, y, top, level, board=True):
         m.face(rings[-1], "signal", LENS[i])
         # A short visor over the lamp: longer ones would hide it from the player, who looks from above.
         if level == "far":
-            m.face([(-0.27, y - 0.13, z + 0.12), (-0.12, y - 0.13, z + 0.14), (-0.12, y + 0.13, z + 0.14), (-0.27, y + 0.13, z + 0.12)], "matte", BLACK)
             continue
         k = 10 if level == "close" else 4
         r2 = 0.142
         pts = [(math.radians(8 + 164 * j / k)) for j in range(k + 1)]
-        reach = lambda a: 0.06 + 0.10 * math.sin(a)
+        reach = lambda a: 0.05 + 0.065 * math.sin(a)
         back = [(x + 0.005, y + math.cos(a) * r2, z + math.sin(a) * r2) for a in pts]
         front = [(x - reach(a), y + math.cos(a) * r2 * 1.01, z + math.sin(a) * r2 * 0.99 - 0.004) for a in pts]
         for j in range(k):

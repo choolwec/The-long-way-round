@@ -428,6 +428,12 @@ impl Maker<'_> {
         }
         if !bridge {
             self.verges(seg, body, half, &mut taken, out);
+            if town && !matches!(rt.class, RoadClass::Ring | RoadClass::Path) && rt.surface != Surface::Dirt && rt.has_pavement() {
+                self.pavement(rt, body, half, seed, &taken, out);
+            }
+            if !lit {
+                self.power(id, out);
+            }
         }
         // Signs, gantries, tolls.
         for (k, l) in q.links.iter().enumerate().filter(|l| *l.1 != NO_IX) {
@@ -545,6 +551,129 @@ impl Maker<'_> {
                     let s = if end == 0 { 6.4 } else { len - 6.4 };
                     taken.push((s, off));
                 }
+            }
+        }
+    }
+    /// Benches, bins, kiosks and the like. A few to a street, always the same at the same place, and clear of junctions, lamps and trees.
+    fn pavement(&self, rt: &lwr_world::RoadType, body: &Path, half: f32, seed: u64, taken: &[(f32, f32)], out: &mut RoadMesh) {
+        let len = body.len();
+        let mut r = Rng::new(seed ^ 0x57ee7);
+        let strips: Vec<_> = rt.placed().map(|s| s.0).collect();
+        let (l, rr) = rt.carriageway();
+        let main = rt.class != RoadClass::Local;
+        const BRIGHT: [u32; 6] = [0xc8452f, 0x2f7f5a, 0x2c62a0, 0xd9a32a, 0x7a3f82, 0x1f8c94];
+        for side in [1.0f32, -1.0] {
+            let kerb = if side > 0.0 { l } else { rr };
+            let mut outer = strips.clone();
+            if side < 0.0 {
+                outer.reverse();
+            }
+            let walk = outer.first().filter(|s| s.kind == StripKind::Pavement).map_or(0.0, |s| s.width);
+            let green = outer.get(1).filter(|s| s.kind == StripKind::Verge).map_or(0.0, |s| s.width);
+            if walk < 1.4 {
+                continue;
+            }
+            let mut s = 14.0 + r.range(0.0, 22.0);
+            while s < len - 13.0 {
+                let end = s.min(len - s);
+                let (p, d) = (body.at(s), body.dir(s));
+                let across = left_of(d) * side;
+                // Things stand in the green strip where there is one, and otherwise close to the kerb.
+                let off = if green > 0.0 { kerb + green * 0.5 } else { kerb + 0.36 };
+                let free = |s: f32, off: f32, room: f32| taken.iter().all(|t| (t.0 - s).abs() > room || (t.1 - off * side).abs() > 1.3);
+                let at = |off: f32| p + (across * off).extend(KERB);
+                let mut put = |name: &str, at: Vec3, dir: Vec2, c: u32| self.prop(out, false, name, at, dir, Vec3::ONE, rgb(c));
+                let k = r.f32();
+                let wide = walk >= 1.9;
+                let clear = free(s, off, 2.2);
+                if clear {
+                    if main && end > 26.0 && k < 0.10 {
+                        // A kiosk needs a deep verge, or the back of a pavement that leaves room to pass.
+                        let c = BRIGHT[r.below(6)];
+                        if green >= 1.4 {
+                            put("street_kiosk", at(off), across, c);
+                        } else if walk + green >= 2.9 && free(s, half - 0.35, 2.4) {
+                            put("street_kiosk", at(half - 0.35), -across, c);
+                        }
+                    } else if main && end > 26.0 && k < 0.22 && green >= 0.9 {
+                        put(["street_advert", "street_advert_2", "street_advert_3"][r.below(3)], at(off + 0.2), d, 0xffffff);
+                    } else if k < 0.42 && green > 0.0 {
+                        put("street_bench", at(off), across, 0xffffff);
+                        let (p, d) = (body.at(s + 1.5), body.dir(s + 1.5));
+                        put("litter_bin", p + (left_of(d) * side * off).extend(KERB), d, 0xffffff);
+                    } else if k < 0.47 && green >= 1.4 {
+                        put("street_bicycle_rack", at(off), d, 0xffffff);
+                    } else if k < 0.62 && wide {
+                        put("street_planter", at(off), d, 0xffffff);
+                    } else if k < 0.70 && wide && end > 20.0 {
+                        put("street_cabinet", at(off), across, 0xffffff);
+                    } else if k < 0.75 && wide {
+                        put("street_letter_box", at(off), across, 0xffffff);
+                    } else if k < 0.83 {
+                        put("street_hydrant", at(off), across, 0xffffff);
+                    } else {
+                        put("litter_bin", at(off), across, 0xffffff);
+                    }
+                }
+                s += if main { r.range(13.0, 34.0) } else { r.range(24.0, 60.0) };
+            }
+        }
+    }
+    /// Feet of the poles along a road without lamps, in town or on its edge, with the way the road runs.
+    fn poles(&self, id: SegId) -> Vec<(Vec3, Vec2)> {
+        let (Some(q), seg, rt) = (self.g.seg(id), self.net.seg(id), self.net.road(id)) else { return vec![] };
+        let len = q.centre.len() - q.trim[0] - q.trim[1];
+        if len < 24.0 || seg.structure != Structure::Ground || !matches!(rt.class, RoadClass::Local | RoadClass::Collector | RoadClass::Rural) || rt.half() > 9.0 {
+            return vec![];
+        }
+        let mid = q.centre.pos(q.centre.len() * 0.5);
+        let town = (self.urban)(mid);
+        if town && rt.surface != Surface::Dirt || !town && ![(280.0, 0.0), (-280.0, 0.0), (0.0, 280.0), (0.0, -280.0)].iter().any(|v| (self.urban)(mid + Vec2::from(*v))) {
+            return vec![];
+        }
+        // Not in every lane, but always along the same side of a road.
+        if town && hash2(q.centre.start().x.to_bits() as u64, q.centre.end().y.to_bits() as u64) % 5 < 2 {
+            return vec![];
+        }
+        let n = (len / 40.0).round().max(1.0) as usize;
+        (0..n)
+            .map(|k| {
+                let s = q.trim[0] + (k as f32 + 0.5) * len / n as f32;
+                let d = q.centre.dir(s);
+                let l = left_of(d);
+                let side = if l.dot(vec2(0.35, 0.94)) > 0.0 { 1.0 } else { -1.0 };
+                (q.centre.at(s) + (l * side * (rt.half() + 0.5)).extend(-0.22), d)
+            })
+            .collect()
+    }
+    /// Poles and wires on the edge of town, and on across the junction where the road goes straight on.
+    fn power(&self, id: SegId, out: &mut RoadMesh) {
+        if crate::assets::prop("street_power_pole").is_none() {
+            return;
+        }
+        const HIGH: Vec3 = vec3(0.0, 0.0, 8.32);
+        let feet = self.poles(id);
+        for (p, d) in &feet {
+            let h = hash2(p.x.to_bits() as u64, p.y.to_bits() as u64);
+            self.prop(out, false, if h % 6 == 0 { "street_power_pole_2" } else { "street_power_pole" }, *p, *d, Vec3::ONE, [255; 4]);
+        }
+        for w in feet.windows(2) {
+            self.between(out, "street_wire", w[0].0 + HIGH, w[1].0 + HIGH, 40.0);
+        }
+        let seg = self.net.seg(id);
+        for (n, last) in [(seg.a, feet.first()), (seg.b, feet.last())] {
+            let (Some(last), node) = (last, self.net.node(n)) else { continue };
+            let away = seg.dir_from(n);
+            let on = node.segs().iter().filter(|o| **o != id).map(|o| (*o, self.net.seg(*o))).find(|(_, o)| o.dir_from(n).dot(away) < -0.93);
+            let Some((o, other)) = on else { continue };
+            // One of the two draws the wire between them.
+            if (other.curve.at(0.5) - seg.curve.at(0.5)).dot(vec2(0.77, 0.64)) < 0.0 {
+                continue;
+            }
+            let theirs = self.poles(o);
+            let first = if other.a == n { theirs.first() } else { theirs.last() };
+            if let Some(f) = first.filter(|f| f.0.distance(last.0) < 85.0) {
+                self.between(out, "street_wire", last.0 + HIGH, f.0 + HIGH, 40.0);
             }
         }
     }

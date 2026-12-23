@@ -213,12 +213,24 @@ impl Scene {
                 let last = &g.lanes[k.lanes.end as usize - 1];
                 let d = first.path.end_dir();
                 let side = left_of(d);
+                let near = first.path.end().distance(eye) < 190.0;
+                // Over wide roads an arm carries a second and third head.
+                let wide = match k.lanes.len() {
+                    0 | 1 => None,
+                    2 => Some("street_signal_mast"),
+                    _ => Some("street_signal_mast_3"),
+                }
+                .filter(|n| w.net.road(first.seg).class == lwr_world::RoadClass::Arterial && crate::assets::prop(n).is_some());
                 for (lane, s) in [(first, 1.0f32), (last, -1.0)] {
                     if s < 0.0 && k.lanes.len() < 2 {
                         continue;
                     }
                     let p = lane.path.end() + (side * s * (lane.width * 0.5 + 0.55) + d * 0.6).extend(0.1);
-                    self.add(Model::SignalHead, true, Inst { pos: p.to_array(), scale: 1.0, dir: d.to_array(), pitch: 0.0, flags: state << SIGNAL_SHIFT, col: [255; 4] });
+                    if let Some(name) = wide.filter(|_| s > 0.0) {
+                        self.prop(name, near, p, d, state << SIGNAL_SHIFT);
+                        continue;
+                    }
+                    self.add(Model::SignalHead, near, Inst { pos: p.to_array(), scale: 1.0, dir: d.to_array(), pitch: 0.0, flags: state << SIGNAL_SHIFT, col: [255; 4] });
                 }
             }
         }
@@ -238,7 +250,7 @@ impl Scene {
             let l = left_of(d) * if left { 1.0 } else { -1.0 };
             let dir = if left { -d } else { d };
             let at = p + (l * (half - 0.2)).extend(0.13);
-            self.add(Model::Shelter, true, Inst { pos: at.to_array(), scale: 1.0, dir: dir.to_array(), pitch: 0.0, flags: 0, col: [47, 127, 143, 255] });
+            self.add(Model::Shelter, at.distance(eye) < 190.0, Inst { pos: at.to_array(), scale: 1.0, dir: dir.to_array(), pitch: 0.0, flags: 0, col: [47, 127, 143, 255] });
             self.prop("litter_bin", at.distance(eye) < 150.0, at - (dir * 2.75 + l * 0.1).extend(0.0), dir, 0);
             // Those who wait.
             for k in 0..s.waiting.len().min(14) {

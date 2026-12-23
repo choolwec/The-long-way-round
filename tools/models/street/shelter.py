@@ -81,7 +81,7 @@ def shelter(close):
     # Timetable on the right-hand post.
     m.box((1.9, -0.45, 1.5), (0.05, 0.3, 0.5), "matte", WHITE, bevel=bev, steps=1)
     # The flag at the kerb: a plate in the colour of the lines, with a small bus on it.
-    m.tube((2.6, 0.6, 0), (2.6, 0.6, 2.86), 0.035, "metal", GREY, sides=s)
+    m.tube((2.6, 0.6, 0), (2.6, 0.6, 2.21), 0.035, "metal", GREY, sides=s)
     m.box((2.6, 0.6, 2.5), (0.5, 0.05, 0.6), "body", 0xffffff, bevel=0.02 if close else 0)
     for sy in (1, -1):
         def on(cx, cz, w, h, col, k=0.0):
