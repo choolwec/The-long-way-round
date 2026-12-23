@@ -16,7 +16,7 @@ pub struct Snap {
 impl Snap {
     /// Places at this moment, between the two steps.
     pub fn now(&self) -> impl Iterator<Item = Pose> + '_ {
-        let t = (self.at.elapsed().as_secs_f32() / self.gap.max(1e-3)).clamp(0.0, 1.0);
+        let t = (crate::clock::since(self.at).as_secs_f32() / self.gap.max(1e-3)).clamp(0.0, 1.0);
         self.pairs.iter().map(move |(a, b)| Pose { pos: a.pos.lerp(b.pos, t), dir: a.dir.lerp(b.dir, t).normalize_or(b.dir), pitch: a.pitch + (b.pitch - a.pitch) * t, ..*b })
     }
 }
@@ -37,7 +37,7 @@ pub struct Shared {
 }
 impl Shared {
     pub fn start() -> Arc<Self> {
-        let snap = Snap { pairs: vec![], at: Instant::now(), gap: 0.2 };
+        let snap = Snap { pairs: vec![], at: crate::clock::now(), gap: 0.2 };
         let s = Arc::new(Self { game: Mutex::new(None), snap: Mutex::new(Arc::new(snap)), speed: AtomicU32::new(0), wanted: AtomicBool::new(false), quit: AtomicBool::new(false), failed: AtomicBool::new(false), cost: AtomicU32::new(0), night: AtomicBool::new(false) });
         let t = s.clone();
         std::thread::Builder::new().name("city".into()).stack_size(16 << 20).spawn(move || t.run()).expect("city thread");
@@ -77,14 +77,14 @@ impl Shared {
             // A jump means it was moved, not driven.
             (was.filter(|w| w.id == p.id && w.pos.distance_squared(p.pos) < 225.0).unwrap_or(p), p)
         });
-        let s = Snap { pairs: pairs.collect(), at: Instant::now(), gap };
+        let s = Snap { pairs: pairs.collect(), at: crate::clock::now(), gap };
         *self.snap.lock().unwrap() = Arc::new(s);
     }
     fn run(&self) {
         let mut due = Instant::now();
         while !self.quit.load(Relaxed) {
             let speed = self.speed.load(Relaxed);
-            if speed == 0 {
+            if speed == 0 || crate::clock::filming() {
                 std::thread::sleep(Duration::from_millis(8));
                 due = Instant::now();
                 continue;

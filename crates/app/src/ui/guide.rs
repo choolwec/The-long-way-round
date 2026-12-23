@@ -83,14 +83,14 @@ fn draw(g: &Game, p: crate::settings::Palette) -> ColorImage {
 impl App {
     /// The whole region in the corner: click or drag to go there.
     pub(super) fn small_map(&mut self, ctx: &Context, g: &Game) {
-        if self.guide.map.as_ref().is_none_or(|m| m.1 != g.changed && m.2.elapsed().as_secs_f32() > 0.6 || m.2.elapsed().as_secs_f32() > 6.0) && !self.guide.folded {
+        if self.guide.map.as_ref().is_none_or(|m| m.1 != g.changed && crate::clock::since(m.2).as_secs_f32() > 0.6 || crate::clock::since(m.2).as_secs_f32() > 6.0) && !self.guide.folded {
             let img = draw(g, self.set.palette);
             match &mut self.guide.map {
                 Some(m) => {
                     m.0.set(img, egui::TextureOptions::LINEAR);
-                    (m.1, m.2) = (g.changed, Instant::now());
+                    (m.1, m.2) = (g.changed, crate::clock::now());
                 }
-                m => *m = Some((ctx.load_texture("map", img, egui::TextureOptions::LINEAR), g.changed, Instant::now())),
+                m => *m = Some((ctx.load_texture("map", img, egui::TextureOptions::LINEAR), g.changed, crate::clock::now())),
             }
         }
         let r = ctx.content_rect();
@@ -306,8 +306,8 @@ impl App {
             return;
         }
         let Some(at) = ctx.pointer_latest_pos() else { return };
-        if self.guide.looked.is_none_or(|t| t.elapsed().as_millis() > 90) {
-            self.guide.looked = Some(Instant::now());
+        if self.guide.looked.is_none_or(|t| crate::clock::since(t).as_millis() > 90) {
+            self.guide.looked = Some(crate::clock::now());
             let p = match self.what_is_at(ctx, g, at) {
                 Pick::Area(_) => Pick::None,
                 p => p,

@@ -1,6 +1,7 @@
 //! The Long Way Round: window, interface and everything between the player and the city.
 pub mod app;
 pub mod brand;
+pub mod clock;
 pub mod files;
 pub mod launch;
 pub mod overlay;

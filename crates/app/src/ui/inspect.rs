@@ -65,8 +65,8 @@ impl App {
         if self.pick == Pick::None {
             return;
         }
-        if self.sheet.at.is_none_or(|t| t.elapsed().as_secs_f32() > 0.35) {
-            self.sheet.at = Some(Instant::now());
+        if self.sheet.at.is_none_or(|t| crate::clock::since(t).as_secs_f32() > 0.35) {
+            self.sheet.at = Some(crate::clock::now());
             self.sheet.sheet = match self.pick {
                 Pick::Vehicle(v) => g.vehicle_sheet(v),
                 Pick::Road(s) => g.road_sheet(s),

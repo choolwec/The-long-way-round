@@ -4,3 +4,4 @@ target/
 .agents/
 .venv/
 __pycache__/
+/trailer/work/

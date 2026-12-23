@@ -543,7 +543,7 @@ impl App {
             ui.vertical(|ui| {
                 for t in &self.toasts {
                     let Toast { text, bad, at, place } = t;
-                    let left = (if *bad { 6.0 } else { 4.0 } - at.elapsed().as_secs_f32()).clamp(0.0, 1.0);
+                    let left = (if *bad { 6.0 } else { 4.0 } - crate::clock::since(*at).as_secs_f32()).clamp(0.0, 1.0);
                     ui.scope(|ui| {
                         ui.set_opacity(left);
                         let r = card().inner_margin(Margin::symmetric(14, 7)).stroke(Stroke::new(1.0, if *bad { BAD } else { Color32::from_rgb(70, 84, 102) })).show(ui, |ui| ui.label(text));
@@ -630,6 +630,6 @@ impl App {
         }
     }
     pub(crate) fn note_here(&mut self, text: String) {
-        self.show_toast(Toast { text, bad: false, at: Instant::now(), place: None });
+        self.show_toast(Toast { text, bad: false, at: crate::clock::now(), place: None });
     }
 }

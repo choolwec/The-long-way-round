@@ -13,6 +13,15 @@ pub struct Camera {
     pub distance: f32,
 }
 pub const FOV: f32 = 0.78;
+static LENS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Another angle of view, for filming.
+pub fn lens(angle: f32) {
+    LENS.store(angle.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+pub fn fov() -> f32 {
+    let v = f32::from_bits(LENS.load(std::sync::atomic::Ordering::Relaxed));
+    if v > 0.0 { v } else { FOV }
+}
 impl Default for Camera {
     fn default() -> Self {
         Self { target: Vec3::ZERO, yaw: 0.0, pitch: 0.75, distance: 420.0 }
@@ -34,7 +43,7 @@ impl Camera {
     }
     /// Reversed depth without a far limit.
     pub fn projection(aspect: f32) -> Mat4 {
-        glam::camera::rh::proj::directx::perspective_infinite_reverse(FOV, aspect, 0.8)
+        glam::camera::rh::proj::directx::perspective_infinite_reverse(fov(), aspect, 0.8)
     }
     pub fn matrix(&self, aspect: f32) -> Mat4 {
         Self::projection(aspect) * self.view()

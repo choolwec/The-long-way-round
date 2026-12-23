@@ -66,6 +66,10 @@ impl Rig {
         }
     }
     fn glide(&mut self, dt: f32, calm: bool, land: impl Fn(Vec2) -> f32) {
+        // A filmed camera goes exactly where it is told.
+        if crate::clock::held() {
+            return;
+        }
         let g = &mut self.goal;
         let half = lwr_world::terrain::HALF - 50.0;
         g.target = g.target.truncate().clamp(Vec2::splat(-half), Vec2::splat(half)).extend(0.0);
@@ -194,12 +198,12 @@ impl App {
             fixed_dt: None,
             sky: None,
             frames: 0,
-            started: Instant::now(),
-            last: Instant::now(),
+            started: crate::clock::now(),
+            last: crate::clock::now(),
             known: (0, 0),
             coloured: None,
             heard: 0,
-            sound_due: Instant::now(),
+            sound_due: crate::clock::now(),
             play_time: 0.0,
             saved_at: 0.0,
             works: vec![],
@@ -414,7 +418,7 @@ impl App {
             return;
         }
         self.audio.effect(if bad { Effect::Refuse } else { Effect::Click });
-        self.show_toast(Toast { text, bad, at: Instant::now(), place: None });
+        self.show_toast(Toast { text, bad, at: crate::clock::now(), place: None });
     }
     pub(crate) fn show_toast(&mut self, t: Toast) {
         // The same words again only stay longer.
@@ -447,7 +451,7 @@ impl App {
         });
         match r {
             Ok(q) => {
-                let now = Instant::now();
+                let now = crate::clock::now();
                 self.audio.effect(if matches!(op, Op::Remove(_)) { Effect::Demolish } else { Effect::Place });
                 self.works.extend(made.into_iter().chain(gone).map(|x| (x, now)));
                 let mut t = if q.total() > Money::ZERO { format!("{}: {}", op.name(), text::money(q.total())) } else { op.name() };
@@ -491,7 +495,7 @@ impl App {
         match r {
             Some(Ok(w)) => {
                 self.audio.effect(Effect::Undo);
-                self.show_toast(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: Instant::now(), place: None });
+                self.show_toast(Toast { text: format!("{}: {w}", if redo { "Done again" } else { "Undone" }), bad: false, at: crate::clock::now(), place: None });
             }
             Some(Err(e)) => self.toast(e, true),
             None => self.toast(if redo { "There is nothing to do again." } else { "There is nothing to undo." }, true),
@@ -514,8 +518,8 @@ impl App {
             // Tab would walk through the buttons unseen, and Space would then press one.
             raw.events.retain(|e| !matches!(e, egui::Event::Key { key: Key::Tab, .. }));
         }
-        let dt = self.fixed_dt.unwrap_or_else(|| self.last.elapsed().as_secs_f32()).clamp(1e-4, 0.25);
-        self.last = Instant::now();
+        let dt = self.fixed_dt.unwrap_or_else(|| crate::clock::since(self.last).as_secs_f32()).clamp(1e-4, 0.25);
+        self.last = crate::clock::now();
         self.fps += (1.0 / dt - self.fps) * 0.05;
         self.frames += 1;
         self.arrive();
@@ -586,7 +590,7 @@ impl App {
             self.speed = 0;
             self.toast("The traffic simulation hit a fault and was paused. Save under a new name, then carry on.", true);
         }
-        self.toasts.retain(|t| t.at.elapsed().as_secs_f32() < if t.bad { 6.0 } else { 4.0 });
+        self.toasts.retain(|t| crate::clock::since(t.at).as_secs_f32() < if t.bad { 6.0 } else { 4.0 });
         full
     }
 
@@ -1056,12 +1060,12 @@ impl App {
             self.coloured = None;
             self.shared.show(g, None, 0.2);
         }
-        if self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || c.2.elapsed().as_secs_f32() > 0.7) {
+        if self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || crate::clock::since(c.2).as_secs_f32() > 0.7) {
             r.set_lane_colours(&overlay::lanes(g, self.overlay, self.set.palette));
             if self.overlay.on_ground() {
                 r.set_zones(&overlay::zones(g, self.overlay, self.set.palette));
             }
-            self.coloured = Some((self.overlay, g.changed, Instant::now()));
+            self.coloured = Some((self.overlay, g.changed, crate::clock::now()));
         }
         // Something picked may have gone.
         let gone = match self.pick {
@@ -1074,7 +1078,7 @@ impl App {
         };
         if gone {
             if matches!(self.pick, Pick::Vehicle(_)) {
-                self.show_toast(Toast { text: "That vehicle has arrived.".into(), bad: false, at: Instant::now(), place: None });
+                self.show_toast(Toast { text: "That vehicle has arrived.".into(), bad: false, at: crate::clock::now(), place: None });
             }
             self.set_pick(Pick::None);
         }
@@ -1083,7 +1087,7 @@ impl App {
             self.cam.goal.target = p.pos;
         }
         self.cam.glide(dt, self.set.calm, |p| r.land(p));
-        let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
+        let time = if self.set.calm { 0.0 } else { crate::clock::since(self.started).as_secs_f32() };
         let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day || self.overlay.on_ground() { 12.5 } else { g.hour_now() };
         let hour = self.sky.map_or(hour, |s| s.0);
         let goal = camera::weather(if let Some(s) = self.sky { s.1 } else if self.screen == Screen::Title { Weather::Clear } else { g.sky.now });
@@ -1128,7 +1132,7 @@ impl App {
         let mut say: Vec<_> = new.iter().rev().collect();
         say.sort_by_key(|n| !n.urgent);
         for n in say.into_iter().take(4) {
-            self.show_toast(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: Instant::now(), place: n.at });
+            self.show_toast(Toast { text: format!("{}: {}", n.topic.name(), n.title), bad: false, at: crate::clock::now(), place: n.at });
         }
         if !self.ended && g.over() {
             self.ended = true;
@@ -1192,7 +1196,10 @@ impl App {
         if !self.set.calm {
             sc.walkers(&g.world, &g.graph, eye, look, time, g.hour_now(), false);
         }
-        self.draw_marks(g, &mut sc, eye, time);
+        // A film without the interface shows the city alone.
+        if !(self.hidden && crate::clock::held()) {
+            self.draw_marks(g, &mut sc, eye, time);
+        }
         self.scene = sc;
     }
 
@@ -1324,7 +1331,7 @@ impl App {
             }
         }
         // Fresh work: a bright front runs along the new road while dust settles.
-        self.works.retain(|w| w.1.elapsed().as_secs_f32() < 1.8);
+        self.works.retain(|w| crate::clock::since(w.1).as_secs_f32() < 1.8);
         if !self.set.calm {
             // Closed roads have cones across both ends.
             for s in g.director.temps.iter().filter(|t| t.kind == lwr_city::rules::TempKind::Close).filter_map(|t| t.seg) {
@@ -1339,7 +1346,7 @@ impl App {
                 }
             }
             for (x, t) in &self.works {
-                let k = t.elapsed().as_secs_f32() / 1.8;
+                let k = crate::clock::since(*t).as_secs_f32() / 1.8;
                 let len = x.path.len();
                 let front = len * (k * 1.5).min(1.0);
                 if front > 1.0 && len > 1.0 {
@@ -1366,8 +1373,8 @@ impl App {
     }
     fn draw_vehicle(&mut self, g: &Game, sc: &mut Scene, id: VehId, wide: f32, run: f32) {
         let Some(v) = g.traffic.flow.veh.get(id) else { return };
-        if self.choices.as_ref().is_none_or(|c| c.0 != id || c.1.elapsed().as_secs_f32() > 3.0) {
-            self.choices = Some((id, Instant::now(), if matches!(v.task, Task::Drive | Task::Search) { g.choices(id) } else { vec![] }));
+        if self.choices.as_ref().is_none_or(|c| c.0 != id || crate::clock::since(c.1).as_secs_f32() > 3.0) {
+            self.choices = Some((id, crate::clock::now(), if matches!(v.task, Task::Drive | Task::Search) { g.choices(id) } else { vec![] }));
         }
         let gr = &g.graph;
         let draw = |sc: &mut Scene, links: &[LinkIx], off: f32, half: f32, c: [u8; 4], arrows: bool| {
@@ -1423,10 +1430,10 @@ impl App {
     }
 
     fn sounds(&mut self, g: &Game, snap: &crate::worker::Snap, night: f32) {
-        if self.sound_due > Instant::now() {
+        if self.sound_due > crate::clock::now() {
             return;
         }
-        self.sound_due = Instant::now() + std::time::Duration::from_millis(400);
+        self.sound_due = crate::clock::now() + std::time::Duration::from_millis(400);
         let eye = self.cam.now.eye();
         let up = (1.0 - eye.z / 900.0).clamp(0.0, 1.0);
         let v = self.set.city_sound * if self.speed == 0 && self.screen == Screen::Play { 0.35 } else { 1.0 };
