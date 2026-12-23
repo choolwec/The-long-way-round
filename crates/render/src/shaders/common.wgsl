@@ -72,7 +72,9 @@ fn light(p: vec3f, s: Surf) -> vec3f {
     var sh = 1.0;
     if (ndl > 0.0) { sh = shadow_at(p, s.n, dist); }
     let up = s.n.z * 0.5 + 0.5;
-    let amb = mix(G.ground.rgb, mix(G.horizon.rgb, G.zenith.rgb, 0.55), up);
+    var amb = mix(G.ground.rgb, mix(G.horizon.rgb, G.zenith.rgb, 0.55), up);
+    // Shade is lit by the whole street and not only by blue sky.
+    amb = mix(amb, vec3f(dot(amb, vec3f(0.35, 0.45, 0.20))) * vec3f(1.12, 1.03, 0.98), 0.42 * G.fine.x * (1.0 - G.sun_col.w));
     var c = s.albedo * (amb + G.sun_col.rgb * G.sun.w * ndl * sh) * (1.0 - s.metal * 0.5);
     if (s.gloss > 0.01) {
         let r = reflect(-v, s.n);
@@ -92,6 +94,12 @@ fn mirror(r: vec3f) -> vec3f {
 }
 // Patterns for near by, repeating every `s` metres. `foot` is how much ground a pixel covers. Safe inside any branch.
 fn grit(p: vec2f, s: f32, foot: f32) -> vec4f { return textureSampleLevel(grit_tex, wrap, p / s, log2(foot * 512.0 / s)); }
+// Seen at a slant a pixel is longer than it is wide. A little is taken off its length, so that streets do not blur.
+fn foot_of(p: vec3f) -> f32 {
+    let a = length(dpdx(p));
+    let b = length(dpdy(p));
+    return max(pow(max(a, b), 0.62) * pow(min(a, b), 0.38), 1e-4);
+}
 fn broad(p: vec2f, s: f32, foot: f32) -> vec4f { return textureSampleLevel(noise_tex, wrap, p / s, log2(foot * 512.0 / s)); }
 // The share of light that comes through the air from a point.
 fn clear_air(p: vec3f, dist: f32) -> vec3f {

@@ -13,7 +13,7 @@ struct SkyOut { @builtin(position) clip: vec4f, @location(0) ndc: vec2f };
     var c = sky(d);
     let night = G.sun_col.w;
     let disc = smoothstep(0.99985, 0.99993, dot(d, G.sun.xyz));
-    c += mix(vec3f(30.0, 26.0, 20.0), vec3f(1.6, 1.7, 1.9), night) * disc * (1.0 - G.zenith.w * 0.8) * mix(vec3f(1.0), vec3f(1.0, 0.62, 0.26), G.fine.z);
+    c += mix(vec3f(30.0, 26.0, 20.0), vec3f(1.6, 1.7, 1.9), night) * disc * (1.0 - G.zenith.w * 0.8) * mix(vec3f(1.0), vec3f(0.20, 0.105, 0.035), G.fine.z);
     c += G.sun_col.rgb * G.fine.z * smoothstep(0.985, 1.0, dot(d, G.sun.xyz)) * smoothstep(0.985, 1.0, dot(d, G.sun.xyz)) * 0.9;
     if (d.z > 0.0) {
         // Two sheets of cloud.
@@ -190,7 +190,7 @@ struct WearOut {
 const DUST_ON_TAR = vec3f(2.9, 1.75, 1.05);
 const DUST_ON_GRASS = vec3f(2.2, 1.12, 2.0);
 @fragment fn fs_wear(i: WearOut) -> @location(0) vec4f {
-    let foot = max(length(dpdx(i.p.xy)), length(dpdy(i.p.xy)));
+    let foot = foot_of(i.p);
     let n = textureSample(noise_tex, wrap, i.p.xy / 23.0).rgb;
     let seed = f32(i.kind.y) / 255.0;
     let x = abs(i.at.x);

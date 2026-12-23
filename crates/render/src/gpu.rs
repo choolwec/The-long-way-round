@@ -92,10 +92,10 @@ pub fn noise(d: &wgpu::Device, q: &wgpu::Queue) -> wgpu::TextureView {
 pub fn grit(d: &wgpu::Device, q: &wgpu::Queue) -> wgpu::TextureView {
     pattern(d, q, "grit", |x, y| {
         let grain = (value(81, x * 256.0, y * 256.0, [256; 2]) * 0.6 + value(82, x * 128.0, y * 128.0, [128; 2]) * 0.4 - 0.5) * 1.5 + 0.5;
-        let bend = |s: u64| (layers(s, x, y, [12; 2], 4) - 0.5) * 0.9;
+        let bend = |s: u64| (layers(s, x, y, [12; 2], 4) - 0.5) * 0.65;
         let (a, b) = cells(90, x * 9.0 + bend(91), y * 9.0 + bend(95), 9);
         // Cracks come and go along their way.
-        let crack = (1.0 - (b - a) / 0.045).clamp(0.0, 1.0) * ((layers(99, x, y, [7; 2], 3) - 0.35) * 3.0).clamp(0.0, 1.0);
+        let crack = (1.0 - (b - a) / 0.035).clamp(0.0, 1.0) * ((layers(99, x, y, [5; 2], 3) - 0.38) * 4.0).clamp(0.0, 1.0);
         let (c, _) = cells(110, x * 44.0, y * 44.0, 44);
         [grain, crack, layers(120, x, y, [28, 2], 4), 1.0 - c]
     })

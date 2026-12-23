@@ -475,9 +475,19 @@ fn fine_front(i: VOut) -> Surf {
                 f = vec2f(u - cell.x * size.x, ground);
                 s.albedo = mix(s.albedo, i.col2 * (0.85 + 0.25 * dirt.r), 0.35);
                 // Each shop paints its own piece of wall.
-                let paint = cloth(hash21(cell + seed * 1.7));
-                s.albedo = mix(s.albedo, paint * (0.8 + 0.3 * dirt.r) * (1.0 - dusty * 0.5), 0.55 * pane(f, vec2f(0.12, -1.0), vec2f(size.x - 0.12, 0.95), w));
+                let paint = mix(i.col2, cloth(hash21(cell + seed * 1.7)), 0.6);
+                let plinth = pane(f, vec2f(0.12, -1.0), vec2f(size.x - 0.12, 0.95), w) * step(own, 0.75);
+                if (!front && abs(i.ln.y) <= 0.7) {
+                    // Round the back: a barred window high up, and a door to the yard.
+                    if (cell.x == 1.0) {
+                        kind = 2; lo = vec2f(1.2, 0.0); hi = vec2f(2.3, 2.2);
+                    } else if ((u32(cell.x) + i.id.y) % 2u == 0u) {
+                        kind = 1; lo = vec2f(0.32, 0.52) * size; hi = vec2f(0.62, 0.74) * size; bars = 2.0;
+                        cell.y = 0.0;
+                    }
+                }
                 if (front || abs(i.ln.y) > 0.7) {
+                    s.albedo = mix(s.albedo, paint * (0.8 + 0.3 * dirt.r) * (1.0 - dusty * 0.5), 0.6 * plinth);
                     kind = 3; lo = vec2f(0.06, 0.1) * size; hi = vec2f(0.94, 0.78) * size; sunk = 0.22; bars = 4.0;
                     if (abs(i.ln.y) > 0.7 && (u32(cell.x) + i.id.y) % 3u == 0u) { kind = 0; }
                 }
@@ -720,7 +730,7 @@ fn fine_roof(i: VOut) -> Surf {
     let seed = f32(i.id.y & 1023u);
     let own = hash21(vec2f(seed, 9.1));
     let q = i.q.xy;
-    let foot = max(length(dpdx(i.p)), length(dpdy(i.p)));
+    let foot = foot_of(i.p);
     let dirt = textureSample(noise_tex, wrap, (i.p.xy + i.p.zz) / 13.0);
     let steep = length(i.ln.xy);
     // Down the slope, and across it.
@@ -763,7 +773,7 @@ fn fine_roof(i: VOut) -> Surf {
             let bright = max(i.col.r, max(i.col.g, i.col.b));
             let age = own * own * (1.0 - 0.7 * smoothstep(0.35, 0.7, bright));
             let run = textureSampleLevel(grit_tex, wrap, vec2f(c / 13.0 + seed * 0.37, a / 44.0), log2(foot * 512.0 / 13.0)).b;
-            let rust = smoothstep(0.80 - age * 0.38, 1.0 - age * 0.30, dirt.b * 0.55 + run * 0.45 + exp(-fract(sheet.y) * 5.0) * 0.10 * seams + (one - 0.5) * 0.10 * seams);
+            let rust = smoothstep(0.76 - age * 0.34, 1.06 - age * 0.30, dirt.b * 0.55 + run * 0.45 + exp(-fract(sheet.y) * 5.0) * 0.10 * seams + (one - 0.5) * 0.10 * seams);
             s.albedo = mix(s.albedo, mix(vec3f(0.23, 0.105, 0.05), vec3f(0.11, 0.055, 0.035), run) * (0.8 + 0.4 * fine.r), rust * 0.85);
             s.gloss = 0.22 * (1.0 - rust);
         }
@@ -777,6 +787,7 @@ fn fine_roof(i: VOut) -> Surf {
         case 12u: {
             let h = i.size.xy;
             let turf = fine.a * 0.6 + fine.r * 0.4;
+            s.albedo = mix(s.albedo, vec3f(dot(s.albedo, vec3f(0.3, 0.55, 0.15))) * vec3f(1.05, 1.0, 0.45), 0.30);
             s.albedo *= (0.9 + 0.2 * step(0.5, fract(q.y / 9.0))) * (0.72 + 0.4 * turf + 0.3 * (dirt.r - 0.5));
             // Worn to the soil before the goals and in the middle.
             let worn = max(1.0 - length((abs(q) - vec2f(0.0, h.y * 0.82)) * vec2f(0.8, 1.0)) / 5.0, 0.7 - length(q) / 6.0) + dirt.g - 0.5;
@@ -795,9 +806,12 @@ fn fine_roof(i: VOut) -> Surf {
         case 15u: {
             // Slabs with sand blown over them.
             let k = abs(fract(q / 2.4) - 0.5) * 2.4;
-            let joint = smoothstep(1.2 - 0.02 - foot, 1.2, max(k.x, k.y)) * (1.0 - smoothstep(0.15, 0.5, foot));
-            s.albedo *= (0.78 + dirt.r * 0.35) * (1.0 + (hash21(floor(q / 2.4) + seed) - 0.5) * 0.10 - joint * 0.22 + (fine.r - 0.5) * 0.25 - fine.g * 0.2);
-            s.albedo = mix(s.albedo, vec3f(0.40, 0.25, 0.15), 0.35 * smoothstep(0.52, 0.75, dirt.g));
+            // Heaps of sand and stone use the same number, without the joints.
+            let laid = step(steep, 0.03);
+            let joint = smoothstep(1.2 - 0.02 - foot, 1.2, max(k.x, k.y)) * (1.0 - smoothstep(0.15, 0.5, foot)) * laid;
+            s.albedo *= 1.0 + (1.0 - laid) * (fine.r + fine.a - 1.0) * 0.5;
+            s.albedo *= (0.78 + dirt.r * 0.35) * (1.0 + (hash21(floor(q / 2.4) + seed) - 0.5) * 0.10 * laid - joint * 0.22 + (fine.r - 0.5) * 0.25 - fine.g * 0.2);
+            s.albedo = mix(s.albedo, vec3f(0.40, 0.25, 0.15), 0.35 * laid * smoothstep(0.52, 0.75, dirt.g));
         }
         case 16u: {
             // Marked bays, with oil where the engines stand.
@@ -864,7 +878,7 @@ fn fine_roof(i: VOut) -> Surf {
                 b = mix(vec3f(0.27, 0.255, 0.235), i.col, 0.25) * (1.0 - 0.3 * fine.g);
             } else {
                 b = vec3f(0.44, 0.45, 0.45) * (1.0 - 0.18 * joint);
-                b = mix(b, vec3f(0.16), 0.7 * smoothstep(0.58, 0.72, dirt.r));
+                b = mix(b, vec3f(0.20), 0.55 * smoothstep(0.45, 0.80, dirt.r));
                 s.gloss = 0.15;
             }
             s.albedo = b * (0.74 + dirt.r * 0.42) * (0.88 + 0.24 * fine.r);
