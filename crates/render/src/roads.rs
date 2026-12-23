@@ -148,6 +148,14 @@ impl Pad<'_> {
     }
 }
 
+/// Colours of kiosks and umbrellas.
+const BRIGHT: [u32; 6] = [0xc8452f, 0x2f7f5a, 0x2c62a0, 0xd9a32a, 0x7a3f82, 0x1f8c94];
+
+/// Power lines keep to the same side of the compass, so that they run on from road to road.
+fn pole_side(d: Vec2) -> f32 {
+    if left_of(d).dot(vec2(0.35, 0.94)) > 0.0 { 1.0 } else { -1.0 }
+}
+
 pub struct Maker<'a> {
     pub net: &'a Network,
     pub g: &'a LaneGraph,
@@ -371,6 +379,8 @@ impl Maker<'_> {
         let town = (self.urban)(mid);
         let seed = hash2(q.centre.start().x.to_bits() as u64, q.centre.start().y.to_bits() as u64);
         let bridge = seg.structure == Structure::Bridge;
+        // Where along the road something stands already, and how far to the left.
+        let mut taken: Vec<(f32, f32)> = vec![];
         // Lamps.
         let lit = town && rt.surface != Surface::Dirt || matches!(rt.class, RoadClass::Ring | RoadClass::Motorway) || half > 9.0;
         if lit && len > 12.0 && rt.class != RoadClass::Path {
@@ -380,6 +390,7 @@ impl Maker<'_> {
             for k in 0..n {
                 let s = (k as f32 + 0.5) * len / n as f32;
                 for side in if both { vec![1.0, -1.0] } else { vec![if k % 2 == 0 { 1.0f32 } else { -1.0 }] } {
+                    taken.push((s, (half - 0.35) * side));
                     let (p, d) = (body.at(s), body.dir(s));
                     let off = half - 0.35;
                     let foot = p + (left_of(d) * off * side).extend(KERB);
@@ -399,6 +410,7 @@ impl Maker<'_> {
                     let h = hash3(seed, k, (c * 10.0) as i64 as u64);
                     if rng::unit(h) < 0.62 {
                         let p = body.at(d) + (left_of(body.dir(d)) * c).extend(KERB);
+                        taken.push((d, c));
                         out.trees.push(TreeSpot { pos: p, kind: if s.kind == StripKind::Median { 2 } else { (seed % 2) as u8 }, size: 0.55 + 0.25 * rng::unit(hash2(h, 1)), seed: h });
                     }
                     d += 13.0 + 8.0 * rng::unit(hash2(h, 2));
@@ -409,7 +421,11 @@ impl Maker<'_> {
         // Barriers on fast roads.
         if matches!(rt.class, RoadClass::Motorway) && !bridge {
             let rail = |x: f32| [span((x + 0.03, 0.42), (x + 0.03, 0.78), Mat::Metal, rgb(0xa9adb1)), span((x - 0.03, 0.78), (x - 0.03, 0.42), Mat::Metal, rgb(0xa9adb1))];
-            for (_, c) in rt.placed().filter(|s| s.0.kind == StripKind::Median) {
+            for (s, c) in rt.placed().filter(|s| s.0.kind == StripKind::Median) {
+                // Beside the trees, not through them.
+                if self.rails(body, c + if s.width > 3.0 { 0.75 } else { 0.0 }, KERB, 0.0, len, out) {
+                    continue;
+                }
                 loft(&mut out.detail, body, &rail(c), 0.0);
                 let mut d = 2.0;
                 while d < len {
@@ -417,6 +433,25 @@ impl Maker<'_> {
                     out.detail.block(p, body.dir(d), vec3(0.05, 0.05, 0.36), Mat::Metal, rgb(0x8b8f93));
                     d += 6.0;
                 }
+            }
+        }
+        if !bridge {
+            self.verges(seg, body, half, &mut taken, out);
+            if town && rt.surface == Surface::Asphalt && rt.has_pavement() {
+                self.ironwork(rt, body, seed, out);
+            }
+            if town && !matches!(rt.class, RoadClass::Ring | RoadClass::Path) && rt.surface != Surface::Dirt && rt.has_pavement() {
+                self.pavement(rt, body, half, seed, &taken, out);
+            }
+            if !lit {
+                self.power(id, out);
+            }
+            if town && rt.surface == Surface::Dirt && len > 60.0 && rng::unit(hash2(seed, 0x7e11)) < 0.3 {
+                // A trader at the side of the track, across from the poles.
+                let s = 20.0 + (len - 40.0) * rng::unit(hash2(seed, 0x7e12));
+                let (p, d) = (body.at(s), body.dir(s));
+                let l = left_of(d) * -pole_side(d);
+                self.prop(out, false, "street_vendor", p + (l * (half + 0.1)).extend(-0.05), -l, Vec3::ONE, rgb(BRIGHT[seed as usize % 6]));
             }
         }
         // Signs, gantries, tolls.
@@ -436,22 +471,293 @@ impl Maker<'_> {
             if node.segs().len() > 2 && (give || stop) && link.len > 15.0 && link.class != RoadClass::Ring {
                 let d = first.path.end_dir();
                 let foot = first.path.at(first.len - 1.5) + (left_of(d) * (first.width * 0.5 + 0.6)).extend(KERB);
-                self.sign(foot, d, stop, out);
+                // Detailed signs stand beyond parked cars and the shoulder.
+                let edge = if k == 0 { rt.carriageway().0 } else { rt.carriageway().1 };
+                let s = if k == 0 { len - 1.5 } else { 1.5 };
+                let by_kerb = body.at(s) + (left_of(d) * (edge + 0.4)).extend(if rt.has_pavement() { KERB } else { 0.0 });
+                self.sign(foot, by_kerb, d, stop, out);
+            }
+            if link.len > 70.0 && rt.has_pavement() && node.crossing && node.segs().len() > 2 && rt.class != RoadClass::Local && !matches!(node.control, Control::Signals(_)) && !bridge {
+                let s = body.len() - 21.0;
+                let (p, d) = if k == 0 { (body.at(s), body.dir(s)) } else { (body.at(21.0), -body.dir(21.0)) };
+                let edge = if k == 0 { rt.carriageway().0 } else { rt.carriageway().1 };
+                self.prop(out, false, "street_crossing", p + (left_of(d) * (edge + 0.4)).extend(KERB), d, Vec3::ONE, [255; 4]);
+            }
+            if link.class != RoadClass::Ring && node.segs().len() > 2 {
+                self.chevron(link.to, first.path.end().z, first.path.end_dir(), out);
             }
             if let Some(t) = &seg.toll {
-                self.toll(link, t.booths, out);
+                self.toll(link, t.booths, k == 1 && !rt.has_median(), out);
             }
         }
     }
     /// Places a detailed prop with its forward side towards `dir`. Returns false when there is no such prop, so that the
     /// caller can draw it the old way.
-    #[allow(dead_code)]
     fn prop(&self, out: &mut RoadMesh, always: bool, name: &str, at: Vec3, dir: Vec2, size: Vec3, col: [u8; 4]) -> bool {
         let Some(prop) = crate::assets::prop(name) else { return false };
         out.props.push(crate::assets::Placed { prop, always, inst: crate::models::Inst::sized(at, dir, size, col) });
         true
     }
+    /// A prop laid between two places, one of them higher perhaps. `long` is its length in the file.
+    fn between(&self, out: &mut RoadMesh, name: &str, a: Vec3, b: Vec3, long: f32) -> bool {
+        let Some(prop) = crate::assets::prop(name) else { return false };
+        let run = (b - a).truncate();
+        let inst = crate::models::Inst { pos: ((a + b) * 0.5).to_array(), scale: a.distance(b) / long, dir: run.normalize_or(Vec2::X).to_array(), pitch: (b.z - a.z).atan2(run.length()), flags: crate::models::STRETCH, col: [255; 4] };
+        out.props.push(crate::assets::Placed { prop, always: false, inst });
+        true
+    }
+    /// Lengths of crash barrier, `off` metres left of the middle and `up` metres above the road.
+    fn rails(&self, body: &Path, off: f32, up: f32, from: f32, to: f32, out: &mut RoadMesh) -> bool {
+        let n = ((to - from) / 6.0).round().max(1.0) as usize;
+        let at = |i: usize| {
+            let s = from + (to - from) * i as f32 / n as f32;
+            body.at(s) + (left_of(body.dir(s)) * off).extend(up)
+        };
+        (0..n).all(|i| self.between(out, "street_guardrail", at(i), at(i + 1), 6.0))
+    }
+    /// What only detailed models show beside the road: crash barriers on banks and bends, marker posts, railings and keep-left signs.
+    fn verges(&self, seg: &Segment, body: &Path, half: f32, taken: &mut Vec<(f32, f32)>, out: &mut RoadMesh) {
+        let rt = self.net.lib.get(seg.road);
+        let len = body.len();
+        let strips: Vec<_> = rt.placed().collect();
+        let open = matches!(rt.class, RoadClass::Motorway | RoadClass::Rural | RoadClass::Ramp) && rt.surface != Surface::Dirt && !rt.has_pavement();
+        if open {
+            for side in [1.0f32, -1.0] {
+                let edge = if side > 0.0 { strips[0].0 } else { strips[strips.len() - 1].0 };
+                let off = side * if edge.kind == StripKind::Verge { half - 0.45 } else { half + 0.25 };
+                // Banks and the outside of bends, well away from slip roads.
+                let near = if rt.class == RoadClass::Motorway { 48.0 } else { 26.0 };
+                let steep = |s: f32| {
+                    let (p, d) = (body.at(s), body.dir(s));
+                    let l = left_of(d) * side;
+                    let bend = (body.dir((s + 12.0).min(len)) - body.dir((s - 12.0).max(0.0))).dot(l);
+                    bend < -0.075 || self.terrain.height(p.truncate() + l * (half + 13.0)) < p.z - 2.2
+                };
+                let mut s = near;
+                let mut run: Option<f32> = None;
+                let mut free = 0.0f32;
+                while s < len {
+                    let want = s < len - near && steep(s);
+                    match (want, run) {
+                        (true, None) => run = Some(s),
+                        (false, Some(a)) => {
+                            if s - a > 20.0 {
+                                self.rails(body, off, 0.0, a, s, out);
+                                free = s;
+                            }
+                            run = None;
+                        }
+                        _ => {}
+                    }
+                    if run.is_none() && s - free > 47.0 && s < len - 14.0 {
+                        let (p, d) = (body.at(s), body.dir(s));
+                        self.prop(out, false, "street_kerb_post", p + (left_of(d) * off).extend(-0.02), d * side, Vec3::ONE, [255; 4]);
+                        free = s;
+                    }
+                    s += 12.0;
+                }
+            }
+        }
+        for (end, node) in [(0, seg.a), (1, seg.b)] {
+            let node = self.net.node(node);
+            if node.segs().len() < 3 || len < 34.0 {
+                continue;
+            }
+            // Metres from the junction, and the way the road leaves it.
+            let at = |s: f32| if end == 0 { (body.at(s), body.dir(s)) } else { (body.at(len - s), -body.dir(len - s)) };
+            let turn = if end == 0 { 1.0f32 } else { -1.0 };
+            for w in strips.windows(3).filter(|w| w[0].0.kind == StripKind::Forward && w[1].0.kind == StripKind::Median && w[2].0.kind == StripKind::Back && w[1].0.width >= 1.4) {
+                let (p, d) = at(1.3);
+                self.prop(out, false, "street_keep_left", p + (left_of(d) * w[1].1 * turn).extend(KERB), d, Vec3::ONE, [255; 4]);
+            }
+            if rt.has_pavement() && matches!(rt.class, RoadClass::Arterial | RoadClass::Collector) && matches!(node.control, Control::Signals(_)) {
+                let (l, r) = rt.carriageway();
+                for off in [l + 0.22, -r - 0.22] {
+                    for k in 0..3 {
+                        let place = |s: f32| {
+                            let (p, d) = at(s);
+                            p + (left_of(d) * off * turn).extend(KERB)
+                        };
+                        self.between(out, "street_railing", place(3.4 + k as f32 * 2.0), place(5.4 + k as f32 * 2.0), 2.0);
+                    }
+                    let s = if end == 0 { 6.4 } else { len - 6.4 };
+                    taken.push((s, off));
+                }
+            }
+        }
+    }
+    /// Benches, bins, kiosks and the like. A few to a street, always the same at the same place, and clear of junctions, lamps and trees.
+    fn pavement(&self, rt: &lwr_world::RoadType, body: &Path, half: f32, seed: u64, taken: &[(f32, f32)], out: &mut RoadMesh) {
+        let len = body.len();
+        let mut r = Rng::new(seed ^ 0x57ee7);
+        let strips: Vec<_> = rt.placed().map(|s| s.0).collect();
+        let (l, rr) = rt.carriageway();
+        let main = rt.class != RoadClass::Local;
+        // The speed limit signs of `Scene` stand here.
+        let signs = [(24.5, l + 0.4), (len - 24.5, -rr - 0.4)];
+        let taken = [taken, &signs].concat();
+        for side in [1.0f32, -1.0] {
+            let kerb = if side > 0.0 { l } else { rr };
+            let mut outer = strips.clone();
+            if side < 0.0 {
+                outer.reverse();
+            }
+            let walk = outer.first().filter(|s| s.kind == StripKind::Pavement).map_or(0.0, |s| s.width);
+            let green = outer.get(1).filter(|s| s.kind == StripKind::Verge).map_or(0.0, |s| s.width);
+            if walk < 1.4 {
+                continue;
+            }
+            let mut s = 14.0 + r.range(0.0, 22.0);
+            while s < len - 13.0 {
+                let end = s.min(len - s);
+                let (p, d) = (body.at(s), body.dir(s));
+                let across = left_of(d) * side;
+                // Things stand in the green strip where there is one, and otherwise close to the kerb.
+                let off = if green > 0.0 { kerb + green * 0.5 } else { kerb + 0.36 };
+                let free = |s: f32, off: f32, room: f32| taken.iter().all(|t| (t.0 - s).abs() > room || (t.1 - off * side).abs() > 1.3);
+                let at = |off: f32| p + (across * off).extend(KERB);
+                let mut put = |name: &str, at: Vec3, dir: Vec2, c: u32| self.prop(out, false, name, at, dir, Vec3::ONE, rgb(c));
+                if !free(s, off, 2.2) {
+                    s += 2.5;
+                    continue;
+                }
+                let wide = walk >= 1.9;
+                let deep = walk + green >= 2.9;
+                // Side streets have only the small things.
+                let k = if main { r.f32() } else { r.range(0.48, 1.0) };
+                if main && end > 26.0 && k < 0.10 {
+                    // A kiosk needs a deep verge, or the back of a pavement that leaves room to pass.
+                    let c = BRIGHT[r.below(6)];
+                    if green >= 1.4 {
+                        put("street_kiosk", at(off), across, c);
+                    } else if deep && free(s, half - 0.35, 2.4) {
+                        put("street_kiosk", at(half - 0.35), -across, c);
+                    }
+                } else if main && end > 20.0 && k < 0.17 && deep && free(s, half - 0.4, 2.4) {
+                    put("street_vendor", at(half - 0.4), -across, BRIGHT[r.below(6)]);
+                } else if main && end > 26.0 && k < 0.25 && green >= 0.9 {
+                    put(["street_advert", "street_advert_2", "street_advert_3"][r.below(3)], at(off + 0.2), d, 0xffffff);
+                } else if k < 0.42 && green > 0.0 {
+                    put("street_bench", at(off), across, 0xffffff);
+                    let (p, d) = (body.at(s + 1.5), body.dir(s + 1.5));
+                    put("litter_bin", p + (left_of(d) * side * off).extend(KERB), d, 0xffffff);
+                } else if k < 0.48 && green >= 1.4 {
+                    put("street_bicycle_rack", at(off), d, 0xffffff);
+                } else if k < 0.58 && wide {
+                    put("street_planter", at(off), d, 0xffffff);
+                } else if k < 0.66 && wide && end > 20.0 {
+                    put("street_cabinet", at(off), across, 0xffffff);
+                } else if k < 0.69 && wide {
+                    put("street_letter_box", at(off), across, 0xffffff);
+                } else if k < 0.80 {
+                    put("street_hydrant", at(off), across, 0xffffff);
+                } else {
+                    put("litter_bin", at(off), across, 0xffffff);
+                }
+                s += if main { r.range(13.0, 34.0) } else { r.range(24.0, 60.0) };
+            }
+        }
+    }
+    /// Manhole covers in the lanes and drains at the kerb. They lie flat.
+    fn ironwork(&self, rt: &lwr_world::RoadType, body: &Path, seed: u64, out: &mut RoadMesh) {
+        let len = body.len();
+        let mut r = Rng::new(seed ^ 0x1207);
+        let flat = |out: &mut RoadMesh, name: &str, s: f32, off: f32, long: f32| {
+            let at = |s: f32| body.at(s) + (left_of(body.dir(s)) * off).extend(0.002);
+            self.between(out, name, at(s - long * 0.5), at(s + long * 0.5), long);
+        };
+        let lanes: Vec<f32> = rt.placed().filter(|s| s.0.is_lane()).map(|s| s.1).collect();
+        let mut s = r.range(8.0, 45.0);
+        while s < len - 6.0 {
+            flat(out, "street_manhole", s, lanes[r.below(lanes.len())] + r.range(-0.5, 0.5), 0.84);
+            s += r.range(38.0, 75.0);
+        }
+        let (left, right) = rt.carriageway();
+        for off in [left - 0.23, -right + 0.23] {
+            let mut s = r.range(5.0, 22.0);
+            while s < len - 4.0 {
+                flat(out, "street_drain", s, off, 0.66);
+                s += r.range(34.0, 48.0);
+            }
+        }
+    }
+    /// Feet of the poles along a road without lamps, in town or on its edge, with the way the road runs.
+    fn poles(&self, id: SegId) -> Vec<(Vec3, Vec2)> {
+        let (Some(q), seg, rt) = (self.g.seg(id), self.net.seg(id), self.net.road(id)) else { return vec![] };
+        let len = q.centre.len() - q.trim[0] - q.trim[1];
+        if len < 24.0 || seg.structure != Structure::Ground || !matches!(rt.class, RoadClass::Local | RoadClass::Collector | RoadClass::Rural) || rt.half() > 9.0 {
+            return vec![];
+        }
+        let mid = q.centre.pos(q.centre.len() * 0.5);
+        let town = (self.urban)(mid);
+        if town && rt.surface != Surface::Dirt || !town && ![(280.0, 0.0), (-280.0, 0.0), (0.0, 280.0), (0.0, -280.0)].iter().any(|v| (self.urban)(mid + Vec2::from(*v))) {
+            return vec![];
+        }
+        // Not in every lane, but always along the same side of a road.
+        if town && hash2(q.centre.start().x.to_bits() as u64, q.centre.end().y.to_bits() as u64) % 5 < 2 {
+            return vec![];
+        }
+        let n = (len / 40.0).round().max(1.0) as usize;
+        (0..n)
+            .map(|k| {
+                let s = q.trim[0] + (k as f32 + 0.5) * len / n as f32;
+                let d = q.centre.dir(s);
+                let l = left_of(d);
+                (q.centre.at(s) + (l * pole_side(d) * (rt.half() + 0.5)).extend(-0.22), d)
+            })
+            .collect()
+    }
+    /// Poles and wires on the edge of town, and on across the junction where the road goes straight on.
+    fn power(&self, id: SegId, out: &mut RoadMesh) {
+        if crate::assets::prop("street_power_pole").is_none() {
+            return;
+        }
+        const HIGH: Vec3 = vec3(0.0, 0.0, 8.32);
+        let feet = self.poles(id);
+        for (p, d) in &feet {
+            let h = hash2(p.x.to_bits() as u64, p.y.to_bits() as u64);
+            self.prop(out, false, if h % 6 == 0 { "street_power_pole_2" } else { "street_power_pole" }, *p, *d, Vec3::ONE, [255; 4]);
+        }
+        for w in feet.windows(2) {
+            self.between(out, "street_wire", w[0].0 + HIGH, w[1].0 + HIGH, 40.0);
+        }
+        let seg = self.net.seg(id);
+        for (n, last) in [(seg.a, feet.first()), (seg.b, feet.last())] {
+            let (Some(last), node) = (last, self.net.node(n)) else { continue };
+            let away = seg.dir_from(n);
+            let on = node.segs().iter().filter(|o| **o != id).map(|o| (*o, self.net.seg(*o))).find(|(_, o)| o.dir_from(n).dot(away) < -0.93);
+            let Some((o, other)) = on else { continue };
+            // One of the two draws the wire between them.
+            if (other.curve.at(0.5) - seg.curve.at(0.5)).dot(vec2(0.77, 0.64)) < 0.0 {
+                continue;
+            }
+            let theirs = self.poles(o);
+            let first = if other.a == n { theirs.first() } else { theirs.last() };
+            if let Some(f) = first.filter(|f| f.0.distance(last.0) < 85.0) {
+                self.between(out, "street_wire", last.0 + HIGH, f.0 + HIGH, 40.0);
+            }
+        }
+    }
+    /// The board on the island of a roundabout, opposite a road that comes in.
+    fn chevron(&self, n: NodeId, z: f32, d: Vec2, out: &mut RoadMesh) {
+        let node = self.net.node(n);
+        let Some(ring) = node.segs().iter().find(|s| self.net.road(**s).class == RoadClass::Ring) else { return };
+        let seg = self.net.seg(*ring);
+        // Traffic runs clockwise, so the island is on the right of the ring.
+        let inward = -left_of(seg.curve.dir(if seg.a == n { 0.0 } else { 1.0 }));
+        let p = node.pos + inward * (self.net.road(*ring).half() + 1.3);
+        // Not where another road runs through the island.
+        let here = |s: &SegId| self.net.road(*s).class == RoadClass::Ring || node.segs().contains(s) && self.net.seg(*s).dir_from(n).dot(inward) < 0.2;
+        let free = self.g.nearest_seg(p, 16.0, |s| !here(&s)).is_none_or(|x| x.2 > self.net.road(x.0).half() + 1.2);
+        if d.dot(inward) > 0.3 && free {
+            self.prop(out, false, "street_chevron", p.extend(z + 0.08), d, Vec3::splat(1.25), [255; 4]);
+        }
+    }
     fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
+        if self.prop(out, true, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
+            out.lamps.push(foot + (arm * 1.5).extend(h));
+            return;
+        }
         let c = rgb(0x6d7378);
         out.detail.drum(foot, 0.09, 0.05, h, 5, Mat::Metal, c);
         let head = foot + (arm * 1.5).extend(h);
@@ -459,7 +765,10 @@ impl Maker<'_> {
         out.detail.block(head - Vec3::Z * 0.1, arm, vec3(0.32, 0.13, 0.05), Mat::Lamp, [255, 214, 150, 255]);
         out.lamps.push(head);
     }
-    fn sign(&self, foot: Vec3, d: Vec2, stop: bool, out: &mut RoadMesh) {
+    fn sign(&self, foot: Vec3, by_kerb: Vec3, d: Vec2, stop: bool, out: &mut RoadMesh) {
+        if self.prop(out, false, if stop { "street_stop" } else { "street_give_way" }, by_kerb, d, Vec3::ONE, [255; 4]) {
+            return;
+        }
         let o = &mut out.detail;
         o.drum(foot, 0.035, 0.035, 2.3, 4, Mat::Metal, rgb(0x9a9ea2));
         let c = foot + Vec3::Z * 2.35 - (d * 0.05).extend(0.0);
@@ -493,17 +802,25 @@ impl Maker<'_> {
         let l = left_of(d);
         let a = first.path.at(s) + (l * (first.width * 0.5 + 1.1)).extend(0.0);
         let b = last.path.at(s) - (l * (last.width * 0.5 + 0.8)).extend(0.0);
-        let o = &mut out.detail;
-        let grey = rgb(0x7c8287);
-        for p in [a, b] {
-            o.block(p, d, vec3(0.16, 0.16, 3.3), Mat::Metal, grey);
+        let made = self.portal(a, b, d, out);
+        if !made {
+            let grey = rgb(0x7c8287);
+            for p in [a, b] {
+                out.detail.block(p, d, vec3(0.16, 0.16, 3.3), Mat::Metal, grey);
+            }
+            let m = (a + b) * 0.5;
+            out.detail.block(m + Vec3::Z * 6.4, l, vec3(a.distance(b) * 0.5, 0.18, 0.18), Mat::Metal, grey);
         }
-        let m = (a + b) * 0.5;
-        o.block(m + Vec3::Z * 6.4, l, vec3(a.distance(b) * 0.5, 0.18, 0.18), Mat::Metal, grey);
         for lane in &lanes {
-            let p = lane.path.at(s) + Vec3::Z * 5.5;
+            let mut p = lane.path.at(s) + Vec3::Z * 5.5;
             let w = lane.width * 0.42;
-            o.block(p, d, vec3(0.06, w, 0.85), Mat::Matte, rgb(0x1d6b3c));
+            // The detailed board hangs in front of the beam.
+            if made && self.prop(out, false, "street_gantry_panel", p - (d * 0.43).extend(0.0), d, vec3(1.0, w * 2.0 / 2.9, 1.0), [255; 4]) {
+                p -= (d * 0.425).extend(0.0);
+            } else {
+                out.detail.block(p, d, vec3(0.06, w, 0.85), Mat::Matte, rgb(0x1d6b3c));
+            }
+            let o = &mut out.detail;
             // Arrow on the board.
             let turns = lane.conns.iter().fold(0, |a, c| a | self.g.conns[*c as usize].turn.bit());
             let front = p - (d * 0.075).extend(-0.85);
@@ -527,15 +844,51 @@ impl Maker<'_> {
             }
         }
     }
-    fn toll(&self, link: &lwr_world::Link, booths: bool, out: &mut RoadMesh) {
+    /// Two posts and a beam across the road, at 6.1 to 6.8 m.
+    fn portal(&self, a: Vec3, b: Vec3, d: Vec2, out: &mut RoadMesh) -> bool {
+        if !["street_gantry_post", "street_gantry_beam"].iter().all(|n| crate::assets::prop(n).is_some()) {
+            return false;
+        }
+        for p in [a, b] {
+            self.prop(out, false, "street_gantry_post", p, d, Vec3::ONE, [255; 4]);
+        }
+        let n = (a.distance(b) / 1.5).round().max(1.0);
+        for k in 0..n as usize {
+            self.prop(out, false, "street_gantry_beam", a.lerp(b, (k as f32 + 0.5) / n) + Vec3::Z * 6.1, d, vec3(1.0, a.distance(b) / n / 1.5, 1.0), [255; 4]);
+        }
+        true
+    }
+    /// `shared`: the last island stands on the line between the two directions, and the other one has built it.
+    fn toll(&self, link: &lwr_world::Link, booths: bool, shared: bool, out: &mut RoadMesh) {
         let s = link.len * 0.5;
-        let o = &mut out.detail;
         let lanes: Vec<_> = link.lanes.clone().map(|x| &self.g.lanes[x as usize]).collect();
         let (Some(a), Some(b)) = (lanes.first(), lanes.last()) else { return };
         let d = a.path.dir(s);
         let l = left_of(d);
         let mid = (a.path.at(s) + b.path.at(s)) * 0.5;
         let wide = a.path.at(s).distance(b.path.at(s)) * 0.5 + a.width;
+        if booths && ["street_toll_booth", "street_toll_island", "street_toll_canopy", "street_barrier_arm"].iter().all(|n| crate::assets::prop(n).is_some()) {
+            self.prop(out, true, "street_toll_canopy", mid + Vec3::Z * 5.0, d, vec3(1.0, (wide + 0.8) / 4.0, 1.0), [255; 4]);
+            self.prop(out, false, "street_toll_island", a.path.at(s) + (l * (a.width * 0.5 + 0.1)).extend(0.0), d, Vec3::ONE, [255; 4]);
+            for (k, lane) in lanes.iter().enumerate() {
+                let p = lane.path.at(s) - (l * lane.width * 0.5).extend(0.0);
+                if !(shared && k + 1 == lanes.len()) {
+                    self.prop(out, false, "street_toll_booth", p, d, Vec3::ONE, [255; 4]);
+                }
+                self.prop(out, false, "street_barrier_arm", p + (d * 1.7).extend(0.2), d, Vec3::ONE, [255; 4]);
+            }
+            return;
+        }
+        if !booths {
+            let foot = |lane: &lwr_world::Lane, y: f32| lane.path.at(s) + (l * y * (lane.width * 0.5 + 0.7)).extend(0.0);
+            if crate::assets::prop("street_toll_reader").is_some() && self.portal(foot(a, 1.0), foot(b, -1.0), d, out) {
+                for lane in &lanes {
+                    self.prop(out, false, "street_toll_reader", lane.path.at(s) + Vec3::Z * 5.52, d, Vec3::ONE, [255; 4]);
+                }
+                return;
+            }
+        }
+        let o = &mut out.detail;
         if booths {
             o.block(mid + Vec3::Z * 5.0, d, vec3(4.5, wide + 0.8, 0.3), Mat::Roof, rgb(0x2f6f8f));
             for k in 0..=lanes.len() {
@@ -792,6 +1145,9 @@ impl Maker<'_> {
         }
         for i in 0..(w / 1.8) as i32 {
             let p = e.outer_right + (l * (0.9 + i as f32 * 1.8)).extend(0.0) + (e.dir * 0.4).extend(0.0);
+            if self.prop(out, false, "street_bollard", p, e.dir, Vec3::ONE, if i % 2 == 0 { rgb(0xc7372f) } else { rgb(0xe8e6de) }) {
+                continue;
+            }
             out.detail.drum(p, 0.1, 0.08, 0.8, 5, Mat::Matte, if i % 2 == 0 { rgb(0xc7372f) } else { rgb(0xe8e6de) });
         }
     }
