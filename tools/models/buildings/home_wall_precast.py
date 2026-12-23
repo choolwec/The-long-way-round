@@ -1,7 +1,7 @@
-"""One bay of a concrete wall of cast slabs between posts, with a pierced slab on top. 3 m along y, to be repeated and stretched a little."""
+"""One bay of a concrete wall of cast slabs between posts, with a pierced slab on top. 4.2 m along y, to be repeated and stretched a little."""
 from home_parts import *
 
-L, T, H = 3.0, 0.2, 1.5
+L, T, H = 4.2, 0.2, 1.5
 
 
 def near():
@@ -10,8 +10,8 @@ def near():
     for z0, z1, c in ((-0.6, 0.37, 0xa9a08f), (0.37, 0.745, 0xb8b0a0), (0.745, 1.12, 0xafa797)):
         slab(m, (-T / 2, -h, z0), (T / 2, h, z1), "concrete", c, "ulrt" if z1 < 1 else "ulr")
     slab(m, (-0.05, -h, 1.42), (0.05, h, 1.52), "concrete", 0xbdb5a5, "lru")
-    for j in range(5):
-        y = -h + L * (j + 0.5) / 5
+    for j in range(6):
+        y = -h + L * (j + 0.5) / 6
         plate(m, 0, y - 0.07, y + 0.07, 1.12, 1.42, "concrete", 0x9f9787, both=True)
     for y in (-h, 0):
         slab(m, (-0.13, y - 0.09, -0.6), (0.13, y + 0.09, 1.62), "concrete", 0xa9a192, "u")
@@ -22,7 +22,7 @@ def wall(lod):
     m = Kit()
     h = L / 2
     r = random.Random(5)
-    # Two spans of 1.5 m, each of four slabs.
+    # Two spans of 2.1 m, each of four slabs.
     for k in range(2):
         a, b = -h + k * L / 2, -h + (k + 1) * L / 2
         for i in range(3):
@@ -33,14 +33,14 @@ def wall(lod):
                 if i:
                     for s in (1, -1):
                         # A raised diamond pattern cast into the slab.
-                        for j in range(4):
-                            m.box((s * T / 2, a + (b - a) * (j + 0.5) / 4, (z0 + z1) / 2), (0.03, 0.2, 0.2), "concrete", shade(c, 1.05), turn=(math.pi / 4, 0, 0), bevel=0.012, steps=1)
+                        for j in range(5):
+                            m.box((s * T / 2, a + (b - a) * (j + 0.5) / 5, (z0 + z1) / 2), (0.03, 0.2, 0.2), "concrete", shade(c, 1.05), turn=(math.pi / 4, 0, 0), bevel=0.012, steps=1)
             else:
                 slab(m, (-T / 2, a, z0), (T / 2, b, z1), "concrete", c, "ulrt" if i < 2 else "ulr")
         # The top slab with openings: uprights under a rail.
         for j in range(5):
             slab(m, (-0.06, a + (b - a) * j / 5, 1.42), (0.06, a + (b - a) * (j + 1) / 5, 1.52), "concrete", 0xbdb5a5, "lr")
-        n = 6 if lod == 0 else 3
+        n = 7 if lod == 0 else 3
         for j in range(n):
             y = a + (b - a) * (j + 0.5) / n
             if lod == 0:

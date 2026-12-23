@@ -26,11 +26,11 @@ def pile(lod):
                 m.join(k, at=(x0, y, z), turn=(0, math.pi / 2, r.uniform(-0.04, 0.04)))
     else:
         slab(m, (x0, -1.2, 0), (x1 - 0.02, 0.45, 0.82), "matte", 0x4f3d2d, "u" if lod == 1 else "ub")
-        n, k = (11, 6) if lod == 1 else (0, 0)
+        n, k = (9, 5) if lod == 1 else (0, 0)
         for j in range(k):
             for i in range(n):
-                y, z = -1.12 + (i + 0.5 * (j % 2)) * 0.143, 0.075 + j * 0.135
-                q = 0.062
+                y, z = -1.12 + (i + 0.5 * (j % 2)) * 0.172, 0.085 + j * 0.16
+                q = 0.074
                 m.face([(x1, y, z - q), (x1, y + q, z), (x1, y, z + q), (x1, y - q, z)], "matte", shade(END[r.randrange(3)], r.uniform(0.75, 1.05)))
     s = 8 if lod == 0 else 3
     for y in (-1.25, 0.5):

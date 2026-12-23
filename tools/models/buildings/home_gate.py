@@ -4,6 +4,17 @@ from home_parts import *
 O, H = 3.4, 1.62
 
 
+def drive(m):
+    """The drive slopes down to the street, because the land often does."""
+    w = O / 2 - 0.02
+    p = [(-0.6, 0.03), (0.35, 0.03), (1.35, -0.3), (1.35, -0.9)]
+    for (x0, z0), (x1, z1) in zip(p, p[1:]):
+        m.face([(x0, -w, z0), (x1, -w, z1), (x1, w, z1), (x0, w, z0)], "concrete", 0x9d9180)
+    for s in (1, -1):
+        q = [(x, s * w, z) for x, z in p] + [(-0.6, s * w, -0.9)]
+        m.face(q if s > 0 else q[::-1], "concrete", 0x857969)
+
+
 def near():
     m = Kit()
     for s in (1, -1):
@@ -18,7 +29,7 @@ def near():
     for i in range(9):
         y = -w + 0.1 + (O - 0.2) * i / 8
         plate(m, x, y - 0.025, y + 0.025, 0.82, H, "body", 0xe0e0e0, both=True)
-    slab(m, (-0.5, -w + 0.02, -0.5), (1.1, w - 0.02, 0.03), "concrete", 0x9d9180, "ulr")
+    drive(m)
     return weather(m.occlude(0.45, 0.7), 0.55, 0.6, 0.07)
 
 
@@ -63,7 +74,7 @@ def gate(lod):
             y = -w + 0.1 + (O - 0.2) * i / 8
             m.face([(x, y - 0.022, 0.82), (x, y + 0.022, 0.82), (x, y + 0.022, H), (x, y - 0.022, H)], "body", 0xe0e0e0, both=True)
     # The drive between the pillars.
-    slab(m, (-0.5, -w + 0.02, -0.5), (1.1, w - 0.02, 0.03), "concrete", 0x9d9180, "u")
+    drive(m)
     return weather(m.occlude(0.5, 0.7), 0.55, 0.6, 0.07)
 
 
@@ -73,5 +84,5 @@ for s in (1, -1):
     slab(far, (-0.24, y - 0.24, -0.7), (0.24, y + 0.24, H + 0.2), "matte", 0xc4b69c, "u")
     slab(far, (-0.1, y - 0.1, H + 0.2), (0.1, y + 0.1, H + 0.46), "lamp", 0xfff0d0, "u")
 far.face([(-0.1, -O / 2, 0.08), (-0.1, O / 2, 0.08), (-0.1, O / 2, H - 0.1), (-0.1, -O / 2, H - 0.1)], "body", 0x9c9c9c, both=True)
-slab(far, (-0.5, -O / 2, -0.5), (1.1, O / 2, 0.03), "concrete", 0x94866f, "ulrbf")
+drive(far)
 save("buildings", "home_gate", close=gate(0), near=near(), far=far)

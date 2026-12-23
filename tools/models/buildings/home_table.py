@@ -21,10 +21,11 @@ def chair(lod, col):
     else:
         slab(k, (-0.21, -0.21, 0.4), (0.21, 0.21, 0.46), "matte", col, "ub")
         k.face([(-0.21, -0.2, 0.46), (-0.21, 0.2, 0.46), (-0.29, 0.2, 0.84), (-0.29, -0.2, 0.84)], "matte", col, both=True)
-        for sx in (1, -1):
-            for sy in (1, -1):
-                p, t = Vector((sx * 0.2, sy * 0.2, 0)), Vector((-sy * 0.02, sx * 0.02, 0))
-                k.face([p - t, p + t, p + t + Vector((0, 0, 0.41)), p - t + Vector((0, 0, 0.41))], "matte", shade(col, 0.8), both=True)
+        for s in (1, -1):
+            for q in (1, -1):
+                p, t = Vector((0.19 * s, 0.19 * q, 0)), Vector((-0.025 * s, 0.025 * q, 0))
+                if s > 0 or q > 0:
+                    k.face([p - t, p + t, p + t + Vector((0, 0, 0.41)), p - t + Vector((0, 0, 0.41))], "matte", shade(col, 0.8), both=True)
     return k
 
 

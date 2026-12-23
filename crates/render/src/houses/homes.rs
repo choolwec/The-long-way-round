@@ -245,11 +245,12 @@ fn boundary(f: &mut Frame, d: f32, w: f32, wall: [u8; 4], q: &mut Rng) {
     let side = if kind == "home_hedge" { "home_wall" } else { kind };
     let run = |f: &mut Frame, name: &str, from: [f32; 2], to: [f32; 2], col: [u8; 4]| {
         let (a, b) = (Vec2::from(from), Vec2::from(to));
-        let n = (a.distance(b) / 3.0).round().max(1.0);
+        let bay = if name == "home_hedge" { 3.0 } else { 4.2 };
+        let n = (a.distance(b) / bay).round().max(1.0);
         let turn = (a.x - b.x).atan2(b.y - a.y);
         for i in 0..n as i32 {
             let p = a.lerp(b, (i as f32 + 0.5) / n);
-            f.prop(false, name, [p.x, p.y, G], turn, vec3(1.0, a.distance(b) / n / 3.0, 1.0), col);
+            f.prop(false, name, [p.x, p.y, G], turn, vec3(1.0, a.distance(b) / n / bay, 1.0), col);
         }
     };
     let x = d + 3.6;
@@ -365,9 +366,11 @@ fn flats(f: &mut Frame, d: f32, h: f32, blocks: &[(f32, f32, f32, f32)], wall: [
     // A second way down, on the end of the taller block.
     if q.chance(0.5) {
         let (_, mid, w, h) = blocks[0];
-        for k in 0..((h + 0.7) / 3.0).floor() as i32 - 1 {
+        let top = ((h + 0.7) / 3.0).floor() as i32 - 1;
+        for k in 0..top {
             f.prop(false, "home_stairs", [0.0, mid + w, G + 3.0 * k as f32], FRAC_PI_2, ONE, [255; 4]);
         }
+        f.prop(false, "home_door", [1.85, mid + w, G + 3.0 * top as f32], FRAC_PI_2, vec3(0.6, 0.7, 0.94), rgb(0x5a7480));
     }
 }
 
@@ -386,17 +389,15 @@ fn small_home(f: &mut Frame, d: f32, w: f32, trade: bool, roof: [u8; 4], q: &mut
             f.prop(false, "home_window_frame", [d, y, G + 1.01], 0.0, vec3(0.8, c * 0.32 / 2.04, 0.6), frames);
         }
     }
-    let shade = q.chance(0.4);
+    let shade = q.chance(0.4) && !trade;
     if shade {
         f.prop(false, "home_lean_to", [d, at + 0.95, G], 0.0, vec3(0.86, 1.0, 1.0), roof);
     }
     if trade {
         // A few of these homes sell vegetables from the front.
-        f.prop(false, "home_crates", [d + if shade { 1.5 } else { 0.05 }, w - 1.6, G], 0.0, vec3(0.9, 0.8, 0.9), [255; 4]);
-        if !shade {
-            let cloth = pick(q, &SIGNS);
-            f.prop(false, "home_umbrella", [d + 0.9, w - 1.7, G], 0.2, vec3(0.8, 0.8, 0.9), cloth);
-        }
+        f.prop(false, "home_crates", [d + 0.05, w - 1.6, G], 0.0, vec3(0.9, 0.8, 0.9), [255; 4]);
+        let cloth = pick(q, &SIGNS);
+        f.prop(false, "home_umbrella", [d + 0.9, w - 1.7, G], 0.2, vec3(0.8, 0.8, 0.9), cloth);
     } else if q.chance(0.4) {
         f.prop(false, "home_bucket", [d + 0.05, w - 1.0, G], 0.0, ONE, [255; 4]);
     }
