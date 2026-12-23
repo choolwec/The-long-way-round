@@ -54,7 +54,7 @@ One long frame of 86 to 121 ms came in "street, no shadows" in both cities. Its 
 
 Vulkan stays first.
 
-Not measured yet: battery power, memory use, and speed after 30 minutes.
+Not measured yet: battery power, and speed and memory after 30 minutes.
 
 ## 23/12/2026, detailed models: first vehicles and trees
 
@@ -68,3 +68,106 @@ Not measured yet: battery power, memory use, and speed after 30 minutes.
 | high, night: frames a second | 56 | 55 | 53 |
 
 **Lighter shadows (kept).** Vehicles beyond 26 m and trees in blocks more than 30 m away now throw the shadow of their simplest shape. In a street picture of `two-years.lwr` this took the triangles from 3.3 to 2.4 million, with no difference to be seen.
+
+## 23/12/2026, first drafts of all nine jobs together
+
+`twenty-years-busy.lwr`, night, 4 s for each part. Pictures: far better than before in every view.
+
+| Step | high: frames a second | high: graphics, ms | street: frames a second | street: graphics, ms |
+|---|---|---|---|---|
+| Detailed models off | 57 | 15.7 | 75 | 11.6 |
+| All drafts, shadows as before this step | 48 | 19.4 | 44 | 20.8 |
+| Props beyond 20 m throw the shadow of their simplest shape, small ones beyond 90 m none; trees keep theirs to 90 m, because the simple one showed corners | 45 | 20.2 | 49 | 18.6 |
+| Newer drafts | 47 | 19.8 | 48 | 19.1 |
+| The scene is held in half the memory (`Rg11b10Ufloat`), the past pictures as before | 48 | 19.0 | 51 | 18.0 |
+| Lighter middle and far versions from seven of the nine jobs | 54 | 16.9 | 55 | 16.5 |
+
+At half the drawing size the scene pass falls from 9.9 to 7.2 ms high up and from 9.0 to 6.1 ms in a street, so shapes cost more than pixels. The most triangles are in distant trees, then in vehicles (`TALLY=1` with `play … shot:x` lists them). The agents were asked for lighter middle and far versions, and for cheaper shaders.
+
+Memory with the drafts in, `twenty-years-busy.lwr` after 25 s: 977 MB in use, 866 MB of its own. All 83 tests pass, the five saved cities open, and 1,500 steps of random input (`two-years.lwr`) found no fault.
+
+## 23/12/2026, lighter models from all nine jobs and cheaper shaders
+
+Vulkan, mains power, 4 s for each part. All 83 tests pass. The scene pass in the busy city at night fell from 8.2 to 6.4 ms high up and from 7.7 to 5.8 ms in a street.
+
+| Part | two-years: frames a second | median / 95th / worst, ms | twenty-years-busy: frames a second | median / 95th / worst, ms | Most triangles |
+|---|---|---|---|---|---|
+| high | 69 | 14.1 / 18.0 / 23.9 | 65 | 15.1 / 17.4 / 28.0 | 3,934,520 |
+| street | 68 | 14.6 / 16.0 / 20.5 | 66 | 15.0 / 16.8 / 27.6 | 2,804,286 |
+| high, 4x | 69 | 14.4 / 16.7 / 26.8 | 63 | 15.7 / 18.8 / 22.7 | 3,937,076 |
+| street, 4x | 68 | 14.6 / 16.3 / 17.7 | 65 | 15.3 / 17.2 / 32.0 | 3,051,886 |
+| high, night | 66 | 14.9 / 17.8 / 27.1 | 62 | 15.8 / 19.3 / 30.8 | 4,381,899 |
+| street, night | 66 | 15.1 / 16.5 / 28.0 | 64 | 15.4 / 17.4 / 27.7 | 3,070,980 |
+| high, rain | 66 | 14.5 / 19.1 / 23.4 | 65 | 15.1 / 18.1 / 30.6 | 3,936,380 |
+| street, rain | 67 | 14.9 / 16.4 / 26.1 | 66 | 15.2 / 16.8 / 18.7 | 2,838,590 |
+| high, Balanced | 64 | 15.5 / 18.3 / 28.1 | 61 | 16.2 / 19.4 / 28.4 | 3,938,542 |
+| street, Balanced | 64 | 15.3 / 17.9 / 26.9 | 62 | 15.9 / 18.1 / 26.0 | 2,696,690 |
+| high, Look first | 61 | 16.2 / 18.4 / 32.2 | 58 | 17.0 / 20.4 / 28.9 | 3,925,749 |
+| street, Look first | 60 | 16.6 / 18.6 / 21.1 | 59 | 16.9 / 19.0 / 30.3 | 2,903,552 |
+| high, no shadows | 83 | 12.0 / 13.3 / 24.3 | 80 | 12.3 / 13.9 / 20.0 | 1,374,768 |
+| street, no shadows | 83 | 11.9 / 13.6 / 24.4 | 84 | 11.9 / 13.3 / 23.3 | 1,344,048 |
+| high, no occlusion | 75 | 13.1 / 14.7 / 26.0 | 70 | 14.0 / 17.2 / 25.0 | 3,927,009 |
+| street, no occlusion | 80 | 12.4 / 13.9 / 23.9 | 76 | 12.9 / 14.9 / 24.2 | 2,704,549 |
+| high, night, half size | 77 | 12.3 / 13.9 / 130.3 | 74 | 13.1 / 15.5 / 83.0 | 4,362,030 |
+| street, night, half size | 81 | 12.2 / 13.6 / 23.8 | 79 | 12.5 / 14.2 / 21.3 | 2,919,184 |
+
+## 23/12/2026, growth of the town
+
+Each time the town grew, the pieces of the map were brought up to date on the thread that draws. Yards and trees of the whole city were copied and planted again. Now only the pieces near a change are. Time for one such update in `two-years.lwr`, running at speed 3:
+
+| | Before, ms | After, ms |
+|---|---|---|
+| New buildings only | 31.4 to 32.9 | 11.5 to 14.9 |
+| New buildings and streets | 61.9 | 28.9 |
+
+Each partial update was compared with a full one in `fuzz:11,4000` and in 200 s of growth: 11 updates, no tree or yard differed.
+
+Adding streets also rebuilds the network of lanes, about 45 ms in `twenty-years-busy.lwr`, while drawing waits for the city. When a frame has waited more than 12 ms, the new pieces of the map now follow in the next frame. The longest frame, which falls in the part "street, no shadows", went from 91.9 to 63.7 ms and from 83.2 to 76.1 ms. Before any change it was 86 to 121 ms.
+
+All parts again with the final changes, 5 s each:
+
+| Part | two-years: frames a second | median / 95th / 99th / worst, ms | twenty-years-busy: frames a second | median / 95th / 99th / worst, ms |
+|---|---|---|---|---|
+| high | 66 | 15.0 / 17.9 / 19.0 / 27.6 | 65 | 15.3 / 17.1 / 19.9 / 27.4 |
+| street | 61 | 15.6 / 21.6 / 24.8 / 25.3 | 65 | 15.1 / 17.2 / 18.9 / 28.2 |
+| high, 4x | 63 | 15.4 / 18.6 / 19.8 / 27.2 | 64 | 15.5 / 18.3 / 20.8 / 27.6 |
+| street, 4x | 65 | 15.4 / 16.8 / 18.4 / 28.0 | 65 | 15.3 / 17.2 / 19.2 / 27.7 |
+| high, night | 64 | 15.5 / 17.3 / 19.6 / 29.4 | 62 | 15.9 / 18.3 / 21.5 / 27.8 |
+| street, night | 64 | 15.6 / 17.0 / 18.6 / 28.9 | 64 | 15.4 / 17.2 / 18.8 / 28.1 |
+| high, rain | 66 | 14.9 / 17.2 / 18.7 / 28.6 | 64 | 15.4 / 17.6 / 20.0 / 27.8 |
+| street, rain | 65 | 15.3 / 17.1 / 18.9 / 28.1 | 66 | 15.0 / 16.5 / 17.2 / 28.3 |
+| high, Balanced | 62 | 15.9 / 17.3 / 19.7 / 30.0 | 61 | 16.1 / 18.8 / 20.5 / 30.8 |
+| street, Balanced | 63 | 15.9 / 17.6 / 18.7 / 28.8 | 61 | 16.2 / 19.4 / 21.1 / 29.5 |
+| high, Look first | 59 | 16.8 / 18.4 / 21.4 / 29.4 | 58 | 17.1 / 19.8 / 21.7 / 29.0 |
+| street, Look first | 58 | 17.0 / 19.3 / 20.6 / 29.7 | 59 | 16.8 / 18.7 / 20.7 / 31.6 |
+| high, no shadows | 80 | 12.4 / 13.3 / 14.1 / 24.5 | 79 | 12.5 / 14.1 / 16.6 / 25.4 |
+| street, no shadows | 81 | 12.2 / 13.4 / 14.1 / 63.7 | 81 | 12.0 / 13.1 / 14.2 / 76.1 |
+| high, no occlusion | 73 | 13.6 / 14.7 / 17.9 / 27.7 | 71 | 13.9 / 15.8 / 17.9 / 25.9 |
+| street, no occlusion | 77 | 12.9 / 14.2 / 15.3 / 25.3 | 76 | 13.0 / 14.5 / 16.8 / 23.3 |
+| high, night, half size | 76 | 12.9 / 14.2 / 17.5 / 24.6 | 74 | 13.3 / 16.4 / 18.7 / 25.1 |
+| street, night, half size | 78 | 12.6 / 14.3 / 15.8 / 25.4 | 79 | 12.6 / 13.9 / 15.6 / 23.9 |
+
+## 23/12/2026, 30 minutes without a break (version 2.2.0)
+
+`twenty-years-busy.lwr` at 4x, mains power, 15 minutes high up and then 15 minutes in a street.
+
+| | Frames a second | median / 95th / 99th / worst, ms |
+|---|---|---|
+| high, 4x | 62 | 15.8 / 18.2 / 22.0 / 85.4 |
+| street, 4x | 66 | 15.0 / 17.7 / 21.1 / 77.4 |
+
+These are the same as in runs of 5 s, so heat does not slow it down. Memory: 950 MB in use after one minute and 954 MB near the end; private memory 853 and 867 MB. The longest frames come when streets are added.
+
+Not measured yet: on battery.
+
+## Third round, 23/12/2026 (not finished)
+Busy city, laptop on mains power, 5 s a view, frames a second:
+
+| | Look first (900 lines) | Balanced (810 lines) |
+|---|---|---|
+| Before | 55 to 57 | 60 to 61 |
+| Kept picture in 32 bits | 57 to 58 | 61 |
+
+The final pass went from 1.7 to 1.4 ms. The resolve pass did not change (2.8 to 2.9 ms).
+
+**Not measured yet:** the models and ground merged after this (towers, flats, plots, far trees, gardens, ground). Triangles in twelve views are 1.5 to 3.6 million, and draws rose by about 170 to 300 a view. Measure on the laptop with `--bench` before packaging, and compare with the 58 to 81 frames a second of 2.2.0.

@@ -1,5 +1,5 @@
 """Small working motorbike with its rider and a crate on the carrier. Replaces the built-in motorbike."""
-from carkit import *
+from shell import *
 
 R = 0.31
 BACK, FRONT = (-0.69, 0, R), (0.70, 0, R)
@@ -10,9 +10,6 @@ STEEL_DARK = 0x54585b
 def bike_wheel(k, x, half, q):
     turn = (-math.pi / 2, 0, 0)
     at = (x, 0, R)
-    if q == 0:
-        k.lathe([(0, -half), (R, -half * 0.7), (R, half * 0.7), (0, half)], "matte", RUBBER, at=at, turn=turn, sides=7)
-        return
     n = 26 if q == 2 else 12
     if q == 2:
         k.lathe([(R * 0.80, -half * 0.7), (R * 0.90, -half), (R * 0.98, -half * 0.55), (R, 0), (R * 0.98, half * 0.55), (R * 0.90, half), (R * 0.80, half * 0.7)], "matte", RUBBER, at=at, turn=turn, sides=n)
@@ -36,7 +33,7 @@ def limb(k, pts, rs, col, sides, mat="matte"):
 
 
 def guard(k, x, r, half, a0, a1, q):
-    n = 8 if q == 2 else 4
+    n = 8 if q == 2 else 3
     rows = []
     for i in range(n + 1):
         a = a0 + (a1 - a0) * i / n
@@ -200,22 +197,36 @@ def build(q):
 
 
 def far():
-    k = Kit()
-    for x in (BACK[0], FRONT[0]):
-        bike_wheel(k, x, 0.05, 0)
-    k.box((-0.05, 0, 0.50), (0.75, 0.22, 0.42), "metal", 0x5c6063, top=(0.8, 0.7))
-    k.box((0.17, 0, 0.84), (0.50, 0.26, 0.20), "body", 0xffffff, top=(0.8, 0.7))
-    k.box((-0.82, 0, 0.95), (0.38, 0.38, 0.30), "matte", 0xb3854a)
-    k.box((0.52, 0, 0.88), (0.10, 0.22, 0.20), "headlamp", HEAD)
-    k.box((-1.02, 0, 0.72), (0.05, 0.20, 0.12), "taillamp", TAIL)
-    k.box((0.42, 0, 0.55), (0.08, 0.18, 0.75), "metal", STEEL, turn=(0, -0.45, 0))
-    k.box((-0.18, 0, 1.13), (0.27, 0.40, 0.62), "matte", mix(JACKET, 0xe8a21e, 0.45), turn=(0, 0.25, 0))
+    """60 to 90 triangles: the rider from above, both wheels, the crate and the lamps."""
+    h = Shell(lambda x, z: 0.0)
+    for x in (BACK[0], FRONT[0]):  # Wheels as two plates each, a little apart at the hub.
+        for s in (1, -1):
+            p = [(x + (R + 0.04) * math.cos(i / 6 * math.tau), 0.035 * s, R + (R + 0.04) * math.sin(i / 6 * math.tau)) for i in range(6)]
+            h.k.face(p if s < 0 else p[::-1], "matte", 0x222223)
+    # Engine and tank in one, the seat and the crate behind.
+    h.width = lambda x, z: 0.10
+    h.side([(-0.52, 0.30), (0.14, 0.27), (0.68, 0.36), (0.47, 0.80), (-0.52, 0.72)], "metal", 0x54585b)
+    h.side([(-0.95, 0.68), (-0.10, 0.68), (-0.10, 0.82), (-0.95, 0.82)], "matte", 0x1c1b1b)
+    h.lid(-0.10, 0.46, 0.27, 0.74, 0.95, "body", 0xffffff, top=(0.8, 0.7))
+    h.lid(-1.02, -0.63, 0.38, 0.74, 1.10, "matte", 0xb3854a, open=((1, 0),))
+    # Rider: legs, body, arms and helmet.
     for s in (1, -1):
-        k.box((-0.02, 0.19 * s, 0.60), (0.40, 0.12, 0.50), "matte", JEANS)
-        k.box((0.10, 0.29 * s, 1.18), (0.42, 0.09, 0.10), "matte", JACKET, turn=(0, 0.55, 0))
-    k.box((0, 0, 1.60), (0.27, 0.26, 0.28), "body", 0xffffff, top=(0.75, 0.75))
-    bend(k, spread)
-    return finish(k, 0.2).occlude(0.4, reach=0.4)
+        h.width = lambda x, z: 0.19
+        h.side([(-0.30, 0.90), (0.17, 0.80), (0.10, 0.60), (-0.16, 0.30), (-0.34, 0.74)], "matte", JEANS, sides=(s,))
+        h.k.face([(p[0], p[1] * s, p[2]) for p in ((-0.12, 0.17, 1.38), (0.02, 0.36, 1.14), (0.28, 0.36, 1.05), (0.28, 0.27, 1.03))[:: -s]], "matte", JACKET)
+    k = Kit().loft([[(x + 0.12 * a, 0.19 * b * w, z) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))] for x, z, w in ((-0.29, 0.78, 0.9), (-0.13, 1.30, 1.05), (-0.07, 1.46, 0.6))], "matte", 0xd09a2a)
+    k.bm.normal_update()
+    bmesh.ops.delete(k.bm, geom=[f for f in k.bm.faces if abs(f.normal.z) > 0.9], context="FACES")
+    h.k.join(k)
+    h.lid(-0.14, 0.13, 0.26, 1.47, 1.74, "body", 0xffffff, top=(0.75, 0.75))
+    h.end(0.145, [(-0.10, 1.56), (0.10, 1.56), (0.09, 1.68), (-0.09, 1.68)], "glass", 0x15191c)
+    h.end(0.56, [(-0.12, 0.80), (0.12, 0.80), (0.12, 1.02), (-0.12, 1.02)], "headlamp", HEAD)
+    h.end(-1.035, [(-0.12, 0.68), (0.12, 0.68), (0.12, 0.82), (-0.12, 0.82)], "taillamp", TAIL)
+    for s, ind in ((1, "indicatorleft"), (-1, "indicatorright")):
+        h.k.face([(0.55, 0.12 * s, 0.82), (0.55, 0.26 * s, 0.90), (0.55, 0.12 * s, 0.98)][:: s], ind, AMBER)
+        h.k.face([(-1.03, 0.12 * s, 0.68), (-1.03, 0.26 * s, 0.75), (-1.03, 0.12 * s, 0.82)][:: -s], ind, AMBER)
+    bend(h.k, spread)
+    return h.done(0.4)
 
 
 if __name__ == "__main__":

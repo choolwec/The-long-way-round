@@ -169,7 +169,7 @@ pub fn open_device(window: &Arc<Window>, vsync: bool, timing: bool) -> Result<Ge
         let o = RequestAdapterOptions { power_preference: PowerPreference::HighPerformance, compatible_surface: Some(&surface), ..Default::default() };
         let ad = pollster::block_on(i.request_adapter(&o)).map_err(|e| said.push(e.to_string())).ok()?;
         let limits = Limits { max_buffer_size: ad.limits().max_buffer_size, ..Limits::default() }.using_resolution(ad.limits());
-        let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_features: if timing { ad.features() & Features::TIMESTAMP_QUERY } else { Features::empty() }, required_limits: limits, ..Default::default() })).map_err(|e| said.push(e.to_string())).ok()?;
+        let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_features: ad.features() & if timing { Features::RG11B10UFLOAT_RENDERABLE | Features::TIMESTAMP_QUERY } else { Features::RG11B10UFLOAT_RENDERABLE }, required_limits: limits, ..Default::default() })).map_err(|e| said.push(e.to_string())).ok()?;
         Some((surface, ad, dev, queue))
     });
     let (surface, ad, dev, queue) = found.ok_or_else(|| format!("No graphics card that can run the game was found. Updating the graphics driver usually helps.\n\n{}", said.join("\n")))?;

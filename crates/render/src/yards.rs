@@ -1,9 +1,11 @@
 //! What fills the land between buildings: parks, pitches, car parks, yards and farms.
 //! All of it is scenery, and the same map always gets the same yards.
 use std::sync::Arc;
+use crate::assets::{self, Placed};
 use crate::ground::Ground;
 use crate::houses::*;
 use crate::mesh::rgb;
+use crate::models::Inst;
 use crate::roads::TreeSpot;
 use lwr_core::geom::Obb;
 use lwr_core::grid::Aabb;
@@ -118,14 +120,25 @@ pub type Plots = Vec<Option<Arc<Yard>>>;
 pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: &[Aabb]) -> Vec<Arc<Yard>> {
     let n = (2.0 * HALF / STEP) as usize;
     let first = plots.is_empty();
-    plots.resize(n * n, None);
+    // First the plots, then what lies round the buildings of each square.
+    plots.resize(2 * n * n, None);
     // A plot looks for a road up to 90 m away.
     let stale = |k: usize| {
         let mid = (vec2((k % n) as f32, (k / n) as f32) + Vec2::splat(0.5)) * STEP - Vec2::splat(HALF);
         first || dirty.iter().any(|b| b.grow(130.0).contains(mid))
     };
-    plots.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = one(w, g, ground, k, n).map(Arc::new));
-    let mut v = plots.clone();
+    let mut homes: Vec<Vec<BuildingId>> = vec![vec![]; n * n];
+    let detail = assets::prop("yard_path").is_some();
+    if detail {
+        for (k, b) in w.buildings.iter() {
+            let q = ((b.obb.c + Vec2::splat(HALF)) / STEP).clamp(Vec2::ZERO, Vec2::splat(n as f32 - 1.0));
+            homes[q.y as usize * n + q.x as usize].push(k);
+        }
+    }
+    let (first, second) = plots.split_at_mut(n * n);
+    first.par_iter_mut().enumerate().filter(|(k, _)| stale(*k)).for_each(|(k, p)| *p = one(w, g, ground, k, n).map(Arc::new));
+    second.par_iter_mut().enumerate().filter(|(k, _)| detail && stale(*k)).for_each(|(k, p)| *p = around(w, g, ground, k, n, &homes[k]).map(Arc::new));
+    let mut v = plots[..n * n].to_vec();
     // A large yard may lean over into the next squares: the first one keeps the ground.
     for k in 0..n * n {
         let Some(o) = v[k].as_ref().map(|y| Obb { half: y.obb.half + 0.6, ..y.obb }) else { continue };
@@ -138,7 +151,24 @@ pub fn all(w: &World, g: &LaneGraph, ground: &Ground, plots: &mut Plots, dirty: 
             v[k] = None;
         }
     }
-    v.into_iter().flatten().collect()
+    // Yards push away the small things that would stand in them.
+    let near = |k: usize| {
+        let (i, j) = ((k % n) as i32, (k / n) as i32);
+        let v = &v;
+        (-2..=2).flat_map(move |b| (-2..=2).map(move |a| (i + a, j + b))).filter(move |(x, y)| (0..n as i32).contains(x) && (0..n as i32).contains(y)).filter_map(move |(x, y)| v[y as usize * n + x as usize].as_deref())
+    };
+    let small: Vec<Arc<Yard>> = plots[n * n..].par_iter().enumerate().filter_map(|(k, p)| {
+        let p = p.as_ref()?;
+        let kept: Vec<Obb> = near(k).map(|y| y.obb).collect();
+        let free = |x: Vec3, room: f32| !kept.iter().any(|o| o.distance(x.truncate()) < room);
+        let mut y = Yard { at: p.at, obb: p.obb, parts: Parts { props: p.parts.props.iter().filter(|q| free(q.inst.pos.into(), 1.7)).copied().collect(), ..Default::default() }, bays: p.bays.clone(), spots: vec![], trees: p.trees.clone() };
+        y.bays.retain(|b| free(b.0, 3.0));
+        y.trees.retain(|t| free(t.pos, 2.0));
+        // The renderer tells yards apart by their place and size.
+        y.obb.half = vec2(0.01 + y.parts.props.len() as f32 * 1e-4, 0.01);
+        (y.parts.props.len() + y.bays.len() + y.trees.len() > 0).then(|| Arc::new(y))
+    }).collect();
+    v.into_iter().flatten().chain(small).collect()
 }
 
 fn one(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize) -> Option<Yard> {
@@ -188,12 +218,231 @@ fn one(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize) -> Option<
             let o = Obb { c: at, dir, half };
             if let Some((lo, hi)) = fits(w, g, ground, &o) {
                 let mut y = Yard { at, obb: o, parts: Default::default(), bays: vec![], spots: vec![], trees: vec![] };
-                build(kind, &mut y, lo, hi, &mut r, c.level);
+                build(kind, &mut y, (lo, hi), &mut r, c.level, ground, turf(w, at));
                 return Some(y);
             }
         }
     }
     None
+}
+
+/// What people keep round their buildings, and what grows where nobody has built: only small things, and only as detailed props.
+fn around(w: &World, g: &LaneGraph, ground: &Ground, k: usize, n: usize, homes: &[BuildingId]) -> Option<Yard> {
+    let mid = (vec2((k % n) as f32, (k / n) as f32) + Vec2::splat(0.5)) * STEP - Vec2::splat(HALF);
+    let c = w.areas.cells[AreaMap::index(mid.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))];
+    let town = matches!(c.kind, AreaType::Residential | AreaType::Commercial);
+    if homes.is_empty() && !town {
+        return None;
+    }
+    let bb = Aabb::around(mid, STEP * 0.5 + 34.0);
+    let houses: Vec<Obb> = w.grid.query(&bb).iter().map(|b| w.buildings[*b].obb).collect();
+    let roads: Vec<_> = g.grid.query(&bb.grow(20.0)).into_iter().filter(|s| w.net.seg(*s).structure != Structure::Tunnel).filter_map(|s| g.seg(s).map(|q| (q, w.net.road(s).half()))).collect();
+    let mut y = Yard { at: mid, obb: Obb { c: mid, dir: Vec2::X, half: Vec2::splat(0.01) }, parts: Default::default(), bays: vec![], spots: vec![], trees: vec![] };
+    let mut used: Vec<(Vec2, f32)> = vec![];
+    let to_road = |p: Vec2| roads.iter().map(|(q, h)| q.centre.nearest(p).1 - h).fold(f32::MAX, f32::min);
+    let clear = |p: Vec2, room: f32| p.abs().max_element() < HALF - 8.0 && ground.sample(p) > 2.0 && !houses.iter().any(|b| b.distance(p) < room + 0.5) && to_road(p) > room + 1.6;
+    let turf = turf(w, mid);
+    let paved = c.kind == AreaType::Commercial;
+    let (tint, trod) = (paint(turf.lerp(vec3(0.36, 0.48, 0.18), 0.45)), paint(turf.lerp(vec3(0.71, 0.60, 0.44), 0.7)));
+    let Yard { parts, bays, trees, .. } = &mut y;
+    // Puts one thing down if there is room for it.
+    let put = |out: &mut Parts, used: &mut Vec<(Vec2, f32)>, name: &str, p: Vec2, dir: Vec2, room: f32, size: Vec3, c: [u8; 4]| {
+        if !clear(p, room) || used.iter().any(|(q, r)| q.distance(p) < r + room) {
+            return false;
+        }
+        used.push((p, room));
+        Frame { out, o: p.extend(ground.sample(p)), x: dir, seed: 0 }.prop(false, name, [0.0; 3], 0.0, size, c)
+    };
+    let path = |out: &mut Parts, p: Vec2, dir: Vec2| {
+        let (a, b) = (ground.sample(p - dir * 2.0), ground.sample(p + dir * 2.0));
+        laid(&mut Frame { out, o: p.extend(0.0), x: dir, seed: 0 }, false, "yard_path", Vec3::Z * ((a + b) * 0.5 + 0.02), 0.0, ((b - a) / 4.0).atan(), trod);
+    };
+    // A worn way from one place to another, as far as nothing stands on it.
+    let way = |out: &mut Parts, used: &mut Vec<(Vec2, f32)>, from: Vec2, to: Vec2, bend: f32| {
+        let n = ((to - from).length() / 3.7).round().max(1.0);
+        let at = |t: f32| from.lerp(to, t) + lwr_core::geom::left_of((to - from).normalize_or(Vec2::X)) * bend * (t * PI).sin();
+        let spots: Vec<(Vec2, Vec2)> = (0..n as i32).map(|k| (at((k as f32 + 0.5) / n), (at((k as f32 + 1.0) / n) - at(k as f32 / n)).normalize_or(Vec2::X))).collect();
+        if spots.iter().any(|(p, _)| houses.iter().any(|b| b.distance(*p) < 1.0) || to_road(*p) < 0.4 || used.iter().any(|(u, r)| *r > 0.8 && u.distance(*p) < r + 0.6)) {
+            return false;
+        }
+        for (p, d) in spots {
+            used.push((p, 0.6));
+            path(out, p, d);
+        }
+        true
+    };
+    for b in homes.iter().map(|b| &w.buildings[*b]).filter(|b| b.site.is_none()) {
+        let mut r = Rng::new(b.seed ^ 0x6a2d);
+        let x = if b.left { -lwr_core::geom::left_of(b.obb.dir) } else { lwr_core::geom::left_of(b.obb.dir) };
+        let side = lwr_core::geom::left_of(x);
+        let (d, h) = (b.obb.half.y, b.obb.half.x);
+        let at = |px: f32, py: f32| b.obb.c + x * px + side * py;
+        let s = if r.chance(0.5) { 1.0f32 } else { -1.0 };
+        let bloom = [0xd8456a, 0xe8b52f, 0x8a4fb0, 0xe86a2f, 0xf0ece0][r.below(5)];
+        // From the door to the road.
+        if b.style <= 2 && r.chance(0.8) {
+            let py = if b.style == 1 { h * 0.62 } else { h * 0.2 * s };
+            for i in 0..4 {
+                let p = at(d + 2.4 + i as f32 * 3.9, py);
+                if to_road(p) < 0.4 || houses.iter().any(|b| b.distance(p) < 1.0) {
+                    break;
+                }
+                used.push((p, 0.6));
+                path(parts, p, x);
+            }
+        }
+        let green = rgb([0x4f7a2c, 0x5a7a34, 0x446a2a, 0x6a8038][r.below(4)]);
+        match b.style {
+            // Small houses: swept earth, a cooking place, washing, and vegetables where there is water.
+            0 => {
+                // The back of the plot, and the lane that runs behind the row.
+                let n = ((h + 1.5) / 1.5) as i32;
+                if r.chance(0.5) {
+                    let name = ["yard_fence", "yard_hedge", "yard_low_wall"][r.weighted(&[2.0, 1.5, 1.0])];
+                    let c = if name == "yard_hedge" { paint(turf.lerp(vec3(0.36, 0.48, 0.18), 0.7)) } else { WHITE };
+                    for i in 0..n {
+                        put(parts, &mut used, name, at(-d - 6.4, (i as f32 - (n - 1) as f32 * 0.5) * 3.0), x, 1.4, Vec3::ONE, c);
+                    }
+                    if r.chance(0.6) {
+                        put(parts, &mut used, name, at(-d - 4.9, s * (n as f32 * 1.5)), side, 1.4, Vec3::ONE, c);
+                    }
+                }
+                let lane = ((h * 2.0 + 3.0) / 3.7).ceil();
+                way(parts, &mut used, at(-d - 8.4, -lane * 1.85), at(-d - 8.4, lane * 1.85), r.range(-0.7, 0.7));
+                let list = [("yard_washing", 2.4, 2.6), ("yard_woodpile", 1.3, 2.4), ("yard_crop", 2.1, 1.6), ("yard_verge", 2.0, 1.4), ("yard_tap", 1.6, 0.35)];
+                for (px, py) in [(-d - 3.0, s * h * 0.5), (r.range(-0.6, 0.6) * d, s * (h + 3.4)), (-d - 3.4, -s * h * 0.8)] {
+                    if !r.chance(0.72) {
+                        continue;
+                    }
+                    let (name, room, _) = list[r.weighted(&list.map(|x| x.2))];
+                    let turn = if px < -d { x } else { side * s };
+                    let c = if name == "yard_verge" { tint } else { green };
+                    let long = if name == "yard_crop" { vec3(0.5, 0.45, 1.0) } else { Vec3::ONE };
+                    put(parts, &mut used, name, at(px, py), turn, room, long, c);
+                }
+            }
+            // Houses with a garden: a hedge at the back, washing, flowers and a car beside the house.
+            1 => {
+                if r.chance(0.6) {
+                    let back = -d - 6.8;
+                    let wall = r.chance(0.35);
+                    let n = ((h + 2.6) / 2.25) as i32;
+                    for i in 0..n {
+                        put(parts, &mut used, if wall { "yard_low_wall" } else { "yard_hedge" }, at(back, (i as f32 - (n - 1) as f32 * 0.5) * 4.5), x, 1.5, vec3(1.0, 1.5, 1.0), green);
+                    }
+                }
+                let list = [("yard_washing", 2.4, 2.4), ("yard_crop", 2.1, 1.6), ("yard_verge", 2.2, 1.4), ("yard_shrub_bed", 1.9, 1.0), ("yard_bench", 1.0, 0.8)];
+                for (px, py) in [(-d - 3.0, s * h * 0.45), (-d - 3.0, -s * h * 0.6)] {
+                    if r.chance(0.75) {
+                        let (name, room, _) = list[r.weighted(&list.map(|x| x.2))];
+                        let c = if name == "yard_shrub_bed" { rgb(bloom) } else if name == "yard_verge" { tint } else { green };
+                        let size = if name == "yard_crop" { vec3(0.5, 0.45, 1.0) } else { Vec3::ONE };
+                        put(parts, &mut used, name, at(px, py), if name == "yard_bench" { -x } else { x }, room, size, c);
+                    }
+                }
+                let car = at(d * 0.3, -h - 2.6);
+                if r.chance(0.2) && clear(car, 1.2) && clear(car - x * 2.0, 1.2) {
+                    used.push((car, 2.4));
+                    bays.push((car.extend(ground.sample(car) + 0.02), x));
+                }
+            }
+            // Flats, shops and offices: hedges along the walls, benches, and cars behind.
+            _ => {
+                let flats = b.style == 2;
+                for (px, py, turn) in [(-d - 2.2, 0.0, x), (0.0, h + 2.2, side), (0.0, -h - 2.2, side)] {
+                    let long = if px == 0.0 { d } else { h };
+                    let n = (long / 2.9) as i32;
+                    let c = green;
+                    if !r.chance(0.6) {
+                        continue;
+                    }
+                    for i in 0..n {
+                        let t = (i as f32 - (n - 1) as f32 * 0.5) * 5.2;
+                        // A way through in the middle.
+                        if n > 3 && i == n / 2 {
+                            continue;
+                        }
+                        let p = if px == 0.0 { at(t, py) } else { at(px, t) };
+                        put(parts, &mut used, "yard_hedge", p, turn, 1.5, vec3(1.0, 1.7, 0.85), c);
+                    }
+                }
+                for i in 0..3 {
+                    let p = at(-d - 6.0, (i as f32 - 1.0) * 5.2 * s);
+                    if flats && i < 2 {
+                        put(parts, &mut used, "yard_washing", p, x, 2.4, Vec3::ONE, WHITE);
+                    } else if r.chance(0.3) {
+                        put(parts, &mut used, "yard_bench", p, -x, 1.0, Vec3::ONE, WHITE);
+                    } else {
+                        put(parts, &mut used, "yard_shrub_bed", p, x, 1.9, Vec3::ONE, rgb(bloom));
+                    }
+                }
+                let cars = r.chance(if flats { 0.18 } else { 0.07 });
+                for i in 0..4 {
+                    let p = at(-d - 9.5, (i as f32 - 1.5) * 2.7);
+                    if cars && r.chance(0.7) && clear(p, 2.0) && !used.iter().any(|(q, r)| q.distance(p) < r + 1.0) {
+                        used.push((p, 1.25));
+                        bays.push((p.extend(ground.sample(p) + 0.02), x));
+                    }
+                }
+            }
+        }
+    }
+    // Ways between neighbours that do not follow the road.
+    let mut r = Rng::new(hash2(w.seed ^ 0x51de, k as u64));
+    for b in homes.iter().map(|b| &w.buildings[*b]).filter(|b| b.style <= 2 && b.site.is_none()) {
+        let mut next: Vec<(f32, Vec2)> = houses.iter().map(|o| (o.c.distance(b.obb.c), o.c)).filter(|x| x.0 > 12.0 && x.0 < 52.0 && x.1.x > b.obb.c.x).collect();
+        next.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut made = 0;
+        for (long, c) in next.into_iter().take(12) {
+            let d = (c - b.obb.c) / long;
+            // From wall to wall.
+            let out = |o: Vec2, d: Vec2| houses.iter().find(|h| h.c == o).map_or(3.0, |h| (h.half.x / d.dot(h.dir).abs().max(1e-3)).min(h.half.y / d.dot(lwr_core::geom::left_of(h.dir)).abs().max(1e-3)));
+            let (from, to) = (b.obb.c + d * (out(b.obb.c, d) + 2.2), c - d * (out(c, d) + 2.2));
+            if (to - from).dot(d) > 7.0 && made < if b.style == 0 { 2 } else { 1 } && way(parts, &mut used, from, to, r.range(-0.12, 0.12) * long) {
+                made += 1;
+            }
+        }
+    }
+    // Vegetables where there is room for a few rows.
+    for _ in 0..if c.kind == AreaType::Residential { 3 } else { 0 } {
+        let p = mid + vec2(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * STEP;
+        let near = houses.iter().min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+        let dir = near.map_or(Vec2::X, |b| b.dir);
+        let side = lwr_core::geom::left_of(dir);
+        if r.chance(if c.level <= 1 { 0.7 } else { 0.3 }) && [-3.0f32, 3.0].iter().all(|t| clear(p + dir * *t, 3.6)) && !used.iter().any(|(q, r)| q.distance(p) < r + 6.2) {
+            used.push((p, 6.0));
+            let (a, b) = (ground.sample(p - dir * 6.0), ground.sample(p + dir * 6.0));
+            let mut f = Frame { out: parts, o: p.extend(0.0), x: dir, seed: 0 };
+            let green = rgb([0x4f7a2c, 0x5f8a34, 0x6f8f3a][r.below(3)]);
+            laid(&mut f, false, "yard_bed", Vec3::Z * ((a + b) * 0.5 + 0.04), 0.0, ((b - a) / 12.0).atan(), green);
+            for t in [-3.0f32, 3.0] {
+                let at = p + dir * t;
+                let name = ["yard_crop", "yard_maize"][(r.below(3) == 0) as usize];
+                Frame { out: parts, o: at.extend(ground.sample(at) + 0.08), x: side, seed: 0 }.prop(false, name, [0.0; 3], 0.0, vec3(0.9, 0.85, 1.0), green);
+            }
+        }
+    }
+    // The open ground between: shrubs, trees and a seat in the shade.
+    for _ in 0..if paved { 2 } else if town { 5 } else { 0 } {
+        let p = mid + vec2(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * STEP;
+        let dir = Vec2::from_angle(r.range(0.0, 6.28));
+        if paved {
+            // Beds and seats in a line, square to the nearest building.
+            let near = houses.iter().min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+            let dir = near.map_or(dir, |b| if r.chance(0.5) { b.dir } else { lwr_core::geom::left_of(b.dir) });
+            let bloom = rgb([0xd8456a, 0xe8b52f, 0x8a4fb0, 0xf0ece0][r.below(4)]);
+            for (name, t) in [("yard_shrub_bed", -3.4f32), ("yard_bench", 0.0), ("yard_shrub_bed", 3.4)] {
+                put(parts, &mut used, name, p + lwr_core::geom::left_of(dir) * t, dir, if t == 0.0 { 1.4 } else { 1.9 }, Vec3::ONE, bloom);
+            }
+        } else if !r.chance(0.04) {
+            put(parts, &mut used, "yard_verge", p, dir, 1.8, vec3(r.range(1.4, 2.1), r.range(0.4, 0.6), r.range(0.9, 1.5)), tint);
+        } else if clear(p, 2.6) && !used.iter().any(|(q, r)| q.distance(p) < r + 2.0) {
+            used.push((p, 1.0));
+            trees.push(TreeSpot { pos: p.extend(ground.sample(p) - 0.1), kind: [1, 1, 0, 2][r.below(4)], size: r.range(0.6, 1.0), seed: r.u64() });
+            put(parts, &mut used, "yard_bench", p + dir * 2.2, dir, 1.0, Vec3::ONE, WHITE);
+        }
+    }
+    Some(y)
 }
 
 /// Lowest and highest land under a free plot, or nothing if it is taken, wet or steep.
@@ -219,18 +468,72 @@ fn fits(w: &World, g: &LaneGraph, ground: &Ground, o: &Obb) -> Option<(f32, f32)
     (lo > 2.0 && hi - lo < 1.5).then_some((lo, hi))
 }
 
-fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
+/// Colour of the land, as `ground.rs` paints it, for props that go over into it.
+fn turf(w: &World, p: Vec2) -> Vec3 {
+    let j = vec2(rng::noise(5, p.x / 60.0, p.y / 60.0), rng::noise(6, p.x / 60.0, p.y / 60.0)) * 26.0;
+    let mut c = Vec3::ZERO;
+    for o in [vec2(-28.0, -28.0), vec2(28.0, -28.0), vec2(28.0, 28.0), vec2(-28.0, 28.0)] {
+        let q = (p + o + j).clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0));
+        let a = w.areas.cells[AreaMap::index(q)];
+        c += 0.25 * match a.kind {
+            AreaType::Residential if a.level <= 1 => vec3(0.57, 0.46, 0.32),
+            AreaType::Residential => vec3(0.41, 0.47, 0.25),
+            AreaType::Commercial => vec3(0.45, 0.45, 0.35),
+            AreaType::Industry => vec3(0.52, 0.47, 0.38),
+            AreaType::Escarpment => vec3(0.40, 0.45, 0.24),
+            AreaType::Water => vec3(0.45, 0.47, 0.28),
+            AreaType::Countryside => {
+                let f = Vec2::from_angle(0.35).rotate(q) / vec2(210.0, 130.0);
+                if rng::fbm(41, q.x / 700.0, q.y / 700.0, 2) > 0.02 {
+                    vec3(0.44, 0.45, 0.23)
+                } else {
+                    [vec3(0.34, 0.46, 0.18), vec3(0.67, 0.58, 0.32), vec3(0.53, 0.36, 0.25), vec3(0.40, 0.48, 0.21), vec3(0.72, 0.63, 0.38), vec3(0.56, 0.50, 0.28)][(hash3(9, f.x.floor() as i64 as u64, f.y.floor() as i64 as u64) % 6) as usize]
+                }
+            }
+        };
+    }
+    // The earth that shows through the grass.
+    c.lerp(vec3(0.60, 0.42, 0.29), 0.14) * (0.94 + 0.1 * rng::fbm(8, p.x / 230.0, p.y / 230.0, 2))
+}
+fn paint(c: Vec3) -> [u8; 4] {
+    let c = (c.clamp(Vec3::ZERO, Vec3::ONE) * 255.0).as_u8vec3();
+    [c.x, c.y, c.z, 255]
+}
+
+fn build(kind: Kind, y: &mut Yard, (lo, hi): (f32, f32), r: &mut Rng, level: u8, ground: &Ground, turf: Vec3) {
     let (a, b) = (y.obb.half.x, y.obb.half.y);
     let (o, x) = (y.obb.c, y.obb.dir);
     let side = lwr_core::geom::left_of(x);
     // Ground level of the plot, and how far a slab reaches down.
     let z = hi + 0.06;
     let deep = hi - lo + 0.5;
-    let world = move |px: f32, py: f32, pz: f32| (o + x * px + side * py).extend(z + pz);
+    // With detailed props, farmland has no slab: everything stands on the land itself.
+    let detail = assets::prop("yard_rim").is_some();
+    let open = detail && matches!(kind, Field | Plots | Solar);
+    let lie = |px: f32, py: f32| if open { ground.sample(o + x * px + side * py) - z } else { 0.0 };
+    let world = |px: f32, py: f32, pz: f32| (o + x * px + side * py).extend(z + pz + lie(px, py));
     let seed = r.u64();
     let Yard { parts, bays, spots, trees, .. } = y;
     let mut f = Frame { out: parts, o: o.extend(z), x, seed: seed as u32 };
-    let slab = |f: &mut Frame, style: u32, c: u32, c2: u32| f.put(false, Shape::Box, [0.0, 0.0, -deep], [a, b], deep, style, rgb(c), rgb(c2));
+    // Yards of trodden earth: weeds creep in, and the earth is that of the land around.
+    let worn = matches!(kind, Stalls | Playground | Chapel | Farm | WaterTower | Site | Heaps) || kind == Pitch && level <= 1;
+    let slab = |f: &mut Frame, style: u32, c: u32, c2: u32| {
+        if open {
+            return;
+        }
+        let mut c = rgb(c);
+        if detail {
+            let k = (seed >> 9 & 3) as f32;
+            let size = if k as u32 & 1 == 0 { vec3(a, b, 0.0) } else { vec3(b, a, 0.0) } / 10.0;
+            f.prop(worn, if worn { "yard_rim_worn" } else { "yard_rim" }, [0.0; 3], k * PI * 0.5, size + Vec3::Z * (hi - lo + 0.3).max(0.8), paint(turf));
+            if worn {
+                c = paint(vec3(c[0] as f32, c[1] as f32, c[2] as f32).lerp(turf * 255.0, 0.4) / 255.0);
+            }
+        }
+        // The bank of a worn yard has round corners.
+        let k = if detail && worn { 0.94 } else { 1.0 };
+        f.put(false, Shape::Box, [0.0, 0.0, -deep], [a * k, b * k], deep, style, c, rgb(c2))
+    };
     let mut tree = |px: f32, py: f32, kind: u8, r: &mut Rng| trees.push(TreeSpot { pos: world(px, py, -0.1), kind, size: r.range(0.75, 1.2), seed: r.u64() });
     let mut life = |px: f32, py: f32, l: Life, d: Vec2| spots.push(Spot { pos: world(px, py, 0.02), dir: d, life: l, size: vec2(a, b) });
     let any = |r: &mut Rng| Vec2::from_angle(r.range(0.0, 6.28));
@@ -252,8 +555,13 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     py += 2.6;
                 }
             }
-            f.plain(false, [a - 1.2, b - 1.4, 0.0], [0.9, 0.9], 2.4, 0xd8d2c4);
-            f.plain(true, [a - 1.2, b - 1.4, 2.4], [1.2, 1.2], 0.15, 0x2c5fa0);
+            for s in [1.0f32, -1.0] {
+                f.prop(false, "yard_twin_lamp", [0.0, s * b * 0.5, 0.0], 0.0, Vec3::ONE, WHITE);
+            }
+            if !f.prop(false, "yard_pay_machine", [a - 1.2, b - 1.4, 0.0], 0.0, Vec3::ONE, rgb(0x2c5fa0)) {
+                f.plain(false, [a - 1.2, b - 1.4, 0.0], [0.9, 0.9], 2.4, 0xd8d2c4);
+                f.plain(true, [a - 1.2, b - 1.4, 2.4], [1.2, 1.2], 0.15, 0x2c5fa0);
+            }
             f.plain(true, [a - 0.5, -b + 1.0, 0.0], [0.08, 0.08], 3.2, 0x7a8088);
             f.plain(true, [a - 0.5, -b + 1.0, 2.6], [0.06, 0.6], 1.1, 0x2c5fa0);
         }
@@ -261,7 +569,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, GARDEN, 0x4e6e32, 0xcdb58c);
             // A fountain, statue or bandstand in the middle.
             let middle = r.below(3);
-            let detail = f.prop(true, ["yard_fountain", "yard_bandstand", "yard_statue"][middle], [0.0; 3], 0.0, Vec3::ONE, WHITE);
+            let detail = f.prop(middle < 2, ["yard_fountain", "yard_bandstand", "yard_statue"][middle], [0.0; 3], 0.0, Vec3::ONE, WHITE);
             match middle {
                 _ if detail => full.push((0.0, 0.0, if middle == 2 { 1.9 } else { 3.6 })),
                 0 => {
@@ -361,7 +669,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             let c = BRIGHT[q.below(7)];
             let detail = f.prop(false, "yard_swing", [-4.4, -5.2, 0.0], 0.0, Vec3::ONE, rgb(c));
             if detail {
-                border(&mut f, a, b, "yard_low_fence", 1.0, rgb(0x3f8f62));
+                border(&mut f, a, b, "yard_low_fence", 1.0, rgb(0x3f8f62), lie);
                 for (name, px, py, turn, room) in [
                     ("yard_slide", 2.2, 5.6, 0.0, 1.6),
                     ("yard_climbing_frame", -4.6, 5.0, 0.4, 2.1),
@@ -434,12 +742,21 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
             let wall = rgb([0xeae4d6, 0xe0d2b4, 0xc98a62][r.below(3)]);
             let roof = rgb([0x8e4a35, 0x4f6f7a, 0x5d6a63][r.below(3)]);
-            f.put(false, Shape::Box, [-2.0, 0.0, 0.0], [8.5, 4.6], 5.2, 1, wall, roof);
-            f.put(false, Shape::Gable, [-2.0, 0.0, 5.2], [9.0, 5.0], 3.6, TILES, roof, wall);
-            f.put(false, Shape::Box, [8.0, 0.0, 0.0], [1.9, 1.9], 9.5, PLAIN, wall, wall);
-            f.put(false, Shape::Hip, [8.0, 0.0, 9.5], [2.1, 2.1], 4.2, TILES, roof, wall);
-            f.plain(true, [8.0, 0.0, 13.4], [0.1, 0.1], 1.8, 0xf2f2ee);
-            f.plain(true, [8.0, 0.0, 14.3], [0.1, 0.55], 0.2, 0xf2f2ee);
+            if f.prop(true, "yard_chapel", [0.0; 3], 0.0, Vec3::ONE, wall) {
+                // A path to the door, with benches and flowers beside it.
+                f.plain(false, [a - 1.0, 0.0, 0.0], [1.0, 1.4], 0.03, 0xc9bda6);
+                for s in [1.0f32, -1.0] {
+                    f.prop(false, "yard_bench", [a - 1.6, s * 4.6, 0.0], 0.0, Vec3::ONE, WHITE);
+                    f.prop(false, "yard_flower_bed", [a - 2.0, s * 6.9, 0.0], 0.0, vec3(0.8, 0.8, 0.9), rgb([0xd8456a, 0xe8b52f, 0x8a4fb0][q.below(3)]));
+                }
+            } else {
+                f.put(false, Shape::Box, [-2.0, 0.0, 0.0], [8.5, 4.6], 5.2, 1, wall, roof);
+                f.put(false, Shape::Gable, [-2.0, 0.0, 5.2], [9.0, 5.0], 3.6, TILES, roof, wall);
+                f.put(false, Shape::Box, [8.0, 0.0, 0.0], [1.9, 1.9], 9.5, PLAIN, wall, wall);
+                f.put(false, Shape::Hip, [8.0, 0.0, 9.5], [2.1, 2.1], 4.2, TILES, roof, wall);
+                f.plain(true, [8.0, 0.0, 13.4], [0.1, 0.1], 1.8, 0xf2f2ee);
+                f.plain(true, [8.0, 0.0, 14.3], [0.1, 0.55], 0.2, 0xf2f2ee);
+            }
             tree(a * 0.7, b * 0.85, 1, r);
             tree(-a * 0.8, -b * 0.85, 1, r);
             for _ in 0..r.int(2, 7) {
@@ -449,24 +766,32 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Plots => {
             slab(&mut f, CROPS, 0x6a4a34, 0x3a5422);
-            if !border(&mut f, a, b, "yard_fence", 0.85, WHITE) {
+            if !border(&mut f, a, b, "yard_fence", 0.85, WHITE, lie) {
                 fence(&mut f, a, b, 0x8a6a48, 0.8);
             }
-            if f.prop(false, "yard_shed", [-a * 0.8, b * 0.8, 0.0], 0.0, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
+            if f.prop(false, "yard_shed", [-a * 0.8, b * 0.8, lie(-a * 0.8, b * 0.8)], 0.0, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
                 full.push((-a * 0.8, b * 0.8, 1.7));
-                f.prop(false, "yard_scarecrow", [a * q.range(0.1, 0.5), b * q.range(-0.4, 0.3), 0.0], q.range(-0.8, 0.8), Vec3::ONE, rgb(BRIGHT[q.below(7)]));
+                let (px, py) = (a * q.range(0.1, 0.5), b * q.range(-0.4, 0.3));
+                f.prop(false, "yard_scarecrow", [px, py, lie(px, py)], q.range(-0.8, 0.8), Vec3::ONE, rgb(BRIGHT[q.below(7)]));
             } else {
                 f.put(true, Shape::Box, [-a * 0.8, b * 0.8, 0.0], [1.2, 1.3], 2.0, SHEET, rgb(0x8a8f92), rgb(0x8a8f92));
             }
             // A bed of each kind: greens, maize, beans.
             let (n, m) = (rows(a - 0.6), ((b * 2.0 - 1.4) / 3.0) as i32);
+            for i in 0..if open { n } else { 0 } {
+                let px = (i as f32 - (n - 1) as f32 * 0.5) * ROWS;
+                beds(&mut f, px, -b + 1.0 + q.range(0.0, 0.8), if px > -a + 5.2 { b - 1.0 - q.range(0.0, 0.8) } else { b - 5.0 }, rgb(0x587a2e), lie);
+            }
             for j in 0..m {
                 let name = ["yard_crop", "yard_maize", "yard_crop", "yard_sunflower"][q.weighted(&[3.0, 2.0, 2.0, 0.6])];
                 let c = rgb([0x4f7a2c, 0x5f8a34, 0x6f8f3a, 0x3f6a34][q.below(4)]);
                 for i in 0..n {
                     let (px, py) = ((i as f32 - (n - 1) as f32 * 0.5) * ROWS, (j as f32 - (m - 1) as f32 * 0.5) * 3.0);
                     if px > -a + 5.2 || py < b - 5.5 {
-                        crop(&mut f, name, px, py, 0.5, c);
+                        // Beds with trodden earth between them.
+                        let (px, py) = (px + q.range(-0.2, 0.2), py + q.range(-0.15, 0.15));
+                        let z = lie(px, py) + 0.1;
+                        crop(&mut f, name, px, py, z, 0.4, c);
                     }
                 }
             }
@@ -479,10 +804,13 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, PLOT, 0xb08e66, 0xb08e66);
             for i in 0..3 {
                 for j in 0..4 {
+                    let (px, py) = ((i as f32 - 1.0) * a * 0.64, (j as f32 - 1.5) * b * 0.5);
                     if r.chance(0.2) {
+                        if q.chance(0.7) {
+                            f.prop(false, "yard_handcart", [px, py, 0.0], q.range(0.0, 6.28), Vec3::ONE, rgb(BRIGHT[q.below(7)]));
+                        }
                         continue;
                     }
-                    let (px, py) = ((i as f32 - 1.0) * a * 0.64, (j as f32 - 1.5) * b * 0.5);
                     let c = BRIGHT[r.below(7)];
                     let shade = r.chance(0.5);
                     let name = if shade { "yard_stall_mat" } else { ["yard_stall", "yard_stall_cloth", "yard_stall_pots"][q.weighted(&[2.0, 1.0, 1.0])] };
@@ -511,11 +839,17 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Pool => {
             slab(&mut f, PLOT, 0xcfc4ae, 0xcfc4ae);
-            f.put(false, Shape::Box, [0.0, 0.0, 0.0], [3.0, 4.6], 0.05, POOL, rgb(0x3fa3bf), rgb(0x3fa3bf));
-            for k in 0..3 {
-                f.plain(true, [4.6, -3.0 + k as f32 * 3.0, 0.0], [0.95, 0.35], 0.35, 0xf0ece0);
+            let c = BRIGHT[r.below(7)];
+            if !f.prop(false, "yard_pool", [-0.6, 0.6, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                f.put(false, Shape::Box, [0.0, 0.0, 0.0], [3.0, 4.6], 0.05, POOL, rgb(0x3fa3bf), rgb(0x3fa3bf));
             }
-            umbrella(&mut f, 4.6, -1.5, BRIGHT[r.below(7)]);
+            let sets = [-1.6f32, 2.8].iter().all(|y| f.prop(false, "yard_pool_set", [4.6, *y, 0.0], PI, Vec3::ONE, rgb(c)));
+            if !sets {
+                for k in 0..3 {
+                    f.plain(true, [4.6, -3.0 + k as f32 * 3.0, 0.0], [0.95, 0.35], 0.35, 0xf0ece0);
+                }
+            }
+            umbrella(&mut f, if sets { 5.3 } else { 4.6 }, if sets { 0.6 } else { -1.5 }, c);
             wall(&mut f, a, b, 0xd6c9b0, 1.7);
             tree(-a * 0.8, b * 0.8, 2, r);
             tree(-a * 0.8, -b * 0.8, 2, r);
@@ -542,10 +876,12 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             // The gantry that moves them.
             let c = rgb(0xe0a21f);
-            for s in [1.0f32, -1.0] {
-                f.put(false, Shape::Box, [s * 10.8, 7.8, 0.0], [0.4, 0.5], 13.0, SHEET, c, c);
+            if !f.prop(true, "yard_gantry", [0.0, 7.8, 0.0], q.below(2) as f32 * PI, Vec3::ONE, WHITE) {
+                for s in [1.0f32, -1.0] {
+                    f.put(false, Shape::Box, [s * 10.8, 7.8, 0.0], [0.4, 0.5], 13.0, SHEET, c, c);
+                }
+                f.put(false, Shape::Box, [0.0, 7.8, 13.0], [11.4, 0.7], 1.1, SHEET, c, c);
             }
-            f.put(false, Shape::Box, [0.0, 7.8, 13.0], [11.4, 0.7], 1.1, SHEET, c, c);
         }
         Tanks => {
             slab(&mut f, PLOT, 0x9a948a, 0x9a948a);
@@ -572,7 +908,12 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     life(1.0, py, Life::Truck, if r.chance(0.8) { x } else { -x });
                 }
             }
-            f.plain(false, [-a + 2.2, b - 3.0, 0.0], [1.8, 2.4], 3.0, 0xd0c8b4);
+            if f.prop(false, "yard_hut", [-a + 2.2, b - 3.0, 0.0], 0.0, Vec3::ONE, rgb(BRIGHT[q.below(7)])) {
+                f.prop(false, "yard_pallets", [-a + 1.6, b - 7.6, 0.0], 0.0, Vec3::ONE, WHITE);
+                f.prop(true, "yard_floodlight", [-a + 0.6, 0.0, 0.0], 0.0, vec3(1.0, 1.0, 0.8), WHITE);
+            } else {
+                f.plain(false, [-a + 2.2, b - 3.0, 0.0], [1.8, 2.4], 3.0, 0xd0c8b4);
+            }
             for _ in 0..r.int(1, 4) {
                 let (py, d) = (r.range(-b, b) * 0.8, any(r));
                 life(a * 0.8, py, Life::Stand, d);
@@ -590,7 +931,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     if (i, j) == (dig, 1) && f.prop(false, "yard_excavator", [px, py - 0.4, 0.0], PI * 0.5, Vec3::ONE, WHITE) {
                         continue;
                     }
-                    if f.prop(true, "yard_heap", [px, py, 0.0], q.range(0.0, 6.28), vec3(s / 3.0, s / 3.0, s / 3.0), c) {
+                    if f.prop(false, "yard_heap", [px, py, 0.0], q.range(0.0, 6.28), vec3(s / 3.0, s / 3.0, s / 3.0), c) {
                         continue;
                     }
                     f.put(false, Shape::Hip, [(i as f32 - 0.5) * 9.6, (j as f32 - 1.0) * 8.6, 0.0], [s, s * 1.05], s * 0.75, THATCH, c, c);
@@ -606,13 +947,13 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Substation => {
             slab(&mut f, PLOT, 0xa8a298, 0xa8a298);
-            if !border(&mut f, a, b, "yard_mesh_fence", 1.0, WHITE) {
+            if !border(&mut f, a, b, "yard_mesh_fence", 1.0, WHITE, lie) {
                 fence(&mut f, a, b, 0x8a9094, 2.0);
             }
             for i in 0..2 {
                 for j in 0..3 {
                     let (px, py) = ((i as f32 - 0.5) * 7.0, (j as f32 - 1.0) * 6.0);
-                    if f.prop(true, "yard_transformer", [px, py, 0.0], if i == 0 { PI } else { 0.0 }, Vec3::ONE, WHITE) {
+                    if f.prop(false, "yard_transformer", [px, py, 0.0], if i == 0 { PI } else { 0.0 }, Vec3::ONE, WHITE) {
                         continue;
                     }
                     f.plain(false, [px, py, 0.0], [1.2, 1.5], 2.6, 0x7d8a86);
@@ -631,8 +972,10 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         Farm => {
             slab(&mut f, PLOT, 0xa88a5e, 0xa88a5e);
             let wall = rgb([0xe0d2b4, 0xd8b38c, 0xeae4d6][r.below(3)]);
-            f.put(false, Shape::Box, [6.0, -10.0, 0.0], [4.5, 7.0], 3.2, 1, wall, rgb(0x8e4a35));
-            f.put(false, Shape::Hip, [6.0, -10.0, 3.2], [5.4, 7.9], 2.6, TILES, rgb(0x8e4a35), wall);
+            if !f.prop(true, "yard_farmhouse", [6.0, -10.0, 0.0], 0.0, Vec3::ONE, wall) {
+                f.put(false, Shape::Box, [6.0, -10.0, 0.0], [4.5, 7.0], 3.2, 1, wall, rgb(0x8e4a35));
+                f.put(false, Shape::Hip, [6.0, -10.0, 3.2], [5.4, 7.9], 2.6, TILES, rgb(0x8e4a35), wall);
+            }
             let paint = [0xa8503a, 0x8f4a34, 0x5f7f86, 0x9a8a70][q.weighted(&[3.0, 2.0, 1.0, 1.0])];
             if !f.prop(true, "yard_barn", [-9.0, -9.0, 0.0], 0.0, Vec3::ONE, rgb(paint)) {
                 f.put(false, Shape::Box, [-9.0, -9.0, 0.0], [5.0, 8.0], 4.6, 6, rgb(0xa8503a), rgb(0xe8e2d4));
@@ -640,7 +983,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             // Between the barn and the kraal.
             for (name, px, py, turn) in [("yard_tractor", -1.0, -5.0, q.range(-0.5, 0.5)), ("yard_hay", -13.5, 9.5, 0.0), ("yard_windpump", -4.5, 14.0, q.range(-0.6, 0.6))] {
-                if f.prop(name == "yard_windpump", name, [px, py, 0.0], turn, Vec3::ONE, rgb([0xb8402c, 0x2f6a9a, 0x3f7f4a][q.below(3)])) {
+                if f.prop(false, name, [px, py, 0.0], turn, Vec3::ONE, rgb([0xb8402c, 0x2f6a9a, 0x3f7f4a][q.below(3)])) {
                     full.push((px, py, 2.2));
                 }
             }
@@ -654,7 +997,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             // The kraal.
             let c = rgb(0x7a5a3a);
             let pen = [vec2(1.0, 3.0), vec2(17.0, 3.0), vec2(17.0, 12.0), vec2(1.0, 12.0), vec2(1.0, 3.0)];
-            let fenced = pen.windows(2).all(|w| row(&mut f, "yard_fence", w[0], w[1], 1.0, WHITE));
+            let fenced = pen.windows(2).all(|w| row(&mut f, "yard_fence", w[0], w[1], 1.0, WHITE, lie));
             for (px, py, hx, hy) in [(9.0, 12.0, 8.0, 0.07), (9.0, 3.0, 8.0, 0.07), (1.0, 7.5, 0.07, 4.5), (17.0, 7.5, 0.07, 4.5)] {
                 for h in [0.45, 0.95] {
                     if !fenced {
@@ -677,18 +1020,46 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             let sort = r.below(4);
             let (soil, green) = [(0x6a4a34, 0x587a2e), (0x7a5a3a, 0xb0923a), (0x5f4632, 0x44702c), (0x74543a, 0x7f9040)][sort];
             slab(&mut f, CROPS, soil, green);
-            let (n, m) = (rows(a), ((b * 2.0 - 1.0) / 6.0) as i32);
-            for i in 0..n {
-                for j in 0..m {
-                    let (px, py) = ((i as f32 - (n - 1) as f32 * 0.5) * ROWS, (j as f32 - (m - 1) as f32 * 0.5) * 6.0);
-                    crop(&mut f, ["yard_maize", "yard_maize", "yard_crop", "yard_sunflower"][sort], px, py, 1.0, rgb(green));
+            let n = rows(a);
+            // Ripe maize is the colour of straw, and sunflowers have greener leaves than the field as a whole.
+            let leaf = [green, 0x9c8a5c, green, 0x56702e][sort];
+            // The rows are not all of one length, as the field follows its neighbours, a path or a stream.
+            let ends = [q.range(0.0, 0.1), q.range(0.0, 0.1), q.range(-0.25, 0.25), q.range(-0.25, 0.25)];
+            for i in 0..if open { n } else { 0 } {
+                let px = (i as f32 - (n - 1) as f32 * 0.5) * ROWS;
+                let t = (i as f32 + 0.5) / n as f32 * 2.0 - 1.0;
+                let mut end = |s: usize| b * (1.0 - (ends[s] + ends[s + 2] * t + 0.16 * t.powi(4) + q.range(0.0, 0.06)).clamp(0.0, 0.42));
+                let (from, to) = (-end(0), end(1));
+                beds(&mut f, px, from, to, rgb(leaf), lie);
+                let n = ((to - from) / 6.0).round();
+                for k in 0..n as i32 {
+                    let py = from + (to - from) * (k as f32 + 0.5) / n;
+                    crop(&mut f, ["yard_maize", "yard_maize", "yard_crop", "yard_sunflower"][sort], px, py, lie(px, py) + 0.1, (to - from) / n / 6.0, rgb(leaf));
+                }
+                // Rough grass where the tractor turns.
+                for (py, s) in [(from - 1.4, -1.0), (to + 1.4, 1.0)] {
+                    if q.chance(0.55) {
+                        f.prop(false, "yard_verge", [px, py + s * q.range(0.0, 0.6), lie(px, py)], PI * 0.5 + q.range(-0.2, 0.2), vec3(1.0, 1.0, q.range(0.8, 1.4)), paint(turf));
+                    }
+                }
+            }
+            for s in [1.0f32, -1.0] {
+                for k in 0..if open && q.chance(0.7) { (b / 3.0) as i32 } else { 0 } {
+                    let (px, py) = (s * (n as f32 * ROWS * 0.5 + 1.3), -b * 0.85 + k as f32 * 6.0);
+                    if py < b * 0.9 && q.chance(0.7) {
+                        f.prop(false, "yard_verge", [px, py, lie(px, py)], if s > 0.0 { 0.0 } else { PI } + q.range(-0.12, 0.12), vec3(1.0, 1.0, q.range(0.8, 1.6)), paint(turf));
+                    }
                 }
             }
             if r.chance(0.3) {
                 // A sprinkler boom on wheels.
-                f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
-                for k in 0..4 {
-                    f.plain(true, [0.0, (k as f32 - 1.5) * b * 0.6, 0.0], [0.5, 0.08], 2.6, 0xc4c8ca);
+                let n = (b * 0.19).round().max(1.0);
+                let long = b * 1.9 / n;
+                if !(0..n as i32).all(|k| f.prop(false, "yard_pivot", [0.0, (k as f32 - (n - 1.0) * 0.5) * long, lie(0.0, (k as f32 - (n - 1.0) * 0.5) * long)], 0.0, vec3(1.0, long / 10.0, 1.0), WHITE)) {
+                    f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
+                    for k in 0..4 {
+                        f.plain(true, [0.0, (k as f32 - 1.5) * b * 0.6, 0.0], [0.5, 0.08], 2.6, 0xc4c8ca);
+                    }
                 }
             }
             for _ in 0..r.int(0, 4) {
@@ -698,20 +1069,29 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Solar => {
             slab(&mut f, PLOT, 0x9a8f66, 0x9a8f66);
-            fence(&mut f, a, b, 0x8a9094, 1.6);
+            if !border(&mut f, a, b, "yard_mesh_fence", 0.8, WHITE, lie) {
+                fence(&mut f, a, b, 0x8a9094, 1.6);
+            }
             for i in 0..6 {
                 let px = -a + 3.0 + i as f32 * 5.6;
+                let n = ((b * 1.8) / 5.0) as i32;
+                if (0..n).all(|k| px > a - 1.6 || f.prop(false, "yard_solar_panel", [px, (k as f32 - (n - 1) as f32 * 0.5) * 5.0, lie(px, (k as f32 - (n - 1) as f32 * 0.5) * 5.0)], 0.0, Vec3::ONE, WHITE)) {
+                    continue;
+                }
                 f.put(false, Shape::Box, [px, 0.0, 1.1], [1.4, b * 0.9], 0.12, COURT, rgb(0x1a2c4a), rgb(0x3c5878));
                 f.plain(true, [px, 0.0, 0.0], [0.1, b * 0.85], 1.1, 0x9aa0a4);
             }
         }
         WaterTower => {
             slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
-            for (px, py) in [(1.5, 1.5), (1.5, -1.5), (-1.5, 1.5), (-1.5, -1.5)] {
-                f.plain(false, [px, py, 0.0], [0.13, 0.13], 7.0, 0x8a9094);
+            let c = [0x3f7f5a, 0x4a7f9a, 0xc9ccc4, 0x8a5a44][q.weighted(&[3.0, 2.0, 2.0, 1.0])];
+            if !f.prop(true, "yard_water_tower", [0.0; 3], 0.0, Vec3::ONE, rgb(c)) {
+                for (px, py) in [(1.5, 1.5), (1.5, -1.5), (-1.5, 1.5), (-1.5, -1.5)] {
+                    f.plain(false, [px, py, 0.0], [0.13, 0.13], 7.0, 0x8a9094);
+                }
+                f.put(false, Shape::Drum, [0.0, 0.0, 7.0], [2.3, 2.3], 2.8, PLAIN, rgb(0x3f7f5a), rgb(0x3f7f5a));
+                f.plain(true, [2.8, 0.0, 0.0], [0.3, 0.8], 0.9, 0x9c9690);
             }
-            f.put(false, Shape::Drum, [0.0, 0.0, 7.0], [2.3, 2.3], 2.8, PLAIN, rgb(0x3f7f5a), rgb(0x3f7f5a));
-            f.plain(true, [2.8, 0.0, 0.0], [0.3, 0.8], 0.9, 0x9c9690);
             for _ in 0..r.int(2, 6) {
                 let py = r.range(-2.5, 2.5);
                 life(3.8, py, Life::Stand, -x);
@@ -719,11 +1099,15 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Mast => {
             slab(&mut f, PLOT, 0xa8a298, 0xa8a298);
-            fence(&mut f, a, b, 0x8a9094, 1.8);
-            for k in 0..6 {
-                f.plain(false, [0.0, 0.0, k as f32 * 6.0], [0.55 - k as f32 * 0.07, 0.55 - k as f32 * 0.07], 6.0, if k % 2 == 0 { 0xc8322b } else { 0xf0ece4 });
+            if !border(&mut f, a, b, "yard_mesh_fence", 0.9, WHITE, lie) {
+                fence(&mut f, a, b, 0x8a9094, 1.8);
             }
-            f.put(true, Shape::Drum, [0.7, 0.0, 27.0], [0.9, 0.9], 0.7, PLAIN, rgb(0xe4e6e6), rgb(0xe4e6e6));
+            if !f.prop(true, "yard_mast", [0.0; 3], 0.0, Vec3::ONE, WHITE) {
+                for k in 0..6 {
+                    f.plain(false, [0.0, 0.0, k as f32 * 6.0], [0.55 - k as f32 * 0.07, 0.55 - k as f32 * 0.07], 6.0, if k % 2 == 0 { 0xc8322b } else { 0xf0ece4 });
+                }
+                f.put(true, Shape::Drum, [0.7, 0.0, 27.0], [0.9, 0.9], 0.7, PLAIN, rgb(0xe4e6e6), rgb(0xe4e6e6));
+            }
         }
         Fuel => {
             slab(&mut f, PLOT, 0x7f7c76, 0x7f7c76);
@@ -745,9 +1129,11 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                 bays.push((world(5.0, s * 4.0, 0.02), side));
                 bays.push((world(0.2, s * 4.0, 0.02), side));
             }
-            f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
+            if !f.prop(true, "yard_fuel_shop", [-7.0, 0.0, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
+            }
             // The sign stands across the road, so that drivers see it.
-            if !f.prop(true, "yard_price_sign", [a - 1.0, b - 1.5, 0.0], PI * 0.5, Vec3::ONE, rgb(c)) {
+            if !f.prop(false, "yard_price_sign", [a - 1.0, b - 1.5, 0.0], PI * 0.5, Vec3::ONE, rgb(c)) {
                 f.plain(false, [a - 1.0, b - 1.5, 0.0], [0.2, 0.9], 6.5, 0xd8d8d4);
                 f.plain(false, [a - 1.0, b - 1.5, 4.4], [0.25, 1.3], 2.4, c);
             }
@@ -758,7 +1144,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
         }
         Courts => {
             slab(&mut f, COURT, 0x3f7f8a, 0xf2f2ee);
-            if !border(&mut f, a, b, "yard_mesh_fence", 1.3, WHITE) {
+            if !border(&mut f, a, b, "yard_mesh_fence", 1.3, WHITE, lie) {
                 fence(&mut f, a, b, 0x5f7a6a, 2.6);
             }
             let ball = q.below(3);
@@ -783,13 +1169,15 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, PLOT, 0xb09a78, 0xb09a78);
             // A billboard on legs.
             let c = BRIGHT[r.below(7)];
-            for s in [1.0f32, -1.0] {
-                f.plain(false, [a * 0.5, s * 2.6, 0.0], [0.15, 0.15], 4.0, 0x6a7076);
+            if !f.prop(true, ["yard_billboard", "yard_billboard_fruit"][q.below(2)], [a * 0.5, 0.0, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+                for s in [1.0f32, -1.0] {
+                    f.plain(false, [a * 0.5, s * 2.6, 0.0], [0.15, 0.15], 4.0, 0x6a7076);
+                }
+                f.plain(false, [a * 0.5, 0.0, 4.0], [0.2, 4.4], 3.4, 0xf0ece0);
+                f.plain(false, [a * 0.5 + 0.12, -1.6, 4.4], [0.14, 2.4], 2.6, c);
+                f.plain(true, [a * 0.5 + 0.12, 2.5, 5.6], [0.14, 1.3], 0.5, 0x3d3f45);
+                f.plain(true, [a * 0.5 + 0.12, 2.5, 4.7], [0.14, 1.3], 0.3, 0x3d3f45);
             }
-            f.plain(false, [a * 0.5, 0.0, 4.0], [0.2, 4.4], 3.4, 0xf0ece0);
-            f.plain(false, [a * 0.5 + 0.12, -1.6, 4.4], [0.14, 2.4], 2.6, c);
-            f.plain(true, [a * 0.5 + 0.12, 2.5, 5.6], [0.14, 1.3], 0.5, 0x3d3f45);
-            f.plain(true, [a * 0.5 + 0.12, 2.5, 4.7], [0.14, 1.3], 0.3, 0x3d3f45);
             tree(-a * 0.6, b * 0.6, 1, r);
         }
     }
@@ -807,38 +1195,52 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
     }
 }
 fn umbrella(f: &mut Frame, x: f32, y: f32, c: u32) {
-    if f.prop(true, "yard_umbrella", [x, y, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+    if f.prop(false, "yard_umbrella", [x, y, 0.0], 0.0, Vec3::ONE, rgb(c)) {
         return;
     }
     f.plain(true, [x, y, 0.0], [0.05, 0.05], 2.2, 0xd8d2c4);
     f.put(false, Shape::Hip, [x, y, 2.1], [1.5, 1.5], 0.65, SHEET, rgb(c), rgb(c));
 }
-/// Depth of a patch of crops: four of the rows that the ground shader draws.
-const ROWS: f32 = 4.0 * std::f32::consts::TAU / 4.4;
+/// Depth of a patch of crops: four rows.
+const ROWS: f32 = 5.71;
 /// How many patches of crops fit in a plot of this half-depth.
 fn rows(a: f32) -> i32 {
     (a * 2.0 / ROWS) as i32
 }
-/// Four rows of plants along y, moved a little to stand on the rows of the ground.
-fn crop(f: &mut Frame, name: &str, x: f32, y: f32, long: f32, c: [u8; 4]) {
-    let gap = ROWS / 4.0;
-    let first = x - 1.5 * gap;
-    let x = x + ((first / gap - 0.155).round() + 0.155) * gap - first;
-    f.prop(false, name, [x, y, 0.0], 0.0, vec3(1.0, long, 1.0), c);
+/// A flat prop laid along the slope of the land; `tilt` lifts the end it points to.
+fn laid(f: &mut Frame, always: bool, name: &str, at: Vec3, turn: f32, tilt: f32, c: [u8; 4]) {
+    if let Some(prop) = assets::prop(name) {
+        let pos = f.o + (f.x * at.x + lwr_core::geom::left_of(f.x) * at.y).extend(at.z);
+        let dir = f.x.rotate(Vec2::from_angle(turn));
+        f.out.props.push(Placed { prop, always, inst: Inst { pos: pos.to_array(), scale: 1.0, dir: dir.to_array(), pitch: tilt, flags: 0, col: c } });
+    }
+}
+/// Tilled soil for four rows along y, in lengths that follow the land.
+fn beds(f: &mut Frame, x: f32, from: f32, to: f32, c: [u8; 4], lie: impl Fn(f32, f32) -> f32) {
+    let n = ((to - from) / 12.0).ceil().max(2.0);
+    for k in 0..n as i32 {
+        let y = from + 6.0 + (to - from - 12.0) * k as f32 / (n - 1.0);
+        let (a, b) = (lie(x, y - 6.0), lie(x, y + 6.0));
+        laid(f, true, "yard_bed", vec3(x, y, (a + b) * 0.5 + 0.05), PI * 0.5, ((b - a) / 12.0).atan(), c);
+    }
+}
+/// Four rows of plants along y.
+fn crop(f: &mut Frame, name: &str, x: f32, y: f32, z: f32, long: f32, c: [u8; 4]) {
+    f.prop(false, name, [x, y, z], 0.0, vec3(1.0, long, 1.0), c);
 }
 /// A row of 3 m pieces of fence from one place to another, squeezed a little to fit.
-fn row(f: &mut Frame, name: &str, from: Vec2, to: Vec2, h: f32, c: [u8; 4]) -> bool {
+fn row(f: &mut Frame, name: &str, from: Vec2, to: Vec2, h: f32, c: [u8; 4], lie: impl Fn(f32, f32) -> f32) -> bool {
     let d = to - from;
     let n = (d.length() / 3.0).round().max(1.0);
     (0..n as i32).all(|k| {
         let p = from + d * ((k as f32 + 0.5) / n);
-        f.prop(false, name, [p.x, p.y, 0.0], d.to_angle() - PI * 0.5, vec3(1.0, d.length() / n / 3.0, h), c)
+        f.prop(false, name, [p.x, p.y, lie(p.x, p.y)], d.to_angle() - PI * 0.5, vec3(1.0, d.length() / n / 3.0, h), c)
     })
 }
 /// Fence round the plot, open at the front.
-fn border(f: &mut Frame, a: f32, b: f32, name: &str, h: f32, c: [u8; 4]) -> bool {
+fn border(f: &mut Frame, a: f32, b: f32, name: &str, h: f32, c: [u8; 4], lie: impl Fn(f32, f32) -> f32) -> bool {
     let p = [vec2(a, b * 0.2), vec2(a, b), vec2(-a, b), vec2(-a, -b), vec2(a, -b), vec2(a, -b * 0.2)];
-    p.windows(2).all(|w| row(f, name, w[0], w[1], h, c))
+    p.windows(2).all(|w| row(f, name, w[0], w[1], h, c, &lie))
 }
 /// Posts and two rails round the plot, open at the front.
 fn fence(f: &mut Frame, a: f32, b: f32, c: u32, h: f32) {

@@ -23,7 +23,14 @@ use wgpu::*;
 
 const CHUNK: f32 = 500.0;
 const CHUNKS: usize = 12;
+/// Holds the past pictures, which need the finer steps to blend cleanly.
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
+/// The picture kept from frame to frame. Ten bits a colour, which the shaders squeeze: half the traffic of `HDR`.
+const PAST: TextureFormat = TextureFormat::Rgb10a2Unorm;
+/// Cards that can draw to it get the scene in half the memory. Nothing reads its alpha.
+fn scene_format(d: &Device) -> TextureFormat {
+    if d.features().contains(Features::RG11B10UFLOAT_RENDERABLE) { TextureFormat::Rg11b10Ufloat } else { HDR }
+}
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,6 +88,7 @@ struct Globals {
     misc: Vec4,
     look: Vec4,
     fine: Vec4,
+    shade: [Vec4; 2],
 }
 
 /// The yards of one chunk, gathered.
@@ -139,8 +147,10 @@ struct Targets {
 
 struct Pipes {
     stat: RenderPipeline,
+    stat_far: RenderPipeline,
     inst: RenderPipeline,
     facade: RenderPipeline,
+    facade_far: RenderPipeline,
     sky: RenderPipeline,
     water: RenderPipeline,
     glow: RenderPipeline,
@@ -171,6 +181,8 @@ pub struct Renderer {
     pub counts: Counts,
     /// Times each pass, while speed is being measured.
     pub timer: Option<crate::timer::Timer>,
+    /// Triangles by model and level, when asked for.
+    pub tally: Option<std::sync::Mutex<std::collections::BTreeMap<(usize, usize), (u64, u64)>>>,
     /// Draws this variant of everything, for looking at models one by one.
     pub only: Option<usize>,
     pipes: Pipes,
@@ -199,7 +211,8 @@ pub struct Renderer {
     // Standing things.
     chunks: Vec<Chunk>,
     ground: Option<Ground>,
-    tiles: Vec<(Bag, Vec3, Vec3, u64)>,
+    /// Shape, box, and keys of its contents and of the fields around it.
+    tiles: Vec<(Bag, Vec3, Vec3, u64, u64)>,
     tile_ix: Vec<Bag>,
     apron: [Bag; 2],
     water: [Bag; 2],
@@ -233,6 +246,8 @@ struct Fitted {
     homes: std::collections::HashMap<BuildingId, (u64, Aabb)>,
     cells: Vec<lwr_world::Cell>,
     plots: crate::yards::Plots,
+    /// Ground taken by yards at the last call.
+    taken: std::collections::HashMap<u64, Aabb>,
 }
 impl Fitted {
     /// Boxes around everything that is new, gone or different since the last call.
@@ -380,13 +395,15 @@ impl Renderer {
         let through = Some((false, Always, 0));
         let cast = Some((true, LessEqual, 1));
         let alpha = Some(BlendState::ALPHA_BLENDING);
-        let hdr = Some(HDR);
+        let hdr = Some(scene_format(d));
         let lane_b = [buffers(16, VertexStepMode::Vertex, &lane_a)];
         let line_b = [buffers(16, VertexStepMode::Vertex, &line_a)];
         let pipes = Pipes {
             stat: pipe(&l_scene, &m_scene, "vs_static", Some("fs"), std::slice::from_ref(&vert), hdr, None, solid, back),
-            inst: pipe(&l_scene, &m_scene, "vs_inst", Some("fs"), &[vert.clone(), inst.clone()], hdr, None, solid, back),
+            stat_far: pipe(&l_scene, &m_scene, "vs_static", Some("fs_far"), std::slice::from_ref(&vert), hdr, None, solid, back),
+            inst: pipe(&l_scene, &m_scene, "vs_inst", Some("fs_thing"), &[vert.clone(), inst.clone()], hdr, None, solid, back),
             facade: pipe(&l_scene, &m_facade, "vs", Some("fs"), &[vert.clone(), part.clone()], hdr, None, solid, back),
+            facade_far: pipe(&l_scene, &m_facade, "vs", Some("fs_far"), &[vert.clone(), part.clone()], hdr, None, solid, back),
             sky: pipe(&l_scene, &m_extra, "vs_sky", Some("fs_sky"), &[], hdr, None, test, None),
             water: pipe(&l_scene, &m_extra, "vs_water", Some("fs_water"), &[buffers(12, VertexStepMode::Vertex, &water_a)], hdr, alpha, solid, None),
             glow: pipe(&l_scene, &m_extra, "vs_glow", Some("fs_glow"), &[buffers(32, VertexStepMode::Instance, &glow_a)], hdr, Some(add), test, None),
@@ -400,7 +417,7 @@ impl Renderer {
             sh_facade: pipe(&l_shadow, &m_sh_facade, "vs", None, &[vert, part], None, None, cast, None),
             ao: pipe(&l_post, &m_post, "vs_full", Some("fs_ao"), &[], Some(TextureFormat::R8Unorm), None, None, None),
             shade: pipe(&l_post, &m_post, "vs_full", Some("fs_shade"), &[], hdr, Some(mul), None, None),
-            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], hdr, None, None, None),
+            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], Some(PAST), None, None, None),
             last: pipe(&l_post, &m_post, "vs_full", Some("fs_final"), &[], Some(out), None, None, None),
         };
         let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
@@ -417,7 +434,7 @@ impl Renderer {
         let tile_ix = Ground::indices().iter().map(|i| fixed(d, &queue, BufferUsages::INDEX, i)).collect();
         let (apron, water) = (pair(), pair());
         let (insts, glows, lines) = (Bag::new(d, v, 1 << 16), Bag::new(d, v, 1 << 14), Bag::new(d, v, 1 << 14));
-        Self { pipes, globals, bind0, layout0, noise, grit, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), timer: None, only: None, device, queue }
+        Self { pipes, globals, bind0, layout0, noise, grit, wrap, clampy, cmp, zone_tex, lane_col, shadow_views, shadow_bind, shadow_layout, shadow_pick, shadow_size: 2048, post_layout, targets: None, flip: 0, fresh: true, frame: 0, prev: Mat4::IDENTITY, far_shadow: None, chunks: vec![], ground: None, tiles: vec![], tile_ix, apron, water, wild: vec![], fitted: Default::default(), shapes, models, insts, glows, lines, zone_px: vec![], quality: Quality::default(), counts: Default::default(), timer: None, tally: None, only: None, device, queue }
     }
     #[allow(clippy::too_many_arguments)]
     fn shared(d: &Device, l: &BindGroupLayout, g: &Buffer, noise: [&TextureView; 2], wrap: &Sampler, clampy: &Sampler, zones: &Texture, lanes: &Bag) -> BindGroup {
@@ -452,10 +469,10 @@ impl Renderer {
             return;
         }
         let d = &self.device;
-        let scene = target(d, size.0, size.1, HDR);
+        let scene = target(d, size.0, size.1, scene_format(d));
         let depth = target(d, size.0, size.1, DEPTH);
         let ao = target(d, size.0 / 2, size.1 / 2, TextureFormat::R8Unorm);
-        let history = [target(d, w, h, HDR), target(d, w, h, HDR)];
+        let history = [target(d, w, h, PAST), target(d, w, h, PAST)];
         let bind = |a: &TextureView, c: &TextureView| d.create_bind_group(&BindGroupDescriptor { label: None, layout: &self.post_layout, entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureView(a) }, BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&depth) }, BindGroupEntry { binding: 2, resource: BindingResource::TextureView(c) }] });
         self.targets = Some(Targets {
             ao_bind: bind(&self.noise, &self.noise),
@@ -572,33 +589,6 @@ impl Renderer {
         // Land follows the roads.
         if roads_changed {
             let ground = Ground::new(w, g);
-            let near: Vec<bool> = (0..ground::TILES * ground::TILES).map(|k| first || dirty.iter().any(|b| b.grow(70.0).overlaps(&Ground::tile_box(k)))).collect();
-            let tiles: Vec<Option<(Vec<Vert>, u64)>> = (0..ground::TILES * ground::TILES)
-                .into_par_iter()
-                .map(|k| {
-                    if !near[k] {
-                        return None;
-                    }
-                    let v = ground.tile(w, k % ground::TILES, k / ground::TILES);
-                    let mut h = std::collections::hash_map::DefaultHasher::new();
-                    bytemuck::cast_slice::<Vert, u8>(&v).hash(&mut h);
-                    let key = h.finish();
-                    Some((v, key))
-                })
-                .collect();
-            for (k, t) in tiles.into_iter().enumerate() {
-                let Some((t, key)) = t else { continue };
-                if self.tiles.get(k).is_some_and(|x| x.3 == key) {
-                    continue;
-                }
-                let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-                t.iter().for_each(|x| (lo, hi) = (lo.min(x.pos.into()), hi.max(x.pos.into())));
-                if self.tiles.len() <= k {
-                    self.tiles.push((Bag::new(d, v, t.len() as u64 * 24), lo, hi, key));
-                }
-                self.tiles[k].0.set(d, q, &t);
-                (self.tiles[k].1, self.tiles[k].2, self.tiles[k].3) = (lo, hi, key);
-            }
             if first {
                 let a = ground.apron(w);
                 self.apron[0].set(d, q, &a.v);
@@ -627,21 +617,37 @@ impl Renderer {
         }
         if roads_changed || homes_changed.iter().any(|x| *x) {
             let all = crate::yards::all(w, g, self.ground.as_ref().unwrap(), &mut self.fitted.plots, &dirty);
+            let mut by: Vec<(u64, Vec<&crate::yards::Yard>)> = vec![Default::default(); CHUNKS * CHUNKS];
+            let mut held = std::collections::HashMap::with_capacity(all.len());
+            for y in &all {
+                let c = &mut by[chunk_of(y.at)];
+                let own = hash3(0, y.obb.c.x.to_bits() as u64 ^ (y.obb.dir.x.to_bits() as u64) << 32, hash2(y.obb.c.y.to_bits() as u64, y.obb.half.x.to_bits() as u64));
+                c.0 = hash3(c.0, own, hash3(y.bays.len() as u64, y.spots.len() as u64, hash2(y.trees.len() as u64, y.parts.props.len() as u64)));
+                c.1.push(y);
+                held.insert(own, Aabb::of(y.obb.corners()).grow(3.0));
+            }
+            // Wild trees keep off roads, buildings and yards, and stand on the land: only the pieces of the map near a change are planted again.
+            let mut moved: Vec<Aabb> = dirty.iter().map(|b| b.grow(80.0)).collect();
+            moved.extend(held.iter().filter(|x| !self.fitted.taken.contains_key(x.0)).chain(self.fitted.taken.iter().filter(|x| !held.contains_key(x.0))).map(|x| *x.1));
+            self.fitted.taken = held;
+            let plant: Vec<bool> = (0..CHUNKS * CHUNKS)
+                .map(|c| {
+                    let lo = vec2((c % CHUNKS) as f32, (c / CHUNKS) as f32) * CHUNK - Vec2::splat(HALF);
+                    let b = Aabb { min: lo, max: lo + Vec2::splat(CHUNK) };
+                    first || moved.iter().any(|m| m.overlaps(&b))
+                })
+                .collect();
             let mut near: std::collections::HashMap<(i32, i32), Vec<Obb>> = Default::default();
             let square = |p: Vec2| ((p.x / 32.0).floor() as i32, (p.y / 32.0).floor() as i32);
-            let mut by: Vec<Yards> = (0..CHUNKS * CHUNKS).map(|_| Yards::default()).collect();
-            for y in all {
-                let c = &mut by[chunk_of(y.at)];
-                c.key = hash3(c.key, y.obb.c.x.to_bits() as u64 ^ (y.obb.dir.x.to_bits() as u64) << 32, hash2(y.obb.c.y.to_bits() as u64, y.obb.half.x.to_bits() as u64));
-                for s in 0..SHAPES {
-                    c.parts.far[s].extend_from_slice(&y.parts.far[s]);
-                    c.parts.near[s].extend_from_slice(&y.parts.near[s]);
+            let mut fields: Vec<Obb> = vec![];
+            for y in &all {
+                if worn && y.obb.half.x > 12.0 && y.parts.far.iter().flatten().any(|p| p.style == crate::yards::CROPS) {
+                    fields.push(y.obb);
                 }
-                c.parts.props.extend_from_slice(&y.parts.props);
-                c.bays.extend_from_slice(&y.bays);
-                c.spots.extend_from_slice(&y.spots);
-                c.trees.extend_from_slice(&y.trees);
                 let bb = Aabb::of(y.obb.corners()).grow(3.0);
+                if ![bb.min, bb.max, vec2(bb.min.x, bb.max.y), vec2(bb.max.x, bb.min.y)].iter().any(|p| plant[chunk_of(*p)]) {
+                    continue;
+                }
                 let (a, b) = (square(bb.min), square(bb.max));
                 for i in a.0..=b.0 {
                     for j in a.1..=b.1 {
@@ -649,9 +655,28 @@ impl Renderer {
                     }
                 }
             }
-            for (c, y) in by.into_iter().enumerate() {
+            let mut trees_changed = plant.clone();
+            for (c, (key, list)) in by.into_iter().enumerate() {
                 let x = &mut self.chunks[c];
-                if homes_changed[c] || first || std::mem::take(&mut x.new_street) || y.key != x.yards.key {
+                let street = std::mem::take(&mut x.new_street);
+                let yards = first || key != x.yards.key;
+                trees_changed[c] |= street || yards;
+                if yards {
+                    let mut n = Yards { key, ..Default::default() };
+                    for y in list {
+                        for s in 0..SHAPES {
+                            n.parts.far[s].extend_from_slice(&y.parts.far[s]);
+                            n.parts.near[s].extend_from_slice(&y.parts.near[s]);
+                        }
+                        n.parts.props.extend_from_slice(&y.parts.props);
+                        n.bays.extend_from_slice(&y.bays);
+                        n.spots.extend_from_slice(&y.spots);
+                        n.trees.extend_from_slice(&y.trees);
+                    }
+                    x.yards = n;
+                }
+                if homes_changed[c] || street || yards {
+                    let y = &x.yards;
                     for s in 0..SHAPES {
                         x.parts[s][0].set(d, q, &[&x.houses.far[s][..], &y.parts.far[s][..]].concat());
                         x.parts[s][1].set(d, q, &[&x.houses.near[s][..], &y.parts.near[s][..]].concat());
@@ -667,30 +692,66 @@ impl Renderer {
                         a += r.len() as u32;
                     }
                 }
-                x.yards = y;
+            }
+            // The land shows where the plough has turned beyond the edge of a field.
+            let ground = self.ground.as_ref().unwrap();
+            let moved: Vec<bool> = (0..ground::TILES * ground::TILES).map(|k| first || roads_changed && dirty.iter().any(|b| b.grow(70.0).overlaps(&Ground::tile_box(k)))).collect();
+            let tiles: Vec<Option<(Vec<Vert>, u64, u64)>> = (0..ground::TILES * ground::TILES)
+                .into_par_iter()
+                .map(|k| {
+                    let bb = Ground::tile_box(k).grow(ground::TURNED + 32.0);
+                    let fields: Vec<Obb> = fields.iter().filter(|o| bb.contains(o.c)).copied().collect();
+                    let turned = fields.iter().fold(0, |h, o| hash3(h, (o.c.x.to_bits() as u64) << 32 | o.c.y.to_bits() as u64, (o.dir.x.to_bits() as u64) << 32 | o.half.x.to_bits() as u64));
+                    if !moved[k] && self.tiles.get(k).is_some_and(|x| x.4 == turned) {
+                        return None;
+                    }
+                    let v = ground.tile(w, g, k % ground::TILES, k / ground::TILES, &fields);
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    bytemuck::cast_slice::<Vert, u8>(&v).hash(&mut h);
+                    Some((v, h.finish(), turned))
+                })
+                .collect();
+            for (k, t) in tiles.into_iter().enumerate() {
+                let Some((t, key, turned)) = t else { continue };
+                if let Some(x) = self.tiles.get_mut(k) {
+                    x.4 = turned;
+                    if x.3 == key {
+                        continue;
+                    }
+                }
+                let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+                t.iter().for_each(|x| (lo, hi) = (lo.min(x.pos.into()), hi.max(x.pos.into())));
+                if self.tiles.len() <= k {
+                    self.tiles.push((Bag::new(d, v, t.len() as u64 * 24), lo, hi, key, turned));
+                }
+                self.tiles[k].0.set(d, q, &t);
+                (self.tiles[k].1, self.tiles[k].2, self.tiles[k].3) = (lo, hi, key);
             }
             let taken = |p: Vec2| near.get(&square(p)).is_some_and(|v| v.iter().any(|o| o.distance(p) < 2.0));
-            let wild = ground::trees(w, g, self.ground.as_ref().unwrap(), &taken);
-            self.wild = vec![vec![]; CHUNKS * CHUNKS];
+            let wild = ground::trees(w, g, self.ground.as_ref().unwrap(), &|p| plant[chunk_of(p)], &taken);
+            self.wild.resize(CHUNKS * CHUNKS, vec![]);
+            self.wild.iter_mut().zip(&plant).filter(|x| *x.1).for_each(|x| x.0.clear());
             wild.into_iter().for_each(|t| self.wild[chunk_of(t.pos.truncate())].push(t));
             for (c, x) in self.chunks.iter_mut().enumerate() {
-                let mut by: [Vec<(usize, Inst)>; 3] = Default::default();
-                for t in self.wild[c].iter().chain(&x.street_trees).chain(&x.yards.trees) {
-                    let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
-                    // One jacaranda in seven is in flower.
-                    let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
-                    let sorts = self.models[Model::Acacia as usize + t.kind as usize].len();
-                    by[t.kind as usize].push(((t.seed >> 40) as usize % sorts, Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col }));
-                }
-                x.loose[1].clear();
-                for (k, v) in by.iter_mut().enumerate() {
-                    if !assets::kit().models[Model::Acacia as usize + k].is_empty() {
-                        x.loose[1].extend(v.iter().map(|t| (Model::Acacia as usize + k, t.0, true, t.1)));
+                if trees_changed[c] {
+                    let mut by: [Vec<(usize, Inst)>; 3] = Default::default();
+                    for t in self.wild[c].iter().chain(&x.street_trees).chain(&x.yards.trees) {
+                        let a = rng::unit(hash2(t.seed, 9)) * std::f32::consts::TAU;
+                        // One jacaranda in seven is in flower.
+                        let col = if t.kind == 1 && t.seed % 7 == 0 { [205, 105, 255, 255] } else { let k = 100 + (t.seed >> 20) as u8 % 56; [k + (t.seed >> 30) as u8 % 24, k, k - 14, 255] };
+                        let sorts = self.models[Model::Acacia as usize + t.kind as usize].len();
+                        by[t.kind as usize].push(((t.seed >> 40) as usize % sorts, Inst { pos: t.pos.to_array(), scale: t.size * 1.25, dir: [a.cos(), a.sin()], pitch: 0.0, flags: SWAY, col }));
                     }
-                    v.sort_by_key(|t| t.0);
-                    x.trees[k].set(d, q, &v.iter().map(|t| t.1).collect::<Vec<_>>());
-                    let end = |s: usize| v.partition_point(|t| t.0 < s) as u32;
-                    x.tree_runs[k] = (0..self.models[Model::Acacia as usize + k].len()).map(|s| end(s)..end(s + 1)).collect();
+                    x.loose[1].clear();
+                    for (k, v) in by.iter_mut().enumerate() {
+                        if !assets::kit().models[Model::Acacia as usize + k].is_empty() {
+                            x.loose[1].extend(v.iter().map(|t| (Model::Acacia as usize + k, t.0, true, t.1)));
+                        }
+                        v.sort_by_key(|t| t.0);
+                        x.trees[k].set(d, q, &v.iter().map(|t| t.1).collect::<Vec<_>>());
+                        let end = |s: usize| v.partition_point(|t| t.0 < s) as u32;
+                        x.tree_runs[k] = (0..self.models[Model::Acacia as usize + k].len()).map(|s| end(s)..end(s + 1)).collect();
+                    }
                 }
                 let (cx, cy) = ((c % CHUNKS) as f32, (c / CHUNKS) as f32);
                 let lo = vec2(cx, cy) * CHUNK - Vec2::splat(HALF);
@@ -819,6 +880,18 @@ impl Renderer {
         }
         let far_m = self.far_shadow.map_or(near_m, |f| f.2);
         let reach = self.quality.reach;
+        // Shade is lit by the whole street and not only by blue sky.
+        // Under a red sky much of that street is still in plain daylight, so grass stays green and earth keeps its own brown.
+        let red = if self.fine() {
+            let of = |c: Vec3| (c.x - c.z) / c.x;
+            (of(l.horizon) * 1.4).max((of(l.sun) - 0.2) * 1.7 * (1.0 - l.night) * (1.0 - l.cloud)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let grey = |c: Vec3| c.dot(vec3(0.35, 0.45, 0.20));
+        let street = |c: Vec3| c.lerp(vec3(1.12, 1.03, 0.98).lerp(vec3(1.23, 1.25, 1.24), red) * grey(c), (0.42 * (1.0 - l.night)).max(0.90 * red));
+        let (below, above) = (street(l.bounce), street(l.horizon.lerp(l.zenith, 0.55)));
+        let clear = 1.0 - { let t = ((l.fog - 0.0002) / 0.001).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
         let g = Globals {
             view_proj: vp,
             inv_view_proj: still.inverse(),
@@ -827,15 +900,16 @@ impl Renderer {
             shadow: [near_m, far_m],
             cam: eye.extend(view.time),
             sun: l.dir.extend(l.strength),
-            sun_col: l.sun.extend(l.night),
+            sun_col: l.sun.lerp(vec3(1.17, 0.96, 0.72) * grey(l.sun), 0.60 * red).extend(l.night),
             zenith: l.zenith.extend(l.cloud),
             horizon: l.horizon.extend(l.fog),
             ground: l.bounce.extend(view.weather.y),
             screen: Vec4::new(inner.x, inner.y, 1.0 / inner.x, 1.0 / inner.y),
-            jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, 0.0),
+            jitter: Vec4::new(j.x, j.y, if self.fresh { 0.0 } else { 1.0 }, red),
             misc: Vec4::new(view.overlay, view.zones, if shadows { cam.distance + near_r * 0.72 } else { 0.0 }, if shadows { cam.distance + far_r * 0.9 } else { 0.0 }),
             look: cam.forward().extend(view.weather.y),
-            fine: Vec4::new(self.fine() as u32 as f32, reach, low, 0.0),
+            fine: Vec4::new(self.fine() as u32 as f32, 2.0 * (camera::fov() * 0.5).tan() / inner.y, low, clear),
+            shade: [below.extend(l.fog + 0.00005), above.extend((1.0 - l.night * 0.8) * 0.075)],
         };
         self.prev = still;
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
@@ -933,13 +1007,14 @@ impl Renderer {
                 }
                 p.set_pipeline(&self.pipes.sh_inst);
                 for i in &in_light {
+                    let c = &self.chunks[*i];
+                    // Things a street away throw much the same shadow with a tenth of the triangles.
+                    let away = gap(eye, c.lo + vec3(60.0, 60.0, 0.0), c.hi - vec3(60.0, 60.0, 0.0)) / self.quality.reach;
                     for k in 0..3 {
-                        let c = &self.chunks[*i];
-                        // A crown a street away throws the same shadow with a tenth of the triangles.
-                        let near = layer == 0 && r < 160.0 && gap(eye, c.lo + vec3(60.0, 60.0, 0.0), c.hi - vec3(60.0, 60.0, 0.0)) < 30.0 * self.quality.reach;
+                        let near = layer == 0 && r < 160.0 && away < 90.0;
                         self.wood(&mut p, *i, k, !near as usize, &mut n);
                     }
-                    self.props(&mut p, *i, if layer == 0 && r < 160.0 { NEAR } else { FAR }, layer == 0 && r < 200.0, &mut n);
+                    self.props(&mut p, *i, if layer == 0 && r < 160.0 && away < 20.0 { NEAR } else { FAR }, layer == 0 && r < 200.0 && away < 90.0, &mut n);
                 }
                 if layer == 0 {
                     p.set_vertex_buffer(1, self.insts.buf.slice(..));
@@ -956,8 +1031,13 @@ impl Renderer {
             // Nearest first, so hidden pixels are cheap.
             let mut seen = seen.clone();
             seen.sort_by(|a, b| a.1.total_cmp(&b.1));
+            // Pieces of the map without anything within 120 m use a shorter shader. Buildings may stand over their edge a little.
+            let far = seen.partition_point(|x| x.1 < if self.fine() { 160.0 } else { f32::MAX });
             p.set_pipeline(&self.pipes.facade);
-            for (i, d) in &seen {
+            for (k, (i, d)) in seen.iter().enumerate() {
+                if k == far {
+                    p.set_pipeline(&self.pipes.facade_far);
+                }
                 for s in 0..SHAPES {
                     self.solids(&mut p, *i, s, 0, &mut n);
                     if *d < 650.0 * reach {
@@ -982,14 +1062,18 @@ impl Renderer {
                 }
             }
             p.set_pipeline(&self.pipes.stat);
-            for (i, d) in &seen {
+            for (k, (i, d)) in seen.iter().enumerate() {
+                if k == far {
+                    p.set_pipeline(&self.pipes.stat_far);
+                }
                 mesh_draw(&mut p, &self.chunks[*i].base, &mut n);
                 if *d < 1100.0 * reach {
                     mesh_draw(&mut p, &self.chunks[*i].detail, &mut n);
                 }
             }
-            for (b, lo, hi, _) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
+            for (b, lo, hi, ..) in self.tiles.iter().filter(|t| visible(&planes, t.1, t.2)) {
                 let d = gap(eye, *lo, *hi);
+                p.set_pipeline(if self.fine() && d > 160.0 { &self.pipes.stat_far } else { &self.pipes.stat });
                 let lod = [500.0, 1500.0, 3200.0].iter().filter(|x| d > **x * reach).count();
                 // Skirts hang 8 m, so anything lower holds water. Rough steps would put teeth in its banks, and swallow distant roads.
                 let lod = if lo.z < -8.2 || reach >= 1.0 { lod.min(1) } else { lod };
@@ -1000,10 +1084,11 @@ impl Renderer {
                 n.draws += 1;
                 n.triangles += ix.count as u64 / 3;
             }
+            p.set_pipeline(&self.pipes.stat);
             mesh_draw(&mut p, &self.apron, &mut n);
             if self.fine() {
                 p.set_pipeline(&self.pipes.wear);
-                for (i, _) in seen.iter().filter(|x| x.1 < 560.0 * reach) {
+                for (i, _) in seen.iter().filter(|x| x.1 < 190.0) {
                     mesh_draw(&mut p, &self.chunks[*i].wear, &mut n);
                 }
             }
@@ -1105,6 +1190,11 @@ impl Renderer {
     fn thing(&self, p: &mut RenderPass, model: usize, sort: usize, level: usize, range: std::ops::Range<u32>, n: &mut Counts) {
         let l = &self.models[model][sort];
         if let Some(m) = l[level].as_ref().or(l[NEAR].as_ref()) {
+            if let Some(t) = &self.tally {
+                let mut t = t.lock().unwrap();
+                let e = t.entry((model, level)).or_default();
+                *e = (e.0 + m[1].count as u64 / 3 * range.len() as u64, e.1 + range.len() as u64);
+            }
             inst_draw(p, m, range, n);
         }
     }

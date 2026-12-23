@@ -12,10 +12,10 @@ WOOD = 0x8a6644
 def heap(m, x, y, z, r, c, h=None):
     """A pile of fruit, beans or meal."""
     h = h or r * 0.75
-    n = 5
+    n = 5 if m.lod == CLOSE else 4
     a0 = m.r.uniform(0, 1)
     ring = [(x + r * math.cos(a0 + i / n * math.tau), y + r * math.sin(a0 + i / n * math.tau), z) for i in range(n)]
-    if m.lod == NEAR:
+    if m.lod == NEAR or r < 0.2:
         for i in range(n):
             m.poly([ring[i], ring[(i + 1) % n], (x, y, z + h)], "matte", m.jit(c, 0.24))
         return m
@@ -34,31 +34,33 @@ def table(m, x, y, long, wide, turn, theme, z=0.0):
     t = M(m.lod, r.randrange(1 << 30))
     top = 0.82
     if m.lod == FAR:
-        t.blk(-wide / 2, -long / 2, 0, wide / 2, long / 2, top + 0.15, "matte", shade(WOOD, 0.7), "tfblr", mix(r.choice(FOOD), r.choice(CLOTH if theme == "cloth" else FOOD), 0.5))
+        t.blk(-wide / 2, -long / 2, 0, wide / 2, long / 2, top + 0.15, "matte", shade(WOOD, 0.7), "tfb", mix(r.choice(FOOD), r.choice(CLOTH if theme == "cloth" else FOOD), 0.5))
         return m.join(t, (x, y, z), (0, 0, turn))
     cover = r.choice(CLOTH) if r.random() < 0.6 else WOOD
     t.blk(-wide / 2, -long / 2, top - 0.06, wide / 2, long / 2, top, "matte", shade(cover, 0.9), "tfblr", shade(cover, 1.0))
-    if cover != WOOD:
+    if cover != WOOD and m.lod == NEAR:
+        t.blk(-wide / 2 - 0.02, -long / 2 - 0.02, top - r.uniform(0.3, 0.6), wide / 2 + 0.02, long / 2 + 0.02, top - 0.06, "matte", t.jit(cover), "fblr")
+    elif cover != WOOD:
         t.blk(-wide / 2 - 0.02, -long / 2 - 0.02, top - r.uniform(0.3, 0.6), wide / 2 + 0.02, long / 2 + 0.02, top - 0.01, "matte", t.jit(cover), "fblr")
     for sx in (-1, 1):
         for sy in (-1, 1):
             a, b = sx * (wide / 2 - 0.08), sy * (long / 2 - 0.1)
-            t.blk(a - 0.04, b - 0.04, 0, a + 0.04, b + 0.04, top - 0.06, "matte", shade(WOOD, 0.8), "fblr" if m.lod == CLOSE else ("f" if sx > 0 else "b") + ("l" if sy > 0 else "r"))
+            t.blk(a - 0.04, b - 0.04, 0, a + 0.04, b + 0.04, top - 0.06, "matte", shade(WOOD, 0.8), "fblr" if m.lod == CLOSE else "f" if sx > 0 else "b")
     if theme == "food":
-        n = max(2, int(long / 0.52))
+        n = max(2, int(long / (0.52 if m.lod == CLOSE else 0.7)))
         c = [r.choice(FOOD) for _ in range(3)]
         for i in range(n):
             for s in (-1, 1):
                 if r.random() < 0.9:
-                    heap(t, s * wide * 0.24, -long / 2 + (i + 0.5) * long / n, top, 0.2 + r.uniform(0, 0.05), c[(i // 2 + (s > 0)) % 3])
+                    heap(t, s * wide * 0.24, -long / 2 + (i + 0.5) * long / n, top, (0.2 if m.lod == CLOSE else 0.26) + r.uniform(0, 0.05), c[(i // 2 + (s > 0)) % 3])
     elif theme == "crates":
-        n = max(2, int(long / 0.62))
+        n = max(2, int(long / (0.62 if m.lod == CLOSE else 0.8)))
         for i in range(n):
             y0 = -long / 2 + i * long / n + 0.05
             for s in (0, 1):
                 x0, h = -wide / 2 + 0.05 + s * (wide - 0.1) / 2, r.choice((0.2, 0.2, 0.42))
                 c = r.choice(FOOD)
-                t.blk(x0, y0, top, x0 + (wide - 0.1) / 2 - 0.04, y0 + long / n - 0.08, top + h, "matte", t.jit(0xb08a5a, 0.1), "tfblr", shade(c, 0.8))
+                t.blk(x0, y0, top, x0 + (wide - 0.1) / 2 - 0.04, y0 + long / n - 0.08, top + h, "matte", t.jit(0xb08a5a, 0.1), "tfblr" if m.lod == CLOSE else "tlr" + "bf"[s], shade(c, 0.8))
                 if m.lod == CLOSE:
                     heap(t, x0 + (wide - 0.1) / 4 - 0.02, (y0 + y0 + long / n - 0.08) / 2, top + h - 0.03, 0.19, c, 0.13)
     elif theme == "cloth":
@@ -67,25 +69,25 @@ def table(m, x, y, long, wide, turn, theme, z=0.0):
             y0 = -long / 2 + i * long / n + 0.03
             for s in (0, 1):
                 z0, x0 = top, -wide / 2 + 0.06 + s * wide * 0.48
-                k = r.randint(1, 3) if m.lod == CLOSE else 1
+                k = r.randint(1, 2) if m.lod == CLOSE else 1
                 h = 0.13 if m.lod == CLOSE else r.uniform(0.15, 0.4)
                 for q in range(k):
-                    t.blk(x0, y0, z0, x0 + wide * 0.42, y0 + long / n - 0.06, z0 + h, "matte", t.jit(r.choice(CLOTH), 0.1), "tfblr")
+                    t.blk(x0, y0, z0, x0 + wide * 0.42, y0 + long / n - 0.06, z0 + h, "matte", t.jit(r.choice(CLOTH), 0.1), "tfblr" if m.lod == CLOSE else "tlr" + "bf"[s])
                     z0 += h
     else:
         # Buckets, basins and pots.
-        n = max(3, int(long / (0.5 if m.lod == CLOSE else 0.62)))
+        n = max(2, int(long / (0.5 if m.lod == CLOSE else 0.75)))
         for i in range(n):
             for s in (-1, 1):
                 c, q, h = r.choice(BRIGHT), r.uniform(0.14, 0.22), r.uniform(0.18, 0.34)
-                t.lathe([(q * 0.72, 0), (q, h), (0, h * 0.45)], "matte", c, at=(s * wide * 0.24, -long / 2 + (i + 0.5) * long / n, top), sides=5 if m.lod == NEAR else 9)
+                t.lathe([(q * 0.72, 0), (q, h), (0, h * 0.45)], "matte", c, at=(s * wide * 0.24, -long / 2 + (i + 0.5) * long / n, top), sides=4 if m.lod == NEAR else 9)
     return m.join(t, (x, y, z), (0, 0, turn))
 
 
 def umbrella(m, x, y, r=1.35, h=2.35, c=None, d=None, tilt=0.0):
     c = c or m.r.choice(BRIGHT)
     d = d or m.r.choice([c, 0xeae4d6, m.r.choice(BRIGHT)])
-    n = 8
+    n = 8 if m.lod else 6
     a0 = m.r.uniform(0, 1)
     tip = (x, y, h + 0.42)
     pts = [(x + r * math.cos(a0 + i / n * math.tau), y + r * math.sin(a0 + i / n * math.tau), h - 0.05 + tilt * math.cos(a0 + i / n * math.tau)) for i in range(n)]
@@ -98,6 +100,7 @@ def umbrella(m, x, y, r=1.35, h=2.35, c=None, d=None, tilt=0.0):
             m.poly([(*p[:2], p[2] - 0.16), (*q[:2], q[2] - 0.16), q, p], "matte", shade(cc, 0.94))
     if m.lod:
         m.rod((x, y, 0), (x, y, h + 0.4), 0.03, "matte", 0xd8d0c0)
+    if m.lod == CLOSE:
         m.lathe([(0.22, 0), (0.2, 0.18), (0, 0.18)], "concrete", 0x9a948a, at=(x, y, 0), sides=6)
 
 
@@ -105,7 +108,7 @@ def sacks(m, x, y, n=4):
     for i in range(n):
         a, b = x + m.r.uniform(-0.7, 0.7), y + m.r.uniform(-0.7, 0.7)
         c = m.jit(m.r.choice([0xcfc09a, 0xe0dccb, 0x3a3a38, 0xc8b48a]), 0.08)
-        s = (3, 5, 7)[m.lod]
+        s = (3, 4, 7)[m.lod]
         m.lathe([(0.24, 0), (0.31, 0.25), (0.28, 0.6), (0.12, 0.72), (0.17, 0.82), (0, 0.8)] if m.lod == CLOSE else [(0.27, 0), (0.29, 0.6), (0.08, 0.8)] if m.lod else [(0.3, 0), (0.2, 0.8)], "matte", c, at=(a, b, 0), sides=s)
 
 
@@ -120,8 +123,8 @@ def hall(m, y0, y1, x0, x1, eave, rise, col, vent=False, seed=0):
         q = r.random()
         c = col if q < 0.72 else mix(col, 0x8a5236, 0.55) if q < 0.86 else mix(col, 0xb8b6ae, 0.6)
         return shade(c, r.uniform(0.86, 1.1))
-    n = round((x1 - x0) / (1.1 if lod else 3.6))
-    k = 3 if lod else 1
+    n = round((x1 - x0) / (1.1 if lod == CLOSE else 1.4 if lod else 2.4))
+    k = (1, 2, 3)[lod]
     for s in (1, -1):
         for i in range(n):
             a, b = lerp(x0, x1, i / n), lerp(x0, x1, (i + 1) / n)
@@ -281,7 +284,7 @@ def build(lod):
         if lod:
             for i in range(11):
                 a, b = [(lerp(-14.5, 17.5, j / 11), y + (0.5 if j % 2 else -0.5), 3.47 - 0.3 * (j % 2)) for j in (i, i + 1)]
-                m.bar(a, b, 0.025, 0.025, "matte", 0x222222)
+                m.bar(a, b, 0.014, 0.014, "matte", 0x4a4640)
     # Water tower, trees, a hand cart and a pick-up being unloaded.
     m.tank((-18.4, -22.0, 3.3), 1.05, 2.0, 0x2c5a8a, 3.6)
     m.tree((19.2, -12.5, 0), 7.0, 0x44602c)
@@ -300,7 +303,7 @@ def build(lod):
         for i in range(12):
             y = r.choice((-1, 1)) * r.uniform(15, 24)
             c = r.choice(BRIGHT)
-            m.lathe([(0.2, 0), (0.28, 0.36), (0.24, 0.36), (0, 0.1)], "matte", c, at=(18.7 + r.uniform(0, 1.6), y, 0), sides=7 if lod == NEAR else 14)
+            m.lathe([(0.2, 0), (0.28, 0.36), (0.24, 0.36), (0, 0.1)], "matte", c, at=(18.7 + r.uniform(0, 1.6), y, 0), sides=5 if lod == NEAR else 14)
     m.vehicle((20.9, 20.6, 0.02), math.pi / 2, "minibus", 0x3d7fb0, 0xe8e4da)
     return m.weather(0.7, streak=0.12, tone=0.12).finish(0.62, 2.4)
 

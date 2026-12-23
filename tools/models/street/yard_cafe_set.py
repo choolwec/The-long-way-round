@@ -35,7 +35,7 @@ def chair(q):
 
 def build(q):
     m = Kit()
-    n = (7, 14, 32)[q]
+    n = (6, 8, 32)[q]
     if q:
         m.lathe([(0, 0.70), (0.42, 0.705), (0.45, 0.72), (0.45, 0.738), (0.43, 0.748), (0, 0.748)] if q == 2 else [(0, 0.70), (0.45, 0.71), (0.45, 0.748), (0, 0.748)], "matte", 0xe9e4d6, sides=n)
         m.lathe([(0.27, 0), (0.27, 0.02), (0.06, 0.07), (0.035, 0.12), (0.03, 0.62), (0.12, 0.70)] if q == 2 else [(0.26, 0), (0.24, 0.03), (0.035, 0.08), (0.035, 0.7)], "metal", 0x565b5e, sides=max(6, n // 2))
@@ -54,4 +54,4 @@ def build(q):
     return m
 
 
-finish("yard_cafe_set", build, foot=0.15, dust=0.3, patch=0.05)
+finish("yard_cafe_set", build, near=185, far=40, foot=0.15, dust=0.3, patch=0.05)

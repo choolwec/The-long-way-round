@@ -1,5 +1,5 @@
 # Progress
-Version 2.1.0 is finished and on `main`. The next step is in `HANDOVER.md`: test and optimise it on the laptop.
+Version 2.2.0, with detailed models, is built and measured on the laptop. What is left: the owner's own checks and an hour of play (`HANDOVER.md`, steps 4 and 7).
 
 - [x] Toolchain: Linux dev, Windows cross-build, software rendering
 - [x] Specs (docs/specs)
@@ -32,9 +32,25 @@ Asked for: the best interface and mechanics possible; then ten testers (good and
 ## Next: on the laptop
 Tick these as they are done. The steps are in `HANDOVER.md`.
 - [x] builds and passes its tests on Windows itself (23/12/2026)
-- [ ] detailed models: agents started, work collected and merged (`docs/models/README.md`)
-- [ ] speed measured, before any change
+- [x] detailed models: agents started, work collected and merged (`docs/models/README.md`) (23/12/2026)
+- [x] speed measured on mains power, before any change (23/12/2026); on battery still to do
 - [ ] sound, music folder, installer and full screen checked
-- [ ] speed improved until it meets the targets, or the defaults lowered
+- [ ] speed improved until it meets the targets, or the defaults lowered: 58 to 81 frames a second in every view; one frame of 64 to 85 ms is left when the town adds streets
 - [ ] played by the owner, and what annoyed them fixed
-- [ ] next version packaged
+- [x] next version packaged: 2.2.0 (23/12/2026)
+
+## Version 2.3: a last round of looks and faults before the owner plays
+Asked for on 23/12/2026: an in-depth round of testing, fixes and improvements, and an honest answer to "does it look as good as it can be?". The owner then asked for the rest to be done in the cloud.
+- [x] pictures of twelve views, and a list of what looked weak
+- [x] towers, flats, plots, fields, far trees, church, paving and open land improved and merged; all nine model agents have finished
+- [x] stars no longer shine through rain clouds (built, but not yet checked in a picture)
+- [x] new player's first minutes and menus; 24,000 random actions over five cities without a fault (before the last merges)
+- [x] 83 tests pass after the last merge, and no model is marked WRONG
+- [ ] ground: now too dry and beige. Bring back some green in lawns, parks and open land, keep the clean paving, and soften the dark blotches that look like mould (`shaders/scene.wgsl`, `ground.rs`). The roundabout in the centre should be a green one
+- [ ] some dark green vegetable beds beside markets look like stray blocks: check `yards.rs`
+- [ ] river turns purple at dusk; check it against the sky
+- [ ] Settings says 10,000 vehicles "is an estimate": it has been measured since, so change the wording (`crates/app/src/ui/windows.rs`)
+- [ ] random actions again on the merged version
+- [ ] **laptop only:** speed of the merged version, both cities; then choose the default size of picture (720 lines now; 810 measured 61 frames a second before the merge)
+- [ ] version number, news, manual cover, `package/How to start.txt`, installer and portable zip. Files that carry the number: `Cargo.toml`, `Cargo.lock`, `package/installer/game.nsi`, `docs/manual/manual.html`
+- [ ] the honest answer, with pictures from `docs/testing/pictures`

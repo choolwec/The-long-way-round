@@ -2,7 +2,18 @@
 from yard_common import *
 
 
+def simple():
+    m = Kit()
+    m.box((0, 0, 2.56), (1.95, 2.45, 0.15), "body", 0xffffff)
+    strip(m, (0.63, -0.95, 1.3), (0.63, 0.95, 1.3), 2.4, "matte", 0x5a6c74, out=(1, 0, 0))
+    m.box((0.25, 0, 0.9), (0.45, 0.66, 1.8), "matte", 0x3a4a58)
+    m.face([(-0.85, -1.1, 0.14), (0.85, -1.1, 0.14), (0.85, 1.1, 0.14), (-0.85, 1.1, 0.14)], "concrete", CONCRETE)
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     slab(m, (0, 0, 0.07), (1.7, 2.2, 0.14), "concrete", CONCRETE, q, 0.02)
     # Machine.
@@ -34,4 +45,4 @@ def build(q):
     return m
 
 
-finish("yard_pay_machine", build, dust=0.3)
+finish("yard_pay_machine", build, near=105, dust=0.3)

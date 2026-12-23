@@ -2,7 +2,7 @@
 The trunk is `leaf` too, painted brown, so that it sways in one piece with the crown: bark stays still, and the two would come apart."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from wood import *
+from far import *
 
 TRUNK, GREEN, DEEP, LIGHT, DEAD, FRUIT = 0x9b8a74, 0x638144, 0x3b5029, 0x9cb45e, 0x9c8050, 0xb87a30
 
@@ -115,17 +115,10 @@ def palm(name, seed, height=6.5, lean=0.45, count=19, long=3.35):
         return m.occlude(0.4 if rib else 0.2, reach=0.8, rays=20)
 
     close = level(count, 26, 0.72, 10, 26, True, True)
-    near = level(15, 14, 0.8, 6, 5, False, False)
-    # Far: fronds of four faces each, folded along the rib.
+    near = level(13, 12, 0.88, 5, 4, False, False)
     far = Tree()
-    top = bole(far, height, lean, 0.21, 0.14, 3, 2)
-    for a, rise, t, turn, k in crown(random.Random(seed + 1), 12):
-        _, on, s = arch(top + UP * (0.32 - 0.25 * t), a, rise, long * k * (0.8 + 0.2 * math.sin(math.pi * min(1, t + 0.25))), turn=turn)
-        inner, outer, _ = (shade(c, 0.86) for c in tint(t))
-        root, end = on(0)[0], on(1)[0] - UP * 0.1
-        for e in (1, -1):
-            q = [root, on(0.4)[0] + s * e * 0.55 - UP * 0.25, on(0.78)[0] + s * e * 0.5 - UP * 0.35, end]
-            far.poly(q[::e], [inner, mix(inner, outer, 0.6), outer, outer][::e], (UP + s * e * 0.3).normalized(), both=0.7)
+    top = bole(far, height, lean, 0.2, 0.14, 3, 1)
+    far_crown(far, near, 52, size=0.8, low=height - 1.6, bright=1.24, fleck=0.2)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 

@@ -39,17 +39,18 @@ def single(q, mat, colour):
     # Half-buried tyres that soften the landing.
     if q == 0:
         rod(m, (0, 0, 0), (0, 0, z0), 0.07, "matte", 0x4a4f54, q)
+        for s in (1, -1):
+            disc(m, (s * (L + 0.05), 0, 0.012), 0.62, 0.5, "dirt", 0x93754e, 6, 0.5, s)
         return m
-    n = (6, 10, 24)[q]
+    n = 24 if q == 2 else 10
     for s in (1, -1):
         prof = [(0.17, -0.07), (0.25, -0.09), (0.3, -0.05), (0.3, 0.05), (0.25, 0.09), (0.17, 0.07), (0.17, -0.07)] if q == 2 else [(0.17, -0.08), (0.3, -0.08), (0.3, 0.08), (0.17, 0.08)]
         part = Kit().lathe(prof, "matte", 0x2b2b2d, at=(s * (L - 0.12), 0, -0.02), turn=(math.pi / 2, 0, 0), sides=n)
         # Only the upper half shows.
         bmesh.ops.bisect_plane(part.bm, geom=part.bm.verts[:] + part.bm.edges[:] + part.bm.faces[:], plane_co=(0, 0, 0), plane_no=(0, 0, -1), clear_outer=True)
         m.join(part)
-        if q:
-            disc(m, (s * (L + 0.05), 0, 0.012), 0.62, 0.5, "dirt", 0x93754e, 12, 0.5, s)
+        disc(m, (s * (L + 0.05), 0, 0.012), 0.62, 0.5, "dirt", 0x93754e, 12, 0.5, s)
     return m
 
 
-finish("yard_seesaw", build, dust=0.35)
+finish("yard_seesaw", build, near=210, far=40, dust=0.35)

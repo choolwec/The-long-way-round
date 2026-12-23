@@ -10,16 +10,20 @@ def build(q):
     for s in (1, -1):
         # A-shaped legs on a travelling beam with wheels.
         for t in (1, -1):
-            slab(m, (s * HX, 0, 1.0), (0.55, 5.2, 0.5), "matte", dk, q, 0.03) if t > 0 else None
+            if t > 0 and q:
+                slab(m, (s * HX, 0, 1.0), (0.55, 5.2, 0.5), "matte", dk, q, 0.03)
             a, b = Vector((s * HX, t * 2.2, 1.2)), Vector((s * (HX - 0.1), t * 0.75, HB))
             d = 0.27
             w = [(1, 1), (1, -1), (-1, -1), (-1, 1)]
+            if q == 0:
+                m.tube(a, b, 0.38, "matte", Y, sides=3, r2=0.3, caps=False)
+                continue
             m.loft([[a + Vector((x * d, y * d, 0)) for x, y in w][::-1], [b + Vector((x * d * 0.8, y * d * 0.8, 0)) for x, y in w][::-1]], "matte", Y)
         if q:
             m.box((s * (HX - 0.05), 0, 7.0), (0.3, 2.9, 0.3), "matte", dk)
             for t in (1, -1):
                 for u in (0.35, -0.35):
-                    m.tube((s * HX - 0.16, t * 2.1 + u, 0.36), (s * HX + 0.16, t * 2.1 + u, 0.36), 0.36, "matte", 0x2a2b2d, sides=16 if q == 2 else 8)
+                    m.tube((s * HX - 0.16, t * 2.1 + u, 0.36), (s * HX + 0.16, t * 2.1 + u, 0.36), 0.36, "matte", 0x2a2b2d, sides=16 if q == 2 else 6)
                 m.box((s * HX, t * 2.1, 0.68), (0.45, 1.3, 0.25), "matte", 0x33363a)
         else:
             m.box((s * HX, 0, 0.45), (0.35, 5.0, 0.9), "matte", 0x33363a)
@@ -47,7 +51,8 @@ def build(q):
     x = 3.0
     slab(m, (x, 0, HB + 1.45), (2.6, 2.1, 0.6), "matte", 0x4a5560, q, 0.04)
     slab(m, (x + 1.9, 0, HB - 0.9), (1.4, 1.3, 1.6), "glass", 0x2a3a42, q, 0.04)
-    slab(m, (x + 1.9, 0, HB - 0.05), (1.55, 1.45, 0.12), "matte", 0xe8e6dd, q, 0.02)
+    if q:
+        slab(m, (x + 1.9, 0, HB - 0.05), (1.55, 1.45, 0.12), "matte", 0xe8e6dd, q, 0.02)
     low = 9.6
     if q:
         m.box((x + 1.9, 0, HB - 1.72), (1.5, 1.4, 0.12), "matte", 0xe8e6dd)
@@ -65,11 +70,11 @@ def build(q):
         # Ladder up one leg.
         for y in (0.0, 0.35):
             m.tube((-HX - 0.35, 1.9 + y - 0.9, 1.2), (-HX - 0.3, 0.7 + y - 0.2, HB + 0.1), 0.025 if q == 2 else 0.035, "metal", STEEL, sides=3, caps=False)
-        for i in range(24 if q == 2 else 9):
-            t = (i + 0.5) / (24 if q == 2 else 9)
+        for i in range(24 if q == 2 else 7):
+            t = (i + 0.5) / (24 if q == 2 else 7)
             y = 1.0 + (0.5 - 1.0) * t
             m.tube((-HX - 0.34, y, 1.2 + (HB - 1.1) * t), (-HX - 0.34, y + 0.35, 1.2 + (HB - 1.1) * t), 0.016 if q == 2 else 0.028, "metal", STEEL, sides=3, caps=False)
     return m
 
 
-finish("yard_gantry", build, shadow=0.35, dust=0.3, patch=0.05, size=1.5)
+finish("yard_gantry", build, near=430, far=70, shadow=0.35, dust=0.3, patch=0.05, size=1.5)

@@ -27,8 +27,9 @@ def build(q):
         m.tube((-HX - 0.39, 0.9, 2.0), (-HX - 0.42, 0.9, 2.0), 0.23, "matte", 0x3a3d40, sides=14 if q == 2 else 7)
         m.tube((-0.9, -1.2, H + 0.1), (-0.9, -1.2, H + 1.6), 0.02, "metal", STEEL, sides=4)
     else:
+        strip(m, (-0.9, -1.2, H + 0.1), (-0.9, -1.2, H + 1.6), 0.05, "metal", STEEL, out=(1, 0, 0))
         m.box((0, 0, 1.72), (HX * 2 + 0.04, 2.4, 1.0), "glass", 0x2c3c44)
     return m
 
 
-finish("yard_hut", build, shadow=0.5, dust=0.4, foot=0.5)
+finish("yard_hut", build, near=140, far=40, shadow=0.5, dust=0.4, foot=0.5)

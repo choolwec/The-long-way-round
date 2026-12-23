@@ -9,12 +9,12 @@ def build(q):
     hx, hy = L / 2, W / 2
     if q == 0:
         m.box((0, 0, H / 2), (L, W, H), "body", 0xe8e8e8)
-        for s in (1, -1):
-            m.box((s * (hx - 0.06), 0, H / 2), (0.14, W + 0.02, H + 0.02), "body", 0xb8b8b8)
+        for y in (0.05, -1.17):
+            m.face([(hx + 0.01, y, 0.15), (hx + 0.01, y + 1.12, 0.15), (hx + 0.01, y + 1.12, H - 0.15), (hx + 0.01, y, H - 0.15)], "body", 0xc4c4c4)
         return m
     # Corrugated walls: the outline seen from above, pulled up.
-    ribs = 22 if q == 2 else 13
-    d = 0.045 if q == 2 else 0.05
+    ribs = 22 if q == 2 else 6
+    d = 0.045 if q == 2 else 0.06
     def side(x0, x1, y, s):
         """Points along one wall, with ribs that go in and out."""
         out = []
@@ -38,8 +38,8 @@ def build(q):
             m.face([(x0, -hy + 0.06, zb), (u, -hy + 0.06, zt), (u, hy - 0.06, zt), (x0, hy - 0.06, zb)], "body", 0xdcdcdc)
             m.face([(u, -hy + 0.06, zt), (x1, -hy + 0.06, zb), (x1, hy - 0.06, zb), (u, hy - 0.06, zt)], "body", 0xe8e8e8)
     else:
-        for i in range(5):
-            x0, x1 = -x + 2 * x * i / 5, -x + 2 * x * (i + 1) / 5
+        for i in range(3):
+            x0, x1 = -x + 2 * x * i / 3, -x + 2 * x * (i + 1) / 3
             m.face([(x0, -hy + 0.06, H - 0.03), (x1, -hy + 0.06, H - 0.03), (x1, hy - 0.06, H - 0.03), (x0, hy - 0.06, H - 0.03)], "body", 0xe0e0e0 if i % 2 else 0xd8d8d8)
     # The frame.
     fr = 0xc4c4c4
@@ -56,7 +56,7 @@ def build(q):
                     m.box((s * (hx - 0.085), t * (hy + 0.003), z), (0.08, 0.01, 0.05), "matte", 0x1c1d1f)
     # The closed end, ribbed; and the doors.
     e = -hx + 0.07
-    k = 7 if q == 2 else 4
+    k = 7 if q == 2 else 2
     for i in range(k):
         y0, y1 = -hy + 0.1 + (W - 0.2) * i / k, -hy + 0.1 + (W - 0.2) * (i + 1) / k
         u = y0 + (y1 - y0) * 0.55
@@ -91,4 +91,5 @@ def wear(p, n, c, k):
 
 
 kits = [worn(build(q).occlude(0.45, rays=40), foot=0.3, dust=0.3, patch=0.06).paint(wear) for q in (2, 1, 0)]
+lean(kits[1], 200), lean(kits[2], 16)
 save("street", "yard_container", close=kits[0], near=kits[1], far=kits[2])

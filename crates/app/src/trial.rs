@@ -20,8 +20,10 @@ struct Part {
     preset: Preset,
     shadows: bool,
     occlusion: bool,
+    /// Part of the usual size to draw at: tells the cost of pixels from the cost of shapes.
+    size: f32,
 }
-const PLAIN: Part = Part { name: "", street: false, speed: 1, hour: 12.0, weather: Weather::Clear, preset: Preset::Feel, shadows: true, occlusion: true };
+const PLAIN: Part = Part { name: "", street: false, speed: 1, hour: 12.0, weather: Weather::Clear, preset: Preset::Feel, shadows: true, occlusion: true, size: 1.0 };
 const PARTS: &[Part] = &[
     Part { name: "high", ..PLAIN },
     Part { name: "street", street: true, ..PLAIN },
@@ -39,6 +41,8 @@ const PARTS: &[Part] = &[
     Part { name: "street, no shadows", street: true, shadows: false, ..PLAIN },
     Part { name: "high, no occlusion", occlusion: false, ..PLAIN },
     Part { name: "street, no occlusion", street: true, occlusion: false, ..PLAIN },
+    Part { name: "high, night, half size", hour: 22.0, size: 0.5, ..PLAIN },
+    Part { name: "street, night, half size", street: true, hour: 22.0, size: 0.5, ..PLAIN },
 ];
 /// Seconds at the start of each part that do not count, while the light and the weather change.
 const WARM: f32 = 3.0;
@@ -87,7 +91,10 @@ impl Trial {
         (app.cam.goal, app.cam.now) = (c, c);
     }
     pub fn quality(&self, q: &mut lwr_render::renderer::Quality) {
-        q.occlusion &= self.parts.get(self.now).is_none_or(|p| p.occlusion);
+        if let Some(p) = self.parts.get(self.now) {
+            q.occlusion &= p.occlusion;
+            q.scale *= p.size;
+        }
     }
     /// Takes the times of a frame that has been shown.
     pub fn after(&mut self, app: &App, r: &mut Renderer, dt: f32, work: f32) {

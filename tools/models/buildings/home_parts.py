@@ -37,6 +37,19 @@ def plate(m, x, y0, y1, z0, z1, mat, col, both=False):
     return m.face([(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], mat, col, both=both)
 
 
+def strip(m, a, b, up, mat, col):
+    """A flat band from `a` to `b`, as wide as `up`, seen from both sides: rails, poles and sheets from further away."""
+    a, b, up = Vector(a), Vector(b), Vector(up)
+    return m.face([a, b, b + up, a + up], mat, col, both=True)
+
+
+def barrel(m, profile, mat, col, at, sides, top=None):
+    """A plain round body with a flat lid, for near and far."""
+    m.lathe(profile, mat, col, at=at, sides=sides)
+    r, z = profile[-1]
+    return m.face([(at[0] + r * math.cos(i / sides * math.tau), at[1] + r * math.sin(i / sides * math.tau), at[2] + z) for i in range(sides)], mat, top or col)
+
+
 def bar(m, lo, hi, mat, col, bevel=0.0, skip="b"):
     """The same with rounded edges, or plain and without its back when `bevel` is 0."""
     if not bevel:
@@ -73,13 +86,10 @@ def leaves(m, at, size, count, seed, cols=(LEAFY, LEAFY2), long=0.3, wide=0.12, 
 def pot(m, at, r=0.17, h=0.3, col=TERRACOTTA, sides=12, blades=22, seed=1, flower=None, tall=0.32):
     """A plant in a pot."""
     x, y, z = at
-    if sides > 6:
-        m.lathe([(0, 0), (r * 0.72, 0), (r * 0.95, h * 0.85), (r * 1.1, h * 0.85), (r * 1.1, h), (r * 0.9, h), (r * 0.85, h * 0.9), (0, h * 0.9)], "matte", col, at=at, sides=sides)
-    else:
-        m.lathe([(r * 0.72, 0), (r * 1.05, h), (0, h * 0.97)], "matte", col, at=at, sides=sides)
-    leaves(m, (x, y, z + h), (r * 1.2, r * 1.2, tall * 0.9), blades, seed, long=tall, wide=tall * 0.36 if sides > 6 else tall * 0.7)
+    m.lathe([(0, 0), (r * 0.72, 0), (r * 0.95, h * 0.85), (r * 1.1, h * 0.85), (r * 1.1, h), (r * 0.9, h), (r * 0.85, h * 0.9), (0, h * 0.9)], "matte", col, at=at, sides=sides)
+    leaves(m, (x, y, z + h), (r * 1.2, r * 1.2, tall * 0.9), blades, seed, long=tall, wide=tall * 0.36)
     if flower:
-        leaves(m, (x, y, z + h + tall * 0.35), (r * 1.5, r * 1.5, tall), max(3, blades // 3), seed + 7, cols=(flower, shade(flower, 1.2)), long=0.09 if sides > 6 else 0.16, wide=0.09 if sides > 6 else 0.16, droop=0)
+        leaves(m, (x, y, z + h + tall * 0.35), (r * 1.5, r * 1.5, tall), max(3, blades // 3), seed + 7, cols=(flower, shade(flower, 1.2)), long=0.09, wide=0.09, droop=0)
     return m
 
 

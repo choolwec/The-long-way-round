@@ -12,8 +12,12 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
     let own = &mut Rng::new(b.seed ^ 0xce47e);
     match b.style {
         4 => {
-            let wall = pick(r, &STONE);
+            let mut wall = pick(r, &STONE);
             let trim = pick(r, &TOWERS);
+            // Half of them in other paint and stone than grey, when there are detailed models.
+            if assets::prop("centre_parapet").is_some() && own.chance(0.5) {
+                wall = pick(own, &[0xdccaa8, 0xe8e0ce, 0xb48a74, 0xc8ae88, 0xd2d6d2, 0xd8b89c]);
+            }
             match r.below(5) {
                 0 if h > 14.0 => {
                     // Steps back twice on the way up.
@@ -70,13 +74,12 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                 }
             }
         }
+        5 if assets::prop("centre_parapet").is_some() => tower(f, b, d, w, h, own),
         5 => {
             let glass = pick(r, &TOWERS);
             let stone = pick(r, &STONE);
             let low = 9.0f32.min(h * 0.3);
             f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], low, 3, stone, glass);
-            foot(f, d, w, stone, own);
-            parapet(f, [0.0, 0.0], d, w, low, stone);
             match r.below(5) {
                 0 => {
                     // Three storeys of glass, each narrower than the last.
@@ -84,16 +87,8 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     for k in 0..3 {
                         let q = 0.88 - k as f32 * 0.16;
                         f.put(false, Shape::Box, [0.0, 0.0, low + third * k as f32], [d * q, w * q], third, 5, glass, stone);
-                        parapet(f, [0.0, 0.0], d * q, w * q, low + third * (k + 1) as f32, stone);
                     }
-                    let q = 0.56;
-                    if d * q > 5.0 {
-                        f.prop(true, "centre_lift_house", [-d * q + 2.8, 0.0, h], 0.0, vec3(1.0, 1.0, 1.0), stone);
-                        units(f, [d * q * 0.45, -w * q * 0.5], [d * q * 0.35, w * q * 0.3], h, 3, own);
-                    }
-                    if !f.prop(true, "centre_mast", [d * q * 0.2, w * q * 0.45, h], 0.0, vec3(1.3, 1.3, h * 0.17 / 12.0), NONE) {
-                        f.plain(false, [0.0, 0.0, h], [0.14, 0.14], h * 0.16, 0xc9ccd0);
-                    }
+                    f.plain(false, [0.0, 0.0, h], [0.14, 0.14], h * 0.16, 0xc9ccd0);
                     return;
                 }
                 1 => {
@@ -102,14 +97,6 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     f.put(false, Shape::Box, [0.0, w * 0.42, low], [d * 0.8, w * 0.4], h - low, 5, glass, stone);
                     f.put(false, Shape::Box, [0.0, -w * 0.42, low], [d * 0.72, w * 0.38], (h - low) * 0.78, 5, g2, stone);
                     f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.4, w * 0.1], (h - low) * 0.7, 4, stone, glass);
-                    let z = low + (h - low) * 0.78;
-                    parapet(f, [0.0, w * 0.42], d * 0.8, w * 0.4, h, stone);
-                    parapet(f, [0.0, -w * 0.42], d * 0.72, w * 0.38, z, stone);
-                    let turn = FRAC_PI_2;
-                    f.prop(true, "centre_plant", [-d * 0.2, -w * 0.42, z], turn, Vec3::splat((w * 0.7 / 6.0).min(1.2)), NONE);
-                    f.prop(true, "centre_lift_house", [-d * 0.45, w * 0.42, h], 0.0, Vec3::splat((w * 0.13).clamp(0.7, 1.1)), stone);
-                    f.prop(true, "centre_cleaning_crane", [d * 0.8, w * 0.42, h + 0.1], 0.0, Vec3::splat((w * 0.7 / 7.0).min(1.15)), NONE);
-                    f.prop(true, "centre_mast", [-d * 0.68, w * 0.62, h], 0.0, vec3(1.0, 1.0, 0.9), NONE);
                     return;
                 }
                 2 if d.min(w) > 6.0 => {
@@ -117,13 +104,6 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     let q = d.min(w) * 0.86;
                     f.put(false, Shape::Drum, [0.0, 0.0, low], [q, q], h - low, 5, glass, stone);
                     f.put(false, Shape::Drum, [0.0, 0.0, h], [q * 1.06, q * 1.06], 1.2, PLAIN, stone, stone);
-                    if own.chance(0.6) {
-                        f.prop(true, "centre_helipad", [0.0, 0.0, h + 1.2], own.below(8) as f32 * 0.785, Vec3::splat(q / 7.9), NONE);
-                    } else {
-                        f.prop(true, "centre_plant", [q * 0.3, 0.0, h + 1.2], 0.0, Vec3::splat(q / 10.5), NONE);
-                        f.prop(true, "centre_lift_house", [-q * 0.45, q * 0.2, h + 1.2], 0.0, Vec3::splat(q / 10.5), stone);
-                        f.prop(true, "centre_mast", [-q * 0.35, -q * 0.45, h + 1.2], 0.0, vec3(1.2, 1.2, 1.0), NONE);
-                    }
                     return;
                 }
                 3 => {
@@ -132,50 +112,17 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     for (x, y) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
                         f.put(false, Shape::Box, [x * d * 0.83, y * w * 0.83, low], [0.55, 0.55], h - low + 2.4, PLAIN, stone, stone);
                     }
-                    around(f, d * 0.84, w * 0.84, |f, at, half, turn| ribs(f, at, half, turn, 1.6, low, h, 3, 0.7, stone));
-                    let blades = own.chance(0.4) && assets::prop("centre_crown").is_some();
-                    if blades {
-                        f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.5, w * 0.5], h * 0.07, 5, glass, stone);
-                        parapet(f, [0.0, 0.0], d * 0.5, w * 0.5, h * 1.07, stone);
-                        f.prop(true, "centre_crown", [0.0, 0.0, h], 0.0, vec3(d * 0.084, w * 0.084, 0.9), stone);
-                        f.prop(true, "centre_mast", [0.0, 0.0, h * 1.07], 0.0, vec3(1.3, 1.3, 1.1), NONE);
-                    }
-                    if !blades && !f.prop(true, "centre_crown_2", [0.0, 0.0, h], 0.0, vec3(d * 0.078, w * 0.078, (d + w) * 0.034), stone) {
-                        f.put(false, Shape::Hip, [0.0, 0.0, h], [d * 0.7, w * 0.7], h * 0.1, SHEET, shade_u(glass, 0.9), stone);
-                    }
+                    f.put(false, Shape::Hip, [0.0, 0.0, h], [d * 0.7, w * 0.7], h * 0.1, SHEET, shade_u(glass, 0.9), stone);
                     return;
                 }
                 _ => {}
             }
             f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.84, w * 0.84], h - low, 5, glass, stone);
-            // Round glass corners up the front of some.
-            if own.chance(0.45) {
-                for (y, turn) in [(1.0f32, 0.0), (-1.0, -FRAC_PI_2)] {
-                    for k in 0..((h - low) / 10.8) as i32 {
-                        f.prop(true, "centre_corner_glass", [d * 0.84, y * w * 0.84, low + k as f32 * 10.8], turn, Vec3::ONE, stone);
-                    }
-                }
-            }
             if r.chance(0.5) {
                 f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.55, w * 0.55], h * 0.12, 5, glass, stone);
-                if !own.chance(0.4) || !f.prop(true, "centre_crown", [0.0, 0.0, h], 0.0, vec3(d * 0.084, w * 0.084, 0.8), stone) {
-                    parapet(f, [0.0, 0.0], d * 0.84, w * 0.84, h, stone);
-                }
-                parapet(f, [0.0, 0.0], d * 0.55, w * 0.55, h * 1.12, stone);
-                f.prop(true, "centre_dishes", [d * 0.2, -w * 0.18, h * 1.12], 0.0, Vec3::ONE, NONE);
-                if !f.prop(true, "centre_mast", [-d * 0.2, w * 0.2, h * 1.12], 0.0, vec3(1.3, 1.3, h * 0.13 / 12.0), NONE) {
-                    f.plain(false, [0.0, 0.0, h * 1.12], [0.12, 0.12], h * 0.12, 0xc9ccd0);
-                }
-            } else if own.chance(0.6) && assets::prop("centre_crown").is_some() {
-                // A screen of blades round the plant.
-                let (a, b) = (d * 0.84, w * 0.84);
-                f.prop(true, "centre_crown", [0.0, 0.0, h], 0.0, vec3((a + 0.1) / 10.1, (b + 0.1) / 10.1, (h * 0.055 / 5.5).clamp(0.7, 1.1)), stone);
-                f.prop(true, "centre_plant", [-a * 0.15, -b * 0.42, h], FRAC_PI_2, Vec3::ONE, NONE);
-                f.prop(true, "centre_lift_house", [-a * 0.2, b * 0.45, h], 0.0, vec3(1.0, 1.0, 1.1), stone);
-                f.prop(true, "centre_dishes", [a * 0.5, b * 0.4, h], 0.0, Vec3::splat(0.9), NONE);
+                f.plain(false, [0.0, 0.0, h * 1.12], [0.12, 0.12], h * 0.12, 0xc9ccd0);
             } else {
                 roof_kit(f, d * 0.84, w * 0.84, h, stone, r);
-                f.prop(true, "centre_cleaning_crane", [d * 0.84, w * 0.3, h + 0.1], 0.0, Vec3::ONE, NONE);
             }
         }
         6 => {
@@ -198,7 +145,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             }
             for i in 0..r.int(1, 3) {
                 let y = -w * 0.6 + i as f32 * w * 0.5;
-                if !saw && !f.prop(true, "centre_vent", [0.0, y, h + 0.4 + pitch], 0.0, Vec3::ONE, NONE) {
+                if !saw && !f.prop(false, "centre_vent", [0.0, y, h + 0.4 + pitch], 0.0, Vec3::ONE, NONE) {
                     f.plain(true, [0.0, y, h + d * 0.12], [0.8, 0.8], 1.4, 0x8b9094);
                 }
             }
@@ -207,7 +154,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             let n = (w * 2.0 / 9.0).floor().max(1.0);
             let bay = 2.0 * w / n;
             let gap = ((w * 1.6 / bay).round() * bay - w).min(w - 1.4);
-            if !f.prop(true, "centre_container", [d + 5.0, gap, FOOT], 0.0, Vec3::ONE, c) {
+            if !f.prop(false, "centre_container", [d + 5.0, gap, FOOT], 0.0, Vec3::ONE, c) {
                 f.put(true, Shape::Box, [d + 5.0, w * 0.6, 0.35], [2.4, 1.2], 2.6, SHEET, c, rgb(0x444444));
             }
             for k in 0..n as i32 {
@@ -235,6 +182,305 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
         }
         _ => {}
     }
+}
+
+/// How far apart towers are told from each other, in metres, and how many characters there are.
+const PATCH: f32 = 25.0;
+const CHARACTERS: i32 = 13;
+
+/// A tower with a character of its own that can be told from two kilometres away: its colour, its large lines and its top.
+/// The character comes from the place, in a pattern that repeats only after some 80 m, and then in the other of its two
+/// dresses, so that no two neighbours are alike.
+/// What is meant to be seen from afar is wide and made of plain solids; props are for the tops and for near by.
+fn tower(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, own: &mut Rng) {
+    let p = (b.obb.c / PATCH).floor();
+    let place = (p.x as i32 + 21 * p.y as i32).rem_euclid(2 * CHARACTERS);
+    let second = place >= CHARACTERS;
+    let low = 9.0f32.min(h * 0.3);
+    let (a, e) = (d * 0.84, w * 0.84);
+    // The colour of the first or the second dress, a little lighter or darker from one tower to the next.
+    let tone = own.range(0.95, 1.05);
+    let two = |c: [u32; 2]| shade_u(rgb(c[second as usize]), tone);
+    let s = if own.chance(0.5) { 1.0 } else { -1.0 };
+    match place % CHARACTERS {
+        // Piers from top to bottom over dark glass.
+        0 => {
+            let wall = two([0xf0ece0, 0xc6a88c]);
+            podium(f, d, w, low, wall, own);
+            f.put(false, Shape::Box, [0.0, 0.0, low], [a, e], h - low, 5, two([0x33424c, 0x4a3c30]), rgb(0x59666c));
+            piers(f, [a, e], low, h + 2.2, 5.6, 0.75, 0.6, wall);
+            f.put(false, Shape::Box, [0.0, 0.0, h + 1.2], [a + 0.6, e + 0.6], 1.4, PLAIN, wall, wall);
+            deck(f, Shape::Box, 0.0, [a, e], h + 2.6);
+            if second {
+                plant_room(f, [-a * 0.15, 0.0], a * 0.5, e * 0.6, h + 2.6, 5.0, rgb(0xb9b6ac));
+                spike(f, [-a * 0.15, e * 0.3], h + 7.6, h * 0.16, wall);
+            } else {
+                f.prop(true, "centre_vault", [0.0, 0.0, h + 2.6], 0.0, vec3(a * 0.088, e * 0.088, 1.0), wall);
+            }
+        }
+        // Nearly black glass in a frame, with a pointed or a flat top.
+        1 => {
+            let (glass, frame) = (two([0x20262c, 0x2a3a34]), two([0xe9e3d4, 0xb89f7c]));
+            podium(f, d, w, low, rgb(0x6d6a66), own);
+            let mid = low + (h - low) * if second { 0.62 } else { 0.8 };
+            let q = if second { 0.76 } else { 0.66 };
+            f.put(false, Shape::Box, [0.0, 0.0, low], [a, e], mid - low, 5, glass, shade_u(frame, 0.65));
+            corners(f, [a, e], low, mid + 1.2, 1.1, frame);
+            bands(f, false, [a + 0.35, e + 0.35], low + 14.4, mid - 4.0, 18.0, 1.7, frame);
+            f.put(false, Shape::Box, [0.0, 0.0, mid], [a + 0.5, e + 0.5], 1.7, PLAIN, frame, frame);
+            f.put(false, Shape::Box, [0.0, 0.0, mid], [a * q, e * q], h - mid, 5, glass, frame);
+            corners(f, [a * q, e * q], mid, h + 1.0, 0.8, frame);
+            f.put(false, Shape::Box, [0.0, 0.0, h], [a * q + 0.4, e * q + 0.4], 1.4, PLAIN, frame, frame);
+            if second {
+                deck(f, Shape::Box, 0.0, [a * q, e * q], h + 1.4);
+                plant_room(f, [0.0, 0.0], a * 0.4, e * 0.4, h + 1.4, 4.4, frame);
+            } else {
+                f.put(false, Shape::Hip, [0.0, 0.0, h + 1.4], [a * 0.5, e * 0.5], h * 0.09, SHEET, rgb(0x3a4248), frame);
+                spike(f, [0.0, 0.0], h * 1.06 + 1.4, h * 0.2, frame);
+            }
+            units(f, [a * (q + 1.0) * 0.5, 0.0], [0.5, e * 0.6], mid + 1.7, 4, own);
+        }
+        // Pale floors and dark ribbons of glass, square or rounded.
+        2 => {
+            let pale = two([0xf0ede4, 0xdac6a2]);
+            podium(f, d, w, low, pale, own);
+            let shape = if second { Shape::Drum } else { Shape::Box };
+            let glass = two([0x3a4a52, 0x40504a]);
+            f.put(false, shape, [0.0, 0.0, low], [a, e], h - low, 5, glass, glass);
+            bands(f, second, [a + 0.5, e + 0.5], low + 0.2, h - 1.0, 3.6, 1.5, pale);
+            f.put(false, shape, [0.0, 0.0, h - 0.2], [a + 0.5, e + 0.5], 1.6, PLAIN, pale, pale);
+            deck(f, shape, 0.0, [a - 0.1, e - 0.1], h + 1.4);
+            // Lifts in a blind shaft at the back that stands above the roof.
+            f.put(false, Shape::Box, [-a * 0.8, 0.0, low], [a * 0.3, e * 0.34], h - low + 8.5, PLAIN, pale, pale);
+            f.prop(true, "centre_plant", [a * 0.3, -e * 0.1, h + 1.4], 0.0, Vec3::splat((e / 9.0).min(1.0)), NONE);
+            if !second {
+                f.prop(true, "centre_mast", [-a * 0.8, 0.0, h + 8.5], 0.0, vec3(1.0, 1.0, 0.7), NONE);
+                f.prop(false, "centre_cleaning_crane", [a + 0.5, e * 0.5, h + 1.4], 0.0, Vec3::splat(0.9), NONE);
+            }
+        }
+        // A slab of bronze or dark green glass against a stone wall.
+        3 => {
+            let stone = two([0xd8c6a4, 0xece8dc]);
+            podium(f, d, w, low, stone, own);
+            let (glass, dark) = (two([0x8c7256, 0x4f7264]), two([0x4e4034, 0x2e403a]));
+            f.put(false, Shape::Box, [0.0, s * w * 0.1, low], [a * 0.86, w * 0.78], h - low, 5, glass, dark);
+            let n = (w * 1.56 / 4.6).round();
+            for i in 1..n as i32 {
+                let y = s * w * 0.1 + w * 0.78 * (i as f32 * 2.0 / n - 1.0);
+                f.put(false, Shape::Box, [0.0, y, low], [a * 0.86 + 0.5, 0.3], h - low, PLAIN, dark, dark);
+            }
+            f.put(false, Shape::Box, [0.0, -s * w * 0.76, low], [a * 0.98, w * 0.12], h - low + 5.0, PLAIN, stone, stone);
+            // A slot of glass for the stairs up the blind wall.
+            f.put(false, Shape::Box, [0.0, -s * w * 0.76, low], [1.6, w * 0.12 + 0.12], h - low, 5, dark, stone);
+            f.put(false, Shape::Box, [0.0, s * w * 0.1, h], [a * 0.86 + 0.5, w * 0.78 + 0.5], 1.5, PLAIN, dark, stone);
+            deck(f, Shape::Box, s * w * 0.1, [a * 0.86 - 0.2, w * 0.78 - 0.2], h + 1.5);
+            if w > 9.0 {
+                f.prop(true, "centre_sign_2", [a * 0.6, s * w * 0.1, h + 1.5], 0.0, Vec3::splat(w * 0.7 / 8.0), NONE);
+            }
+            f.prop(true, "centre_plant", [-a * 0.35, s * w * 0.1, h + 1.5], PI, Vec3::splat((w * 0.09).min(1.0)), NONE);
+        }
+        // Green or silver glass with a sloping top.
+        4 => {
+            let (glass, bars) = (two([0x5c9680, 0xb2c0c2]), two([0xe4ebe2, 0x5f6b6e]));
+            podium(f, d, w, low, two([0xd2cdbf, 0xb9b4a6]), own);
+            let top = low + (h - low) * 0.86;
+            f.put(false, Shape::Box, [0.0, 0.0, low], [a, e], top - low, 5, glass, bars);
+            if second {
+                // Rounded corners towards the street.
+                let n = ((top - low) / 10.8).round().max(1.0);
+                for (y, turn) in [(e, 0.0), (-e, -FRAC_PI_2)] {
+                    for k in 0..n as i32 {
+                        f.prop(true, "centre_corner_glass", [a, y, low + k as f32 * (top - low) / n], turn, vec3(1.0, 1.0, (top - low) / n / 10.8), rgb(0xe4ebe8));
+                    }
+                }
+            } else {
+                corners(f, [a, e], low, top + 0.6, 0.6, bars);
+            }
+            let turn = own.below(4) as f32 * FRAC_PI_2;
+            let (x, y) = if turn.sin().abs() > 0.5 { (e, a) } else { (a, e) };
+            f.prop(true, "centre_slope", [0.0, 0.0, top], turn, vec3(x / 10.0, y / 10.0, h * 0.022), shade_u(glass, 0.9));
+        }
+        // Round, in golden or smoked glass, with rings of stone.
+        5 => {
+            let q = d.min(w) * 0.9;
+            let stone = two([0xe4d7ba, 0xc29a82]);
+            podium(f, d, w, low, stone, own);
+            f.put(false, Shape::Drum, [0.0, 0.0, low], [q, q], h - low, 5, two([0xc2ab7c, 0x4c4440]), two([0xe6dabd, 0xa89080]));
+            bands(f, true, [q + 0.4, q + 0.4], low + 10.8, h - 6.0, if second { 7.2 } else { 10.8 }, if second { 2.2 } else { 1.2 }, stone);
+            f.put(false, Shape::Drum, [0.0, 0.0, h], [q * 1.07, q * 1.07], 2.0, PLAIN, stone, stone);
+            deck(f, Shape::Drum, 0.0, [q, q], h + 2.0);
+            if !second {
+                f.prop(true, "centre_dome", [0.0, 0.0, h + 2.0], 0.0, Vec3::splat(q * 0.085), rgb(0x6fa08c));
+            } else if own.chance(0.4) {
+                f.prop(true, "centre_helipad", [0.0, 0.0, h + 2.0], own.below(8) as f32 * 0.785, Vec3::splat(q / 7.9), NONE);
+            } else {
+                f.put(false, Shape::Drum, [0.0, 0.0, h + 2.0], [q * 0.62, q * 0.62], 7.2, 5, rgb(0x5c4a34), stone);
+                f.put(false, Shape::Drum, [0.0, 0.0, h + 9.2], [q * 0.68, q * 0.68], 1.0, PLAIN, stone, stone);
+                spike(f, [0.0, 0.0], h + 10.2, h * 0.17, stone);
+            }
+        }
+        // Deep blue or sea-green glass in three steps, with a screen of blades on top.
+        6 => {
+            let glass = two([0x4a6482, 0x47736f]);
+            let pale = two([0xdfe5e8, 0xe6dfca]);
+            podium(f, d, w, low, two([0xb4b8ba, 0xd4ccb8]), own);
+            let (z1, z2) = if second { (low + (h - low) * 0.38, low + (h - low) * 0.7) } else { (low + (h - low) * 0.55, low + (h - low) * 0.82) };
+            for (q, z0, z) in [(0.88, low, z1), (0.74, z1, z2), (0.58, z2, h)] {
+                f.put(false, Shape::Box, [0.0, 0.0, z0], [d * q, w * q], z - z0, 5, glass, pale);
+                f.put(false, Shape::Box, [0.0, 0.0, z - 0.6], [d * q + 0.35, w * q + 0.35], 1.8, PLAIN, pale, pale);
+            }
+            deck(f, Shape::Box, 0.0, [d * 0.58, w * 0.58], h + 1.2);
+            f.prop(true, "centre_crown", [0.0, 0.0, h + 1.2], 0.0, vec3(d * 0.058, w * 0.058, 1.2), pale);
+            units(f, [d * 0.3, 0.0], [0.5, w * 0.35], h + 1.3, 4, own);
+            spike(f, [0.0, 0.0], h + 1.2, h * 0.14 + 6.0, pale);
+        }
+        // Brick with stone bands: two shoulders, a tall middle and a steep roof.
+        7 => {
+            let (brick, trim) = (two([0xa06f58, 0xc6a878]), two([0xeadfc8, 0x8a5c48]));
+            podium(f, d, w, low, trim, own);
+            let (top, foot) = (low + (h - low) * if second { 0.84 } else { 0.68 }, low - 3.9);
+            f.put(false, Shape::Box, [0.0, 0.0, foot], [a, e], top - foot, 3, brick, trim);
+            f.put(false, Shape::Box, [0.0, 0.0, foot], [a * 1.05, e * 0.56], h - foot, 3, brick, trim);
+            for z in [low + (top - low) * 0.33, low + (top - low) * 0.66, top - 0.8] {
+                f.put(false, Shape::Box, [0.0, 0.0, z], [a + 0.3, e + 0.3], 1.3, PLAIN, trim, trim);
+            }
+            f.put(false, Shape::Box, [0.0, 0.0, h - 0.6], [a * 1.05 + 0.5, e * 0.56 + 0.5], 1.6, PLAIN, trim, trim);
+            parapet(f, [0.0, 0.0], a, e, top, brick);
+            f.put(false, Shape::Hip, [0.0, 0.0, h + 1.0], [a * 1.05, e * 0.56], h * 0.13, SHEET, two([0x5f9a86, 0x4a5258]), trim);
+            spike(f, [0.0, 0.0], h * 1.11, h * 0.09, trim);
+            for side in [1.0f32, -1.0] {
+                units(f, [0.0, side * e * 0.78], [a * 0.6, 0.4], top, 3, own);
+            }
+        }
+        // Sandstone or limestone in steps, with a pointed top.
+        8 => {
+            let (stone, trim) = (two([0xd2b890, 0xc9c6bc]), two([0xf2e6cc, 0xf2f1ea]));
+            podium(f, d, w, low, stone, own);
+            let (z1, z2) = (low + (h - low) * 0.6, low + (h - low) * 0.84);
+            for (q, z0, z) in [(0.86, low, z1), (0.7, z1, z2), (0.54, z2, h)] {
+                f.put(false, Shape::Box, [0.0, 0.0, z0 - 3.9], [d * q, w * q], z - z0 + 3.9, 3, stone, trim);
+                piers(f, [d * q, w * q], z0, z + 2.0, 6.2, 0.7, 0.45, trim);
+                parapet(f, [0.0, 0.0], d * q, w * q, z, trim);
+            }
+            if second {
+                f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.36, w * 0.36], h * 0.06, 3, trim, stone);
+                f.put(false, Shape::Hip, [0.0, 0.0, h * 1.06], [d * 0.38, w * 0.38], h * 0.2, SHEET, rgb(0x5c6a70), stone);
+            } else {
+                f.prop(true, "centre_crown_2", [0.0, 0.0, h], 0.0, vec3(d * 0.05, w * 0.05, (d + w) * 0.032), stone);
+            }
+        }
+        // Raw or whitewashed concrete: two blind shafts and a wider head.
+        9 => {
+            let grey = two([0xa29d94, 0xe2ddd0]);
+            podium(f, d, w, low, grey, own);
+            let head = h - if second { 18.0 } else { 10.8 };
+            f.put(false, Shape::Box, [0.0, 0.0, low], [a * 0.84, e * 0.9], head - low, 4, grey, shade_u(grey, 0.55));
+            for side in [1.0f32, -1.0] {
+                f.put(false, Shape::Box, [0.0, side * e * 0.9, low], [a * 0.36, e * 0.16], h - low + 6.0, PLAIN, shade_u(grey, 1.08), grey);
+            }
+            f.put(false, Shape::Box, [0.0, 0.0, head], [a * 1.1, e], h - head, 5, two([0x2a2e30, 0x7a6248]), grey);
+            for z in [head - 0.8, h - 0.4] {
+                f.put(false, Shape::Box, [0.0, 0.0, z], [a * 1.1 + 0.4, e + 0.4], 1.8, PLAIN, grey, grey);
+            }
+            deck(f, Shape::Box, 0.0, [a * 1.1, e], h + 1.4);
+            roof_kit_of(Frame { out: &mut *f.out, ..*f }, a * 1.1 + 0.4, e + 0.4, h + 1.4, grey);
+            f.prop(true, "centre_mast", [a * 0.2, 0.0, h + 1.4], 0.0, vec3(1.8, 1.8, h * 0.2 / 12.0), NONE);
+            f.put(false, Shape::Box, [a * 0.2, 0.0, h + 1.4], [0.18, 0.18], h * 0.2, PLAIN, rgb(0xb8564a), grey);
+        }
+        // An oval of clear or smoky glass in pale frames.
+        10 => {
+            let frame = two([0xf6f7f4, 0xe9dfca]);
+            podium(f, d, w, low, two([0xdedcd4, 0xcbb89c]), own);
+            let glass = two([0xbccfd6, 0x8c7c6a]);
+            // A narrower top storey under a dome, or a flat roof with a pole.
+            let z = if second { h } else { low + (h - low) * 0.88 };
+            f.put(false, Shape::Drum, [0.0, 0.0, low], [d * 0.92, w * 0.92], z - low, 5, glass, frame);
+            f.put(false, Shape::Drum, [0.0, 0.0, z], [d * 0.92 + 0.4, w * 0.92 + 0.4], 1.6, PLAIN, frame, frame);
+            if second {
+                deck(f, Shape::Drum, 0.0, [d * 0.9, w * 0.9], h + 1.6);
+                f.put(false, Shape::Drum, [-d * 0.2, 0.0, h + 1.6], [d * 0.4, w * 0.5], 5.4, SHEET, frame, frame);
+                spike(f, [-d * 0.2, 0.0], h + 7.0, h * 0.2, frame);
+                f.prop(false, "centre_dishes", [d * 0.45, 0.0, h + 1.6], 0.0, Vec3::splat(0.8), NONE);
+            } else {
+                f.put(false, Shape::Drum, [0.0, 0.0, z], [d * 0.7, w * 0.7], h - z, 5, glass, frame);
+                f.prop(true, "centre_dome", [0.0, 0.0, h], 0.0, vec3(d * 0.072, w * 0.072, (d + w) * 0.032), rgb(0xe9efee));
+            }
+        }
+        // A hotel: a plastered slab full of balconies, its name on the roof.
+        11 => {
+            let (wall, rail) = (two([0xd9a98c, 0xeadfc6]), two([0xf0e4d0, 0x4c7c80]));
+            podium(f, d, w, low, wall, own);
+            f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.62, w * 0.9], h - low, 2, wall, rail);
+            // Blind ends in the colour of the walls, with one row of windows up the middle.
+            let light = shade_u(wall, 1.06);
+            for side in [1.0f32, -1.0] {
+                f.put(false, Shape::Box, [0.0, side * w * 0.9, low], [d * 0.62 + 0.8, 0.8], h - low + 2.4, PLAIN, light, light);
+            }
+            f.put(false, Shape::Box, [0.0, 0.0, low], [1.9, w * 0.9 + 1.0], h - low, 2, rail, rail);
+            f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.62 + 0.8, w * 0.9], 1.2, PLAIN, light, light);
+            deck(f, Shape::Box, 0.0, [d * 0.62, w * 0.9 - 0.9], h + 1.2);
+            plant_room(f, [-d * 0.2, 0.0], d * 0.3, w * 0.4, h + 1.2, 4.6, wall);
+            let k = w * 0.8 / 7.9;
+            f.prop(true, "centre_sign", [d * 0.4, 0.0, h + 1.2], 0.0, vec3(1.0, k.min(1.4), k.clamp(1.0, 1.4)), NONE);
+        }
+        // Twins of unlike kinds: stone with small windows and glass, sloping apart.
+        _ => {
+            let (stone, glass) = (two([0xe2d8c4, 0xb88f78]), two([0x44807f, 0xb0c4ca]));
+            podium(f, d, w, low, stone, own);
+            let z = low + (h - low) * 0.74;
+            f.put(false, Shape::Box, [0.0, s * w * 0.45, low], [d * 0.84, w * 0.38], h * 0.92 - low, 5, glass, rgb(0xdfe8e6));
+            f.put(false, Shape::Box, [0.0, -s * w * 0.45, low - 3.9], [d * 0.74, w * 0.38], z - low + 3.9, 3, stone, rgb(0xf4ecdc));
+            f.put(false, Shape::Box, [0.0, 0.0, low], [d * 0.4, w * 0.09], z * 0.9 - low, 5, rgb(0x39464c), stone);
+            f.prop(true, "centre_slope", [0.0, s * w * 0.45, h * 0.92], s * FRAC_PI_2, vec3(w * 0.038, d * 0.084, h * 0.018), shade_u(glass, 0.95));
+            f.prop(true, "centre_slope", [0.0, -s * w * 0.45, z], -s * FRAC_PI_2, vec3(w * 0.038, d * 0.074, h * 0.014), stone);
+        }
+    }
+}
+/// The lower floors of a tower, which fill the plot: shops, rooms, a way in, a wall round the roof.
+fn podium(f: &mut Frame, d: f32, w: f32, low: f32, wall: [u8; 4], own: &mut Rng) {
+    f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], low, 3, wall, shade_u(wall, 0.72));
+    foot(f, d, w, wall, own);
+    parapet(f, [0.0, 0.0], d, w, low, wall);
+}
+/// Broad upright piers on all four sides: walls that go right through the tower and stand out by `deep`.
+#[allow(clippy::too_many_arguments)]
+fn piers(f: &mut Frame, half: [f32; 2], z0: f32, z1: f32, apart: f32, wide: f32, deep: f32, c: [u8; 4]) {
+    for k in 0..2 {
+        let n = (half[k] * 2.0 / apart).round().max(1.0);
+        for i in 1..n as i32 {
+            let o = -half[k] + i as f32 * 2.0 * half[k] / n;
+            let (at, size) = if k == 0 { ([o, 0.0, z0], [wide, half[1] + deep]) } else { ([0.0, o, z0], [half[0] + deep, wide]) };
+            f.put(false, Shape::Box, at, size, z1 - z0, PLAIN, c, c);
+        }
+    }
+    corners(f, half, z0, z1, wide.max(deep), c);
+}
+fn corners(f: &mut Frame, half: [f32; 2], z0: f32, z1: f32, size: f32, c: [u8; 4]) {
+    for (x, y) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+        f.put(false, Shape::Box, [x * half[0], y * half[1], z0], [size, size], z1 - z0, PLAIN, c, c);
+    }
+}
+/// Bands round a tower, one every `step`.
+#[allow(clippy::too_many_arguments)]
+fn bands(f: &mut Frame, round: bool, half: [f32; 2], z0: f32, z1: f32, step: f32, tall: f32, c: [u8; 4]) {
+    for k in 0..((z1 - z0) / step).ceil().max(0.0) as i32 {
+        f.put(false, if round { Shape::Drum } else { Shape::Box }, [0.0, 0.0, z0 + k as f32 * step], half, tall, PLAIN, c, c);
+    }
+}
+/// Gravel on a flat roof, which leaves a pale rim round it.
+fn deck(f: &mut Frame, shape: Shape, y: f32, half: [f32; 2], z: f32) {
+    let c = rgb(0x9a958c);
+    f.put(false, shape, [0.0, y, z], half, 0.1, 4, c, c);
+}
+/// Machines behind a ribbed screen.
+fn plant_room(f: &mut Frame, at: [f32; 2], d: f32, w: f32, z: f32, tall: f32, c: [u8; 4]) {
+    f.put(false, Shape::Box, [at[0], at[1], z], [d, w], tall, SHEET, c, c);
+    units(f, at, [d * 0.4, w * 0.6], z + tall, 3, &mut Rng::new(f.seed as u64 ^ 0x91a7));
+}
+/// A pole in two lengths, thick enough to be seen from the edge of the city.
+fn spike(f: &mut Frame, at: [f32; 2], z: f32, tall: f32, c: [u8; 4]) {
+    f.put(false, Shape::Box, [at[0], at[1], z], [0.55, 0.55], tall * 0.5, PLAIN, c, c);
+    f.put(false, Shape::Box, [at[0], at[1], z + tall * 0.5], [0.26, 0.26], tall * 0.5, PLAIN, c, c);
 }
 
 /// Runs something along each of the four fronts of a box: the middle of the front, its half width and its turn.
@@ -348,7 +594,7 @@ pub(super) fn roof(f: &mut Frame, at: [f32; 2], d: f32, w: f32, z: f32, kind: us
                         continue;
                     }
                     let p = [at[0] - a + (i as f32 + 0.5) * 2.0 * a / rows, at[1] - b + (k as f32 + 0.5) * 2.0 * b / n, z];
-                    f.prop(true, "centre_solar_row", p, 0.0, vec3(1.0, 2.0 * b / n / 6.12, 1.0), NONE);
+                    f.prop(false, "centre_solar_row", p, 0.0, vec3(1.0, 2.0 * b / n / 6.12, 1.0), NONE);
                 }
             }
         }
@@ -385,21 +631,21 @@ fn roof_kit_of(mut f: Frame, d: f32, w: f32, z: f32, wall: [u8; 4]) {
         f.prop(true, "centre_plant", [-d * 0.12, -s * w * 0.38, z], if own.chance(0.5) { 0.0 } else { PI }, Vec3::splat(k), NONE);
     } else if large {
         for i in 0..3 {
-            f.prop(true, "centre_solar_row", [-d + 2.4 + i as f32 * 2.7, -s * (w - 4.3), z], 0.0, Vec3::ONE, NONE);
+            f.prop(false, "centre_solar_row", [-d + 2.4 + i as f32 * 2.7, -s * (w - 4.3), z], 0.0, Vec3::ONE, NONE);
         }
     }
     let n = own.int(2, if large { 5 } else { 3 });
     units(f, [d * 0.62, s * w * 0.35], [0.5, w * 0.4], z, n, own);
     if large {
         if own.chance(0.6) {
-            f.prop(true, "centre_skylight", [d * 0.42, -s * w * 0.4, z], if d > 10.0 { 0.0 } else { FRAC_PI_2 }, Vec3::ONE, NONE);
+            f.prop(false, "centre_skylight", [d * 0.42, -s * w * 0.4, z], if d > 10.0 { 0.0 } else { FRAC_PI_2 }, Vec3::ONE, NONE);
         }
         match own.below(3) {
             0 => {
-                f.prop(true, "centre_dishes", [d * 0.78, -s * w * 0.45, z], 0.0, Vec3::splat(0.8), NONE);
+                f.prop(false, "centre_dishes", [d * 0.78, -s * w * 0.45, z], 0.0, Vec3::splat(0.8), NONE);
             }
             1 => {
-                f.prop(true, "centre_mast", [back + 3.4, s * (w - 1.6), z], 0.0, vec3(0.8, 0.8, 0.62), NONE);
+                f.prop(false, "centre_mast", [back + 3.4, s * (w - 1.6), z], 0.0, vec3(0.8, 0.8, 0.62), NONE);
             }
             _ => {}
         }

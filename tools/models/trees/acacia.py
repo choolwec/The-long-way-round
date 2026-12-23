@@ -1,12 +1,12 @@
 """Umbrella thorn: a thin forked trunk under flat layers of fine leaves, with daylight between them. acacia_2 and acacia_3 are made with it too."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from wood import *
+from far import *
 
 BARK, GREEN, DEEP, LIGHT = 0x75634f, 0x72894a, 0x46562c, 0xa2b362
 
 
-def plan(seed, pads, fork=1.75, lean=0.22, sag=0.6):
+def plan(seed, pads, fork=1.75, lean=0.22, sag=0.6, foot=0.17):
     """Pads of leaves, and the wood that carries them."""
     rnd = random.Random(seed)
     clumps = [Clump((x, y, z), (r * rnd.uniform(0.92, 1.12), r * rnd.uniform(0.92, 1.12), 0.24 + 0.1 * r)) for x, y, z, r in pads]
@@ -14,7 +14,7 @@ def plan(seed, pads, fork=1.75, lean=0.22, sag=0.6):
     top = Vector((lean * math.cos(a), lean * math.sin(a), fork))
     trunk = [(0, 0, -0.15), (0, 0, 0.12), (top.x * 0.2, top.y * 0.3, fork * 0.34), (top.x * 0.8, top.y * 0.5, fork * 0.7), top]
     ends = [c.c - UP * c.r.z * 0.3 for c in clumps]
-    return clumps, grow(trunk, ends, rnd, 0.17, twig=0.022, sag=sag, steps=6, wander=0.02, forks_from=0.7, follow=0.1), trunk
+    return clumps, grow(trunk, ends, rnd, foot, twig=0.022, sag=sag, steps=6, wander=0.02, forks_from=0.7, follow=0.1), trunk
 
 
 def wood(m, limbs, seed, sides, least=0.0, skip=1):
@@ -40,7 +40,7 @@ def paints(green, deep, light):
     return colours
 
 
-def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), parts=5, size=1.12, **how):
+def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 480), **how):
     clumps, limbs, trunk = plan(seed, pads, **how)
     green, deep, light = look
     colours = paints(*look)
@@ -52,14 +52,12 @@ def acacia(name, seed, pads, look=(GREEN, DEEP, LIGHT), sprays=(1890, 680), part
     close.occlude(0.42, reach=1.0, rays=20)
     near = Tree()
     wood(near, limbs, seed, (5, 3), least=0.03, skip=3)
-    near.cores(clumps, 0.74, mix(deep, green, 0.6), sides=6, rings=3, rnd=r(1), low=0.4, lumps=1.2)
-    near.occlude(0.42, reach=1.0, rays=20)
-    near.dress(clumps, sprays[1], 0.45, 0.25, colours, r(3), fan=1, plain=0.8, lift=0.2, droop=0.04, under=0.25, bury=0.78)
+    near.cores(clumps, 0.76, mix(deep, green, 0.85), sides=6, rings=2, rnd=r(1), low=0.4, lumps=1.2)
+    near.occlude(0.32, reach=1.0, rays=20)
+    near.dress(clumps, sprays[1], 0.53, 0.3, colours, r(3), fan=1, plain=0.8, lift=0.2, droop=0.04, under=0.25, bury=0.78)
     far = Tree()
-    for g in groups(clumps, parts):
-        shell(far, near, clumps, g, 5, (52, 90), col=0.95, fit=0.9, rough=0.25, size=size)
-    fringe(far, 5, 0.9, 0.55, lambda *a: [shade(c, 0.75) for c in colours(*a)], r(4))
-    far.limb([(0, 0, -0.15), limbs[0][0][4], limbs[0][0][-1] + UP * 0.25], [0.2, 0.14, 0.07], shade(BARK, 0.8), sides=3, tip=False)
+    far.limb([(0, 0, -0.15), limbs[0][0][7] + UP * 0.7], [limbs[0][1][0] * 1.25, limbs[0][1][0] * 0.5], shade(BARK, 0.8), sides=3, tip=False)
+    far_crown(far, near, 52, bright=0.95)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 

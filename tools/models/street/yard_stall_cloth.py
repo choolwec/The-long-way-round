@@ -18,7 +18,7 @@ def print_col(k, u, v):
 
 def hang(m, q, x, y, z, wide, long, k):
     """A length of cloth over the rail, in soft folds."""
-    nu, nv = ((1, 1), (3, 5), (8, 11))[q]
+    nu, nv = ((1, 1), (2, 3), (8, 11))[q]
     for s in (1, -1):
         def at(i, j):
             u, v = i / nu, j / nv
@@ -47,7 +47,7 @@ def build(q):
     for x in (0.55, 1.35):
         for y in (-1.28, 1.28):
             m.box((x, y, 0.39), (0.06, 0.06, 0.78), "matte", 0x7d6142)
-    nu, nv = (6, 3) if q == 1 else (24, 8)
+    nu, nv = (6, 1) if q == 1 else (24, 8)
     for i in range(nu):
         for j in range(nv):
             y0, y1 = (i / nu - 0.5) * 2.74, ((i + 1) / nu - 0.5) * 2.74
@@ -60,8 +60,8 @@ def build(q):
         for x in (1.17, 0.75):
             y = (i - 2) * 0.52
             n = 3 + (i * 3 + int(x * 7)) % 4
-            for j in range(n if q == 2 else 2):
-                h = 0.05 if q == 2 else 0.05 * n / 2
+            for j in range(n if q == 2 else 1):
+                h = 0.05 if q == 2 else 0.05 * n
                 c = PRINTS[(k * 5 + j) % 6]
                 m.box((x + 0.012 * (j % 2), y, 0.825 + h * (j + 0.5)), (0.34, 0.42, h * 0.92), "matte", c[0] if j % 2 else mix(c[0], c[1], 0.65), turn=(0, 0, 0.05 * bump((i, j, x), 0.6)), bevel=0.012 if q == 2 else 0, steps=1)
             k += 1
@@ -74,4 +74,4 @@ def build(q):
     return m
 
 
-finish("yard_stall_cloth", build, shadow=0.45, foot=0.2, dust=0.3, patch=0.05)
+finish("yard_stall_cloth", build, near=290, far=40, shadow=0.45, foot=0.2, dust=0.3, patch=0.05)

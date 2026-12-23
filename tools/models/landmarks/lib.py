@@ -8,6 +8,7 @@ from mathutils import noise
 FAR, NEAR, CLOSE = 0, 1, 2
 NAVY, STEEL, DARK, WHITE = 0x2c3e50, 0x9aa0a4, 0x2a2c2e, 0xeceae2
 # Dark enough by day to pass for curtains, and lit rooms at night.
+LEAFGREEN = 0x1f8a4c
 LIT = [0x6b5b42, 0x5f523c, 0x725f42, 0x586066]
 # Letters that are pale by day and lit at night.
 GLOW = 0xa89c78
@@ -30,6 +31,7 @@ class M(Kit):
         super().__init__()
         self.lod = lod
         self.r = random.Random(seed)
+        self.panes = []
 
     def jit(self, c, k=0.06):
         return shade(c, 1 + self.r.uniform(-k, k))
@@ -88,7 +90,9 @@ class M(Kit):
             else:
                 p, q = {"r": (A, B), "f": (B, C), "l": (C, D), "b": (D, A)}[s]
                 # Tall faces are cut near their ends, so that the shade there does not spread over the whole height.
-                zs = [z0, z0 + 0.8, z1 - 0.8, z1] if self.lod and z1 - z0 > 3.5 else [z0, z1]
+                cut = self.lod and z1 - z0 > 2.7
+                thin = self.lod == NEAR and max(x1 - x0, y1 - y0) < 1.0
+                zs = [z0, z1 - 0.8, z1] if cut and thin else [z0, z0 + 0.8, z1 - 0.8, z1] if cut and z1 - z0 > 3.5 else [z0, z1]
                 if len(zs) == 2:
                     self.poly(up(p, q), mat, col)
                 else:
@@ -96,7 +100,7 @@ class M(Kit):
         return self
 
     def bar(self, a, b, w, h, mat, col, ends=False, up=(0, 0, 1)):
-        """A square bar from a to b, w across and h high."""
+        """A square bar from a to b, w across and h high. Thin ones have three sides at NEAR."""
         a, b, up = Vector(a), Vector(b), Vector(up)
         d = (b - a).normalized()
         s = d.cross(up)
@@ -105,9 +109,10 @@ class M(Kit):
         s.normalize()
         u = s.cross(d)
         s, u = s * w / 2, u * h / 2
-        q = [[p - s - u, p + s - u, p + s + u, p - s + u] for p in (a, b)]
-        for i in range(4):
-            j = (i + 1) % 4
+        q = [[p - s - u, p + s - u, p + u] if self.lod == NEAR and max(w, h) < 0.18 else [p - s - u, p + s - u, p + s + u, p - s + u] for p in (a, b)]
+        k = len(q[0])
+        for i in range(k):
+            j = (i + 1) % k
             self.poly([q[0][i], q[0][j], q[1][j], q[1][i]][::-1], mat, col)
         if ends:
             self.poly(q[0], mat, col)
@@ -115,7 +120,7 @@ class M(Kit):
         return self
 
     def rod(self, a, b, r, mat, col, sides=None, r2=None, caps=False):
-        return self.tube(a, b, r, mat, col, sides=sides or (3, 5, 8)[self.lod], r2=r2, caps=caps)
+        return self.tube(a, b, r, mat, col, sides=sides or (3, 5 if r > 0.08 else 3, 8)[self.lod], r2=r2, caps=caps)
 
     def wall(self, o, u, length, z0, z1, ops, mat, col, depth=0.16, cuts=(), rows=()):
         """A wall with openings, from o along the direction u, seen from its right side.
@@ -174,7 +179,7 @@ class M(Kit):
         d = {"void": 1.2, "roll": 0.25}.get(kind, depth)
         side = shade(col, 0.93)
         if kind in ("arch", "archhole"):
-            r, n = (a1 - a0) / 2, 12 if close else 6
+            r, n = (a1 - a0) / 2, 12 if close else 6 if a1 - a0 > 1.6 else 4
             mid, spring = (a0 + a1) / 2, b1 - r
             arc = [(mid + r * math.cos(t / n * math.pi), spring + r * math.sin(t / n * math.pi)) for t in range(n + 1)]
             h = n // 2
@@ -185,7 +190,8 @@ class M(Kit):
         else:
             edge = [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
         n = len(edge)
-        for i in range(n):
+        sill = kind not in ("glaze", "void", "door", "roll", "louvre", "hole", "archhole") and b1 - b0 < 3.0
+        for i in range(1 if sill and not close else 0, n):
             p, q = edge[i], edge[(i + 1) % n]
             if abs(p[0] - q[0]) + abs(p[1] - q[1]) > 1e-6:
                 self.poly([P(*p), P(*p, -d), P(*q, -d), P(*q)], mat, side)
@@ -219,7 +225,19 @@ class M(Kit):
         m, c = self._pane(lit)
         if m == "lamp" and a1 - a0 > 2.4:
             c = shade(c, 0.75)
-        self.poly(back, m, c)
+        behind = kind == "win" and not close and a1 - a0 > 1.0 and across * up < 7
+        if behind:
+            # The frame lies behind, and the panes on it. Added at the end: the reveals would shade the whole frame.
+            self.panes.append((back, "matte", shade(frame, 0.8)))
+            across, up = min(across, max(1, round((a1 - a0) / 0.7))), min(up, max(1, round((b1 - b0) / 0.7)))
+            w, h, t = (a1 - a0) / across, (b1 - b0) / up, 0.05
+            for i in range(across):
+                for j in range(up):
+                    p0, p1, q0, q1 = a0 + i * w + t * (0.6 if i else 1), a0 + (i + 1) * w - t * (0.6 if i < across - 1 else 1), b0 + j * h + t * (0.6 if j else 1), b0 + (j + 1) * h - t * (0.6 if j < up - 1 else 1)
+                    self.panes.append(([P(p0, q0, 0.04 - d), P(p1, q0, 0.04 - d), P(p1, q1, 0.04 - d), P(p0, q1, 0.04 - d)], m, c))
+            across = up = 1
+        else:
+            self.poly(back, m, c)
         t = 0.035 if kind == "glaze" else 0.055
         front = -d + 0.05
         def flat(p0, p1, q0, q1):
@@ -238,7 +256,7 @@ class M(Kit):
             b = lerp(b0, b1, i / up)
             if kind != "arch" or b < b1 - (a1 - a0) / 2:
                 flat(a0, a1, b - t / 2, b + t / 2)
-        if kind != "arch":
+        if kind != "arch" and not behind:
             for q in ([(a0, a0 + t, b0, b1), (a1 - t, a1, b0, b1), (a0 + t, a1 - t, b0, b0 + t), (a0 + t, a1 - t, b1 - t, b1)] if close or kind == "win" and (a1 - a0) > 1.0 else []):
                 flat(*q)
         if kind != "glaze" and b1 - b0 < 3.0:
@@ -246,8 +264,10 @@ class M(Kit):
             s = 0.07
             y0, y1, z = a0 - 0.08, a1 + 0.08, b0
             c = mix(col, WHITE, 0.35)
-            self.poly([P(y0, z, s), P(y1, z, s), P(y1, z, -d if close else 0), P(y0, z, -d if close else 0)], "concrete", c)
-            self.poly([P(y0, z - 0.09, s), P(y1, z - 0.09, s), P(y1, z, s), P(y0, z, s)], "concrete", c)
+            low = z if close else z - 0.08
+            self.poly([P(y0, low, s), P(y1, low, s), P(y1, z, -d), P(y0, z, -d)], "concrete", c)
+            if close:
+                self.poly([P(y0, z - 0.09, s), P(y1, z - 0.09, s), P(y1, z, s), P(y0, z, s)], "concrete", c)
 
     def walls(self, x0, y0, x1, y1, z0, z1, fn, mat, col, depth=0.16, only="fblr", rows=()):
         """Four walls of a block. fn(side, length) gives the openings of the front, back, left and right."""
@@ -291,8 +311,7 @@ class M(Kit):
 
     def ground(self, x0, y0, x1, y1, z, mat, col, step=2.0, vary=0.0, up=True):
         """A level floor cut into squares, so that shade can fall on it."""
-        if self.lod == FAR:
-            step = 1e9
+        step = 1e9 if self.lod == FAR else step * 1.4 if self.lod == NEAR else step
         nx, ny = max(1, math.ceil((x1 - x0) / step)), max(1, math.ceil((y1 - y0) / step))
         self.sheet([[(lerp(x0, x1, i / nx), lerp(y0, y1, j / ny), z) for i in range(nx + 1)] for j in range(ny + 1)], mat, (lambda i, j: self.jit(col, vary)) if vary else col)
         return self
@@ -302,6 +321,7 @@ class M(Kit):
         a, b, c, d = map(Vector, (a, b, c, d))
         n = max(1, round((b - a).length / across)) if self.lod else max(1, round((b - a).length / across / 4))
         up = (b - a).cross(d - a).normalized()
+        along = max(1, along // 2) if self.lod == NEAR else along
         for i in range(n):
             col1 = self.jit(col, vary)
             for j in range(along if self.lod else 1):
@@ -369,7 +389,7 @@ class M(Kit):
         """Raised letters on a wall, read from the front (+x) at turn 0. Bold enough to be read from afar. Middle of the words at at."""
         cu = bpy.data.curves.new("t", "FONT")
         cu.body, cu.size = words, size
-        cu.resolution_u = 4 if self.lod == CLOSE else 3
+        cu.resolution_u = 1 if self.lod == FAR or self.lod == NEAR and size < 0.6 else (1, 2, 4)[self.lod]
         cu.extrude = deep / 2 if self.lod == CLOSE else 0.0
         cu.font = bpy.data.fonts.get("Inter SemiBold") or bpy.data.fonts.load(os.path.join(ROOT, "crates/app/assets/fonts/Inter-SemiBold.otf"), check_existing=True)
         cu.align_x, cu.align_y = "CENTER", "CENTER"
@@ -390,9 +410,18 @@ class M(Kit):
 
     def leaves(self, at, r, col=0x4a632f, n=None, flat=0.8):
         """A clump of foliage: leaf cards over a ball."""
-        n = n or (10, 46, 120)[self.lod]
         at = Vector(at)
-        s = r * (1.4, 0.72, 0.48)[self.lod]
+        if self.lod == FAR:
+            # A lump with five sides.
+            a = self.r.uniform(0, 1)
+            ring = [at + Vector((r * math.cos(a + i / 5 * math.tau), r * math.sin(a + i / 5 * math.tau), 0)) * self.r.uniform(0.9, 1.15) for i in range(5)]
+            for i in range(5):
+                p, q = ring[i], ring[(i + 1) % 5]
+                self.poly([p, q, at + Vector((0, 0, r * flat * 1.05))], "leaf", self.jit(col, 0.12))
+                self.poly([q, p, at - Vector((0, 0, r * flat * 0.6))], "leaf", self.jit(shade(col, 0.62), 0.1))
+            return self
+        n = n or (0, 32 if r > 1 else 20, 120)[self.lod]
+        s = r * (0, 0.86 if r > 1 else 1.05, 0.48)[self.lod]
         for i in range(n):
             z = 1 - (i + 0.5) / n * 1.7
             a = i * 2.399963 + self.r.uniform(-0.3, 0.3)
@@ -430,22 +459,26 @@ class M(Kit):
         else:
             self.sweep(pts, [0.24, 0.18, 0.16, 0.15, 0.17], "bark", 0x7d6b56, sides=(3, 5, 8)[self.lod])
         t = Vector(pts[-1])
-        n = fronds or (6, 11, 16)[self.lod]
+        n = fronds or (5, 9, 16)[self.lod]
         for i in range(n):
             a = i / n * math.tau + self.r.uniform(-0.15, 0.15)
             long, up = h * self.r.uniform(0.3, 0.38), self.r.uniform(0.1, 0.9)
-            k = (2, 4, 6)[self.lod]
+            k = (2, 3, 6)[self.lod]
             d, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
             mid = [t + d * long * (j / k) + Vector((0, 0, long * (up * (j / k) - 1.15 * (j / k) ** 2))) for j in range(k + 1)]
             c = shade(0x4a6630, self.r.uniform(0.8, 1.15))
+            if self.lod == FAR:
+                self.poly([mid[0], mid[1] - s * 0.4, mid[1] + s * 0.4], "leaf", c)
+                self.poly([mid[1] - s * 0.4, mid[2], mid[1] + s * 0.4], "leaf", shade(c, 0.85))
+                continue
             for j in range(k):
                 w0, w1 = [0.42 * math.sin(math.pi * min(0.97, 0.12 + 0.88 * q / k)) for q in (j, j + 1)]
                 drop = Vector((0, 0, -0.5))
                 for g in (1, -1):
                     q = [mid[j], mid[j + 1], mid[j + 1] + s * g * w1 + drop * w1, mid[j] + s * g * w0 + drop * w0]
-                    self.poly(q if g < 0 else q[::-1], "leaf", c)
                     if self.lod:
-                        self.poly(q[::-1] if g < 0 else q, "leaf", shade(c, 0.7))
+                        self.poly(q if g < 0 else q[::-1], "leaf", shade(c, 0.7))
+                    self.poly(q[::-1] if g < 0 else q, "leaf", c)
         return self
 
     def ac(self, at, turn=0.0):
@@ -485,12 +518,14 @@ class M(Kit):
                 a, b = lerp(y0, y1, j / k) + 0.02, lerp(y0, y1, (j + 1) / k) - 0.02
                 p = [(x - 0.8, a, z + 0.25), (x + 0.8, a, z + 0.25 + 1.6 * tilt), (x + 0.8, b, z + 0.25 + 1.6 * tilt), (x - 0.8, b, z + 0.25)]
                 self.poly(p, "glass", self.jit(0x1a2a44, 0.12))
-                if self.lod:
+                if self.lod == CLOSE:
                     self.poly(p[::-1], "metal", 0x8a8f92)
+            if self.lod == NEAR:
+                self.poly([(x + 0.8, y0, z + 0.24 + 1.6 * tilt), (x - 0.8, y0, z + 0.24), (x - 0.8, y1, z + 0.24), (x + 0.8, y1, z + 0.24 + 1.6 * tilt)], "metal", 0x8a8f92)
             if self.lod:
                 self.bar((x - 0.8, y0, z + 0.23), (x - 0.8, y1, z + 0.23), 0.05, 0.05, "metal", 0xb4b8ba)
                 self.bar((x + 0.8, y0, z + 0.23 + 1.6 * tilt), (x + 0.8, y1, z + 0.23 + 1.6 * tilt), 0.05, 0.05, "metal", 0xb4b8ba)
-                for j in range(0, k + 1, 3):
+                for j in range(0, k + 1, 3 if self.lod == CLOSE else 6):
                     y = lerp(y0, y1, j / k)
                     self.bar((x + 0.8, y, z), (x + 0.8, y, z + 0.25 + 1.6 * tilt), 0.05, 0.05, "metal", 0xb4b8ba)
         return self
@@ -498,7 +533,7 @@ class M(Kit):
     def hedge(self, a, b, w=0.8, h=0.9, col=0x425a2b):
         """A clipped hedge between two points on the ground."""
         a, b = Vector((*a, 0)), Vector((*b, 0))
-        n = max(1, round((b - a).length / (0.9 if self.lod else 5)))
+        n = max(1, round((b - a).length / (5, 1.5, 0.9)[self.lod]))
         s = (b - a).normalized().cross(Vector((0, 0, 1))) * w / 2
         def row(i, side, z):
             j = 0.0 if self.lod == FAR else 0.10
@@ -517,6 +552,13 @@ class M(Kit):
         c, s = math.cos(turn), math.sin(turn)
         def T(a, b):
             return (x + a * c - b * s, y + a * s + b * c)
+        if self.lod == NEAR:
+            self.bar((*T(0, -long / 2), z + 0.44), (*T(0, long / 2), z + 0.44), 0.45, 0.07, "matte", self.jit(col), True)
+            for e in (-1, 1):
+                p = [(*T(q, e * long * 0.38), z + h) for q, h in ((-0.2, 0), (0.2, 0), (0.2, 0.42), (-0.2, 0.42))]
+                self.poly(p, "metal", 0x4a4e50)
+                self.poly(p[::-1], "metal", 0x4a4e50)
+            return self
         for i in range(3 if self.lod == CLOSE else 1):
             q = -0.15 + i * 0.16 if self.lod == CLOSE else 0
             self.box((*T(q, 0), z + 0.45), (0.13 if self.lod == CLOSE else 0.45, long, 0.05), "matte", self.jit(col), turn=(0, 0, turn))
@@ -542,14 +584,14 @@ class M(Kit):
         else:
             side = [(-f, 0.36), (f, 0.36), (f, 0.95), (f - cab * 0.55, 1.2), (f - cab, 1.95), (f - cab - 0.35, H), (-f + 0.1, H), (-f, H - 0.15)]
             c = col
-        top = [0.0 if z < H * 0.7 else 0.07 for _, z in side]
+        top = [0.05 if z < 0.6 else 0.0 if z < H * 0.7 else 0.16 if z > H - 0.05 else 0.05 for _, z in side]
         for s in (1, -1):
             p = [(x, s * (w - t), z) for (x, z), t in zip(side, top)]
             m.poly(p[::-1] if s > 0 else p, "matte", c)
         for i in range(len(side)):
             (x0, z0), (x1, z1) = side[i], side[(i + 1) % len(side)]
             t0, t1 = top[i], top[(i + 1) % len(side)]
-            glass = z1 > z0 and z0 > 1.05 and x0 > 0 and z1 - z0 > 0.5 and z0 < 2.0
+            glass = z1 > z0 and z0 > 1.05 and x0 > 0 and z1 - z0 > 0.5 and z0 < 1.9
             m.poly([(x0, -w + t0, z0), (x0, w - t0, z0), (x1, w - t1, z1), (x1, -w + t1, z1)], "matte", c)
             if glass:
                 e = 0.02
@@ -570,7 +612,6 @@ class M(Kit):
         elif kind == "ambulance":
             pane(f - cab - 0.45, f - cab + 0.32, 1.22, 1.85)
             pane(-f + 1.0, -f + 2.2, 1.6, 2.1)
-            m.text("AMBULANCE", (0, 0, 0), 0.01, 0xffffff) if False else None
         elif kind == "lorry":
             pane(f - 1.7, f - 0.45, 1.5, 2.3)
         else:
@@ -598,9 +639,42 @@ class M(Kit):
                 x = lerp(-f + 0.4, f - 1.6, i / (13 if self.lod == CLOSE else 6))
                 m.bar((x, -0.35, H + 0.25), (x, 0.35, H + 0.25), 0.05, 0.05, "metal", 0xc8ccd0)
         r = {"bus": 0.5, "lorry": 0.5, "fire": 0.5}.get(kind, 0.36)
+        if self.lod:
+            # Bumpers, mirrors, and the gaps round the doors.
+            m.blk(f - 0.1, -w + 0.06, 0.34, f + 0.11, w - 0.06, 0.62, "matte", 0x2a2c2e, "tfblr")
+            m.blk(-f - 0.1, -w + 0.06, 0.34 if kind != "lorry" else 0.7, -f + 0.1, w - 0.06, 0.6 if kind != "lorry" else 0.95, "matte", 0x2a2c2e, "tfblr")
+            zm = 1.95 if kind in ("bus", "fire", "lorry") else 1.3
+            xm = f - 0.15 if kind in ("bus", "fire", "lorry") else f - cab * 0.75
+            for s in (1, -1):
+                m.blk(xm - 0.08, min(s * w, s * (w + 0.24)), zm, xm + 0.04, max(s * w, s * (w + 0.24)), zm + 0.34, "matte", 0x2a2c2e, "tfblr")
+            if kind == "bus":
+                m.blk(f - 0.3, -0.85, H - 0.52, f + 0.02, 0.85, H - 0.16, "lamp", 0x8a7440, "fblrt")
+            lines = {"bus": (f - 1.35, f - 0.45), "minibus": (f - cab - 1.25, f - cab - 0.15), "ambulance": (f - cab - 0.5, f - cab + 0.45), "fire": (f - 1.38, f - 2.66), "lorry": (f - 1.75, f - 0.42)}[kind]
+            for x in lines:
+                pane(x - 0.012, x + 0.012, 0.5, min(H * 0.86, 2.5), "matte", shade(c, 0.45), 0.024)
+            if kind == "ambulance":
+                pane(-f + 2.75, -f + 3.35, 1.55, 1.75, "matte", stripe or LEAFGREEN, 0.024)
+                pane(-f + 2.95, -f + 3.15, 1.35, 1.95, "matte", stripe or LEAFGREEN, 0.024)
         for x in ((-f * 0.62, f * 0.6) if kind != "lorry" else (-f * 0.75, -f * 0.48, f * 0.78)):
             for s in (1, -1):
-                n = (6, 9, 18)[self.lod]
+                n = (6, 8, 18)[self.lod]
+                if self.lod < CLOSE:
+                    # Discs, with a tread only where a wheel stands free.
+                    def disc(q, y, mat, cc, k=n):
+                        p = [(x + q * math.cos(i / k * math.tau), s * y, r + q * math.sin(i / k * math.tau)) for i in range(k)]
+                        m.poly(p if s < 0 else p[::-1], mat, cc)
+                    if self.lod:
+                        if kind == "lorry":
+                            m.tube((x, s * (w - 0.28), r), (x, s * (w + 0.02), r), r, "matte", 0x1e1f20, sides=n, caps=False)
+                        disc(r * 1.25, w + 0.012, "matte", 0x18191a)
+                        disc(r * 0.55, w + 0.035, "metal", 0xa8acae, 6)
+                    disc(r, w + 0.022, "matte", 0x1e1f20)
+                    continue
+                if self.lod:
+                    # The dark of the wheel arch.
+                    k = 7 if self.lod == NEAR else 12
+                    p = [(x + r * 1.28 * math.cos(q / k * math.pi), s * (w + 0.012), max(0.4, r * 0.8) + (r * 1.28) * math.sin(q / k * math.pi)) for q in range(k + 1)]
+                    m.poly(p if s < 0 else p[::-1], "matte", 0x18191a)
                 m.tube((x, s * (w - 0.28), r), (x, s * (w + 0.02), r), r, "matte", 0x1e1f20, sides=n)
                 if self.lod:
                     m.tube((x, s * (w - 0.2), r), (x, s * (w + 0.035), r), r * 0.55, "metal", 0xa8acae, sides=n)
@@ -625,8 +699,25 @@ class M(Kit):
             return c
         return self.paint(fn)
 
+    def shift(self, x, y):
+        self.bm.transform(Matrix.Translation((x, y, 0)))
+        self.panes = [([(p[0] + x, p[1] + y, p[2]) for p in pts], mat, col) for pts, mat, col in self.panes]
+
     def finish(self, strength=0.6, reach=2.6, rays=None):
-        return self.occlude(strength, reach, rays or (12, 20, 28)[self.lod])
+        # Bent squares would shade themselves.
+        self.bm.normal_update()
+        bent = [f for f in self.bm.faces if len(f.verts) == 4 and any(abs((v.co - f.verts[0].co).dot(f.normal)) > 0.002 for v in f.verts)]
+        bmesh.ops.triangulate(self.bm, faces=bent)
+        self.occlude(strength, reach, rays or (12, 20, 28)[self.lod])
+        for pts, mat, col in self.panes:
+            self.poly(pts, mat, col)
+        self.panes = []
+        return self
+
+    def join(self, other, at=(0, 0, 0), turn=(0, 0, 0), size=(1, 1, 1)):
+        t = Matrix.Translation(at) @ Euler(turn).to_matrix().to_4x4() @ Matrix.Diagonal((*size, 1))
+        self.panes += [([t @ Vector(p) for p in pts], mat, col) for pts, mat, col in getattr(other, "panes", ())]
+        return super().join(other, at, turn, size)
 
 
 def grid(length, floors, w, h, sill, gap, z0=0.0, storey=3.3, edge=0.8, kind="win", frame=None, lit=0.33, skip=None, *more):
@@ -656,14 +747,14 @@ def write(name, levels, smooth=35):
             if m not in used:
                 used.append(m)
             pick = np.repeat(mi == m, 3)
-            rows = np.hstack([pos[pick].round(3), no[pick].round(2), (col[pick] * 2047).round()]).astype(np.float32)
+            rows = np.hstack([pos[pick].round(3), no[pick].round(2), (col[pick] * 255).round()]).astype(np.float32)
             rows, ix = np.unique(rows, axis=0, return_inverse=True)
-            c4 = np.hstack([rows[:, 6:9] / 2047, np.ones((len(rows), 1), np.float32)])
+            c4 = np.hstack([rows[:, 6:9], np.full((len(rows), 1), 255, np.float32)])
             small = len(rows) < 65536
             prims.append({"material": used.index(m), "attributes": {
                 "POSITION": put(rows[:, :3].copy(), "VEC3", 5126, 34962, min=rows[:, :3].min(0).tolist(), max=rows[:, :3].max(0).tolist()),
                 "NORMAL": put(rows[:, 3:6].copy(), "VEC3", 5126, 34962),
-                "COLOR_0": put((c4 * 65535).round().astype(np.uint16), "VEC4", 5123, 34962, normalized=True)},
+                "COLOR_0": put(c4.astype(np.uint8), "VEC4", 5121, 34962, normalized=True)},
                 "indices": put(ix.reshape(-1).astype(np.uint16 if small else np.uint32), "SCALAR", 5123 if small else 5125, 34963)})
         meshes.append({"name": word, "primitives": prims})
         nodes.append({"name": word, "mesh": len(meshes) - 1})

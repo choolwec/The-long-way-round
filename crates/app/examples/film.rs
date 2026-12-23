@@ -288,7 +288,7 @@ fn run(r: &mut Rig, a: &str) {
             "find" => {
                 let at = glam::vec2(n[0], n[1]);
                 let snap = r.app.shared.snap.lock().unwrap().clone();
-                let mut v: Vec<_> = snap.pairs.iter().enumerate().map(|(i, p)| (p.1.pos.truncate().distance(at), i, p.1.pos, p.1.dir, format!("{:?}", p.1.kind))).filter(|p| p.0 < n[2]).collect();
+                let mut v: Vec<_> = snap.pairs.iter().enumerate().map(|(i, p)| (p.1.pos.truncate().distance(at), i, p.1.pos, p.1.dir, format!("{:?} {}", p.1.class, lwr_people::names::COLOURS[lwr_people::names::colour(p.1.class, p.1.seed)].0))).filter(|p| p.0 < n[2]).collect();
                 v.sort_by(|a, b| a.0.total_cmp(&b.0));
                 v.iter().take(12).for_each(|p| println!("vehicle {} at {:.0} {:.0}, going {:.0} degrees, {}", p.1, p.2.x, p.2.y, (-p.3.x).atan2(p.3.y).to_degrees(), p.4));
             }

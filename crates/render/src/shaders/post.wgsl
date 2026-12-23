@@ -56,41 +56,44 @@ fn surface_at(px: vec2i) -> vec3f {
 // Reversible squeeze so bright pixels do not dominate the average.
 fn squeeze(c: vec3f) -> vec3f { return c / (1.0 + max(c.r, max(c.g, c.b))); }
 fn spread(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3); }
+// The remembered picture has ten bits a colour, so it is kept squeezed and as a root, which spends the steps where the eye sees them.
+fn unpack(c: vec3f) -> vec3f { return c * c; }
 // Joins this frame with the past at full size.
 @fragment fn fs_resolve(i: Full) -> @location(0) vec4f {
     let size = G.screen.xy;
     let pos = i.uv * size + G.jitter.xy * vec2f(1.0, -1.0);
-    let base = floor(pos - 0.5) + 0.5;
     var lo = vec3f(1e9);
     var hi = vec3f(-1e9);
     var sum = vec3f(0.0);
-    var weight = 0.0;
     var near = 0.0;
-    var near_uv = i.uv;
     let c0 = floor(pos);
-    for (var y = -1; y <= 1; y++) {
-        for (var x = -1; x <= 1; x++) {
-            let q = c0 + vec2f(f32(x), f32(y));
-            let at = vec2i(clamp(q, vec2f(0.0), size - 1.0));
-            let c = squeeze(max(textureLoad(t_scene, at, 0).rgb, vec3f(0.0)));
+    // The weight of a sample falls off alike across and down, so six numbers do for all nine.
+    let dx = vec3f(-0.5, 0.5, 1.5) - (pos.x - c0.x);
+    let dy = vec3f(-0.5, 0.5, 1.5) - (pos.y - c0.y);
+    var wx = exp(dx * dx * -2.2);
+    var wy = exp(dy * dy * -2.2);
+    wx /= wx.x + wx.y + wx.z;
+    wy /= wy.x + wy.y + wy.z;
+    let last = vec2i(size) - 1;
+    for (var y = 0; y <= 2; y++) {
+        for (var x = 0; x <= 2; x++) {
+            let at = clamp(vec2i(c0) + vec2i(x, y) - 1, vec2i(0), last);
+            let c = squeeze(textureLoad(t_scene, at, 0).rgb);
             lo = min(lo, c);
             hi = max(hi, c);
-            let d = (q + 0.5 - pos);
-            let w = exp(-dot(d, d) * 2.2);
-            sum += c * w;
-            weight += w;
-            let z = textureLoad(t_depth, at, 0);
-            if (z > near) { near = z; near_uv = (q + 0.5) / size; }
+            sum += c * (wx[x] * wy[y]);
+            // The corners and the middle find the nearest surface well enough.
+            if (((x + y) & 1) == 0) { near = max(near, textureLoad(t_depth, at, 0)); }
         }
     }
-    let now = sum / weight;
+    let now = sum;
     let p = world_at(i.uv, max(near, 1e-7));
     let old = G.prev_view_proj * vec4f(p, 1.0);
     let ouv = old.xy / old.w * vec2f(0.5, -0.5) + 0.5;
     var a = 1.0;
     var past = now;
     if (G.jitter.z > 0.0 && all(ouv > vec2f(0.0)) && all(ouv < vec2f(1.0)) && old.w > 0.0) {
-        past = squeeze(textureSampleLevel(t_other, clampy, ouv, 0.0).rgb);
+        past = unpack(textureSampleLevel(t_other, clampy, ouv, 0.0).rgb);
         let pad = (hi - lo) * 0.12;
         past = clamp(past, lo - pad, hi + pad);
         let moved = length((ouv - i.uv) * vec2f(textureDimensions(t_other)));
@@ -99,7 +102,9 @@ fn spread(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-
         let hit = exp(-dot(d, d) * 3.0);
         a = mix(0.05, 0.14, hit) + clamp(moved * 0.004, 0.0, 0.1);
     }
-    return vec4f(spread(mix(past, now, a)), 1.0);
+    // Noise of one step keeps slow changes from sticking between two steps.
+    let grain = (hash21(i.clip.xy + G.jitter.xy * 977.0) - 0.5) / 1023.0;
+    return vec4f(sqrt(mix(past, now, a)) + grain, 1.0);
 }
 fn tone(x: vec3f) -> vec3f {
     // Filmic curve by Krzysztof Narkowicz.
@@ -109,12 +114,12 @@ fn tone(x: vec3f) -> vec3f {
 @fragment fn fs_final(i: Full) -> @location(0) vec4f {
     let s = vec2f(textureDimensions(t_scene));
     let at = vec2i(clamp(i.uv * s, vec2f(0.0), s - 1.0));
-    var c = textureLoad(t_scene, at, 0).rgb;
+    var c = unpack(textureLoad(t_scene, at, 0).rgb);
     // Gentle sharpening against the four neighbours.
     let m = vec2i(s) - 1;
-    let n = textureLoad(t_scene, clamp(at + vec2i(1, 0), vec2i(0), m), 0).rgb + textureLoad(t_scene, clamp(at - vec2i(1, 0), vec2i(0), m), 0).rgb
-          + textureLoad(t_scene, clamp(at + vec2i(0, 1), vec2i(0), m), 0).rgb + textureLoad(t_scene, clamp(at - vec2i(0, 1), vec2i(0), m), 0).rgb;
-    c = max(squeeze(c) * 1.6 - squeeze(n * 0.25) * 0.6, vec3f(0.0));
+    let n = unpack(textureLoad(t_scene, min(at + vec2i(1, 0), m), 0).rgb) + unpack(textureLoad(t_scene, max(at - vec2i(1, 0), vec2i(0)), 0).rgb)
+          + unpack(textureLoad(t_scene, min(at + vec2i(0, 1), m), 0).rgb) + unpack(textureLoad(t_scene, max(at - vec2i(0, 1), vec2i(0)), 0).rgb);
+    c = max(c * 1.6 - n * 0.15, vec3f(0.0));
     c = tone(spread(min(c, vec3f(0.995))));
     let g = dot(c, vec3f(0.3, 0.59, 0.11));
     c = mix(vec3f(g), c, 1.08);

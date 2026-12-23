@@ -17,6 +17,9 @@ def build(q):
         n = 4 if q == 2 else 2
         for i in range(n):
             t = (i + 0.5) / n
+            if q == 1:
+                strip(m, (-0.225 - 0.13 * t, -lx / 2, 0.52 + 0.36 * t), (-0.225 - 0.13 * t, lx / 2, 0.52 + 0.36 * t), 0.15, "matte", shade(0x8c6a4a, 0.9 + 0.1 * i), out=(1, 0, 0.33))
+                continue
             slab(m, (-0.225 - 0.13 * t, 0, 0.52 + 0.36 * t), (0.032, lx, 0.36 / n * 0.8), "matte", shade(0x8c6a4a, 0.88 + 0.12 * ((i * 7) % 3) / 2), q, 0.008, turn=(0, -0.33, 0))
         for y in (-0.72, 0, 0.72) if q == 2 else (-0.7, 0.7):
             if q == 2:
@@ -27,16 +30,14 @@ def build(q):
                 if y:
                     m.sweep([(-0.265, y, 0.64), (-0.1, y, 0.68), (0.12, y, 0.67), (0.24, y, 0.61), (0.22, y, 0.42)], 0.018, "metal", IRON, sides=6)
             else:
-                rod(m, (0.25, y, 0), (0.2, y, 0.43), 0.03, "metal", IRON, q, sides=(3, 4, 6))
-                rod(m, (-0.28, y, 0), (-0.18, y, 0.43), 0.03, "metal", IRON, q, sides=(3, 4, 6))
-                rod(m, (-0.2, y, 0.42), (-0.38, y, 0.92), 0.025, "metal", IRON, q, sides=(3, 4, 6))
-                rod(m, (-0.27, y, 0.65), (0.23, y, 0.64), 0.022, "metal", IRON, q, sides=(3, 4, 6))
+                for u, v in (((0.25, 0), (0.2, 0.43)), ((-0.28, 0), (-0.18, 0.43)), ((-0.27, 0.65), (0.23, 0.64))):
+                    strip(m, (u[0], y, u[1]), (v[0], y, v[1]), 0.06, "metal", IRON, out=(0, 1, 0))
     else:
-        m.box((0.02, 0, 0.44), (0.46, lx, 0.05), "matte", 0x7d5f43)
-        m.box((-0.3, 0, 0.7), (0.05, lx, 0.38), "matte", 0x7d5f43, turn=(0, -0.33, 0))
+        m.face([(-0.2, -lx / 2, 0.45), (0.25, -lx / 2, 0.45), (0.25, lx / 2, 0.45), (-0.2, lx / 2, 0.45)], "matte", 0x7d5f43)
+        strip(m, (-0.3, -lx / 2, 0.7), (-0.3, lx / 2, 0.7), 0.38, "matte", 0x7d5f43, out=(1, 0, 0.33))
         for y in (-0.7, 0.7):
-            m.box((0, y, 0.21), (0.5, 0.05, 0.42), "matte", IRON)
+            strip(m, (-0.02, y, 0), (-0.02, y, 0.44), 0.3, "matte", IRON, out=(0, 1, 0))
     return m
 
 
-finish("yard_bench", build, foot=0.2, dust=0.4, patch=0.12, size=0.35)
+finish("yard_bench", build, near=42, far=20, foot=0.2, dust=0.4, patch=0.12, size=0.35)

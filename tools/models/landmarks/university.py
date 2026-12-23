@@ -26,10 +26,20 @@ def lintels(m, side_wall, ops):
 def quoins(m, x, y, sx, sy, z1, z0=0.3):
     """Pale corner stones, long and short in turn."""
     if m.lod == FAR:
+        a, b = sorted((x + sx * 0.06, x - sx * 0.6)), sorted((y + sy * 0.06, y - sy * 0.6))
+        m.blk(a[0], b[0], z0, a[1], b[1], z1, "concrete", mix(STONE, BRICK, 0.25), ("f" if sx > 0 else "b") + ("l" if sy > 0 else "r"))
         return
     n = int((z1 - z0) / 0.55)
+    if m.lod == NEAR:
+        # One strip, and every other stone standing out from it.
+        X, Y = sorted((x + sx * 0.04, x - sx * 0.45)), sorted((y + sy * 0.04, y - sy * 0.45))
+        m.blk(X[0], Y[0], z0, X[1], Y[1], z1, "concrete", shade(STONE, 0.92), ("f" if sx > 0 else "b") + ("l" if sy > 0 else "r"))
     for i in range(n):
         a, b = (0.75, 0.45) if i % 2 else (0.45, 0.75)
+        if m.lod == NEAR:
+            if i % 2:
+                continue
+            a = b = 0.75
         z = z0 + i * (z1 - z0) / n
         X, Y = sorted((x + sx * 0.05, x - sx * a)), sorted((y + sy * 0.05, y - sy * b))
         m.blk(X[0], Y[0], z + 0.03, X[1], Y[1], z + (z1 - z0) / n - 0.03, "concrete", m.jit(STONE, 0.05), ("f" if sx > 0 else "b") + ("l" if sy > 0 else "r"))
@@ -158,7 +168,7 @@ def main(lod):
         if side == "b":
             return [(n / 2 - 1.1, n / 2 + 1.1, 7.4, 12.6, "arch", STONE, 0.5, 2, 4)]
         return [(n / 2 - 0.7, n / 2 + 0.7, 12.4, 14.0, "win", STONE, 0.6, 2, 2)]
-    m.walls(tx0, -q, tx1, q, 0, t1, tower, "concrete", shade(BRICK, 1.05), 0.5, rows=(6.9, 13.7, 14.9, 17.7) if lod else ())
+    m.walls(tx0, -q, tx1, q, 0, t1, tower, "concrete", shade(BRICK, 1.05 if lod else 1.4), 0.5, rows=(6.9, 13.7, 14.9, 17.7) if lod else ())
     # The gateway passage, with a lit wall at its end.
     if lod:
         m.poly([(tx1 - 4.5, -2.4, 0.05), (tx1 - 4.5, 2.4, 0.05), (tx1 - 4.5, 2.4, 6), (tx1 - 4.5, -2.4, 6)], "matte", 0x6a5236)
@@ -223,7 +233,7 @@ def main(lod):
     m.lathe([(0.12, 0), (0.3, 0.35), (0.12, 0.7), (0.04, 0.8), (0.03, 1.9), (0, 1.9)], "metal", 0xc8a24a, at=(cx, 0, zz + 7.8), sides=6 if lod < CLOSE else 12)
     m.text("UNIVERSITY", (tx1 + 0.08, 0, 6.98), 0.62, STONE, wide=5.6, deep=0.1) if lod else None
     m.weather(1.0, streak=0.2, tone=0.13)
-    m.bm.transform(Matrix.Translation((-BACK, 0, 0)))
+    m.shift(-BACK, 0)
     return m.finish(0.6, 3.0)
 
 
@@ -263,11 +273,9 @@ def wing(lod):
         m.poly([(i, -u * w, eave), (i, 0, eave + rise), (i, u * w, eave)], "concrete", shade(BRICK, 0.9))
         for s in (1, -1):
             A, B = (0, s * (w + 0.15), eave - 0.1), (0, 0, eave + rise + 0.05)
+            m.bar((x - u * 0.2, A[1], A[2]), (x - u * 0.2, B[1], B[2]), 0.62, 0.26, "concrete", STONE)
             if lod:
-                m.bar((x - u * 0.2, A[1], A[2]), (x - u * 0.2, B[1], B[2]), 0.62, 0.26, "concrete", STONE)
                 m.blk(x - 0.5, min(s * w, s * (w + 0.35)) - 0.1, eave - 0.6, x + 0.5, max(s * w, s * (w + 0.35)) + 0.1, eave + 0.25, "concrete", STONE)
-            else:
-                m.poly([(x - 0.35, *A[1:]), (x + 0.35, *A[1:]), (x + 0.35, *B[1:]), (x - 0.35, *B[1:])][::s], "concrete", STONE)
             quoins(m, x, s * w, u, s, eave - 0.6)
         if lod:
             m.lathe([(0.2, 0), (0.32, 0.3), (0.1, 0.62), (0, 0.8)], "concrete", STONE, at=(x - u * 0.2, 0, eave + rise + 0.1), sides=6)
@@ -365,7 +373,7 @@ def court(lod):
         m.blk(gx - 0.22, a, 0, gx + 0.22, b, 0.95, "concrete", BRICK, "tfb")
         m.blk(gx - 0.3, a, 0.95, gx + 0.3, b, 1.1, "concrete", STONE, "tdfb")
         if lod:
-            k = 38 if lod == NEAR else 60
+            k = 26 if lod == NEAR else 60
             for i in range(k):
                 y = lerp(a, b, (i + 0.5) / k)
                 m.bar((gx, y, 1.1), (gx, y, 2.0), 0.035, 0.035, "metal", 0x2c3c38)

@@ -22,8 +22,8 @@ def build(lod):
         # The front: a deep frame, the door, a glazed arch over it.
         z1 = 4.5
         p0, p1 = y0 + 0.62, y1 - 0.62
-        m.wall((x1, y0), (0, 1), wide, 0, 5.05, [(0.62, wide - 0.62, 0.02, z1, "hole")], "concrete", BRICK, 0.55)
-        inner = x1 - 0.5
+        m.wall((x1, y0), (0, 1), wide, 0, 5.05, [(0.62, wide - 0.62, 0.02, z1, "hole")] if lod or b == 1 else [], "concrete", BRICK, 0.55)
+        inner = x1 - 0.5 if lod or b == 1 else x1 + 0.06
         if b == 1:
             # The open one: a lit hall, the engine, the door rolled up.
             back = x0 + 0.4
@@ -36,7 +36,7 @@ def build(lod):
                         x = 3.4 - i * 0.9
                         m.box((x, y - s * 0.12, 1.5), (0.5, 0.18, 1.0), "matte", 0x2f3a44)
                         m.box((x, y - s * 0.14, 1.42), (0.52, 0.2, 0.1), "matte", 0xd8d040)
-                        m.lathe([(0.17, 0), (0.12, 0.13), (0, 0.17)], "matte", 0xd8b030, at=(x, y - s * 0.14, 2.08), sides=6)
+                        m.lathe([(0.17, 0), (0.12, 0.13), (0, 0.17)], "matte", 0xd8b030, at=(x, y - s * 0.14, 2.08), sides=6 if lod == CLOSE else 4)
             m.poly([(inner, p0 - 0.45, 4.9), (back, p0 - 0.45, 4.9), (back, p1 + 0.45, 4.9), (inner, p1 + 0.45, 4.9)], "matte", 0x8a8272)
             m.ground(back, p0 - 0.45, x1, p1 + 0.45, 0.04, "concrete", 0x9a948a, 2.0)
             m.blk(inner - 0.7, p0, z1 - 0.55, inner, p1, z1 + 0.05, "matte", RED, "tdfblr")
@@ -120,7 +120,7 @@ def build(lod):
     m.blk(x1, hy0 - 0.02, 0, hx1, hy0, h + 0.2, "concrete", CREAM, "r")
     m.flat_roof(hx0, hy0, hx1, hy1, top - 0.3, CREAM, 0.9)
     for z in (S - 0.1, top + 0.28):
-        m.blk(hx0 - 0.08, hy0, z, hx1 + 0.12, hy1 + 0.12, z + 0.3, "matte", RED, "dfbl" if z > S else "tdfbl")
+        m.blk(hx0 - 0.08, hy0, z, hx1 + 0.12, hy1 + 0.12, z + 0.3, "matte", RED, "fbl" if z > S else "tdfbl")
     if lod:
         # A balcony before the watch room.
         m.blk(hx1, hy0 + 0.2, S - 0.15, hx1 + 1.3, hy1, S, "concrete", 0xd8ceb8, "tdfblr")

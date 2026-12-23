@@ -35,7 +35,7 @@ def tuft(count, long, wide, petals, stalks):
     r = random.Random(5)
     m = Tree()
     low = [Clump((0, 0, 0.1), (0.46, 0.46, 0.27))]
-    m.cores(low, 0.85, DEEP, sides=8, rings=3, rnd=r, low=0.4)
+    m.cores(low, 0.85, DEEP, sides=8 if stalks else 6, rings=3 if stalks else 2, rnd=r, low=0.4)
     for i in range(count):
         a, k = r.uniform(0, math.tau), 0.44 * math.sqrt(r.random())
         d = Vector((math.cos(a), math.sin(a), 0))
@@ -43,7 +43,12 @@ def tuft(count, long, wide, petals, stalks):
         b = r.uniform(0, math.tau)
         axis = (Vector((math.cos(b), math.sin(b), 0)) * 0.7 + d * 0.5 + UP * r.uniform(0.3, 1.1)).normalized()
         c = r.uniform(0.75, 1.15)
-        m.leaflet(p, axis, axis.cross(UP).normalized(), long * r.uniform(0.7, 1.2), wide, (UP + d * 0.5).normalized(), shade(mix(DEEP, GREEN, 0.4), c), shade(mix(GREEN, LIGHT, 0.5), c), both=0.65)
+        side, n = axis.cross(UP).normalized(), (UP + d * 0.5).normalized()
+        long1, inner, outer = long * r.uniform(0.7, 1.2), shade(mix(DEEP, GREEN, 0.4), c), shade(mix(GREEN, LIGHT, 0.5), c)
+        if stalks:
+            m.leaflet(p, axis, side, long1, wide, n, inner, outer, both=0.65)
+        else:
+            m.poly([p + side * wide / 2, p + axis * long1, p - side * wide / 2], [inner, outer, inner], n, both=0.65)
     for p, h, col, k in spots:
         up = (UP + Vector((p.x, p.y, 0)) * 1.1 + Vector((r.uniform(-0.25, 0.25), r.uniform(-0.25, 0.25), 0))).normalized()
         q = p + Vector((p.x * 0.18, p.y * 0.18, h))
@@ -54,9 +59,9 @@ def tuft(count, long, wide, petals, stalks):
 
 
 close = tuft(230, 0.24, 0.07, 8, True).occlude(0.4, reach=0.25, rays=20)
-near = tuft(48, 0.28, 0.12, 5, False).occlude(0.3, reach=0.25, rays=20)
+near = tuft(56, 0.27, 0.14, 4, False).occlude(0.3, reach=0.25, rays=20)
 far = Tree()
-shell(far, near, [Clump((0, 0, 0.1), (0.46, 0.46, 0.22))], [0], 6, (60, 88), fit=0.8)
-for p, h, col, k in spots[::3]:
-    head(far, p + Vector((p.x * 0.18, p.y * 0.18, h * 0.72)), 0.12, col, 3, UP)
+shell(far, near, [Clump((0, 0, 0.1), (0.46, 0.46, 0.22))], [0], 7, (86,), col=1.25, size=1.3, lid=False, drop=0.16)
+for p, h, col, k in spots[::2]:
+    head(far, p + Vector((p.x * 0.18, p.y * 0.18, h * 0.72)), 0.105, col, 3, UP)
 save("trees", "tree_flowers", close=close, near=near, far=far)

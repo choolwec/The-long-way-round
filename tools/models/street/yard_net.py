@@ -33,4 +33,4 @@ def build(q):
     return m
 
 
-finish("yard_net", build, shadow=0.3, dust=0.2)
+finish("yard_net", build, near=300, far=50, shadow=0.3, dust=0.2)

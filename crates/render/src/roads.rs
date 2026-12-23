@@ -477,7 +477,7 @@ impl Maker<'_> {
                 let by_kerb = body.at(s) + (left_of(d) * (edge + 0.4)).extend(if rt.has_pavement() { KERB } else { 0.0 });
                 self.sign(foot, by_kerb, d, stop, out);
             }
-            if link.len > 70.0 && rt.has_pavement() && node.crossing && node.segs().len() > 2 && rt.class != RoadClass::Local && !matches!(node.control, Control::Signals(_)) && !bridge {
+            if link.len > 70.0 && rt.has_pavement() && node.crossing && node.segs().len() > 2 && !matches!(node.control, Control::Signals(_)) && !bridge {
                 let s = body.len() - 21.0;
                 let (p, d) = if k == 0 { (body.at(s), body.dir(s)) } else { (body.at(21.0), -body.dir(21.0)) };
                 let edge = if k == 0 { rt.carriageway().0 } else { rt.carriageway().1 };
@@ -674,10 +674,10 @@ impl Maker<'_> {
         }
         let (left, right) = rt.carriageway();
         for off in [left - 0.23, -right + 0.23] {
-            let mut s = r.range(5.0, 22.0);
+            let mut s = r.range(5.0, 45.0);
             while s < len - 4.0 {
                 flat(out, "street_drain", s, off, 0.66);
-                s += r.range(34.0, 48.0);
+                s += r.range(65.0, 95.0);
             }
         }
     }
@@ -754,7 +754,7 @@ impl Maker<'_> {
         }
     }
     fn lamp(&self, foot: Vec3, arm: Vec2, h: f32, out: &mut RoadMesh) {
-        if self.prop(out, true, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
+        if self.prop(out, false, if h > 8.0 { "street_lamp_tall" } else { "street_lamp" }, foot, arm, Vec3::ONE, [255; 4]) {
             out.lamps.push(foot + (arm * 1.5).extend(h));
             return;
         }

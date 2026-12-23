@@ -138,6 +138,8 @@ pub struct App {
     started: Instant,
     last: Instant,
     known: (u64, u64),
+    /// This frame has already waited long for the city.
+    late: bool,
     coloured: Option<(Overlay, u64, Instant)>,
     heard: u32,
     sound_due: Instant,
@@ -201,6 +203,7 @@ impl App {
             started: crate::clock::now(),
             last: crate::clock::now(),
             known: (0, 0),
+            late: false,
             coloured: None,
             heard: 0,
             sound_due: crate::clock::now(),
@@ -524,7 +527,10 @@ impl App {
         self.frames += 1;
         self.arrive();
         let shared = self.shared.clone();
+        let asked = crate::clock::now();
         let mut guard = shared.lock();
+        // Never twice in a row, so that the picture of the town is at most one frame behind.
+        self.late = !self.late && asked.elapsed().as_secs_f32() > 0.012;
         let mut game = guard.as_mut();
         if let Some(g) = &mut game {
             g.focus = Some(self.cam.now.target.truncate());
@@ -1054,13 +1060,15 @@ impl App {
 
     // ------------------------------------------------------------------ the picture
     fn gather(&mut self, g: &mut Game, r: &mut Renderer, dt: f32, ctx: &Context) {
-        if self.known != (g.changed, g.scenery) {
+        // After a long wait the new pieces of town follow in the next frame: two short pauses are felt less than one long one.
+        let later = self.late && self.known != (0, 0) && self.known != (g.changed, g.scenery);
+        if !later && self.known != (g.changed, g.scenery) {
             self.known = (g.changed, g.scenery);
             r.set_world(&g.world, &g.graph, g.now());
             self.coloured = None;
             self.shared.show(g, None, 0.2);
         }
-        if self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || crate::clock::since(c.2).as_secs_f32() > 0.7) {
+        if !later && self.overlay != Overlay::Off && self.coloured.is_none_or(|c| c.0 != self.overlay || c.1 != g.changed || crate::clock::since(c.2).as_secs_f32() > 0.7) {
             r.set_lane_colours(&overlay::lanes(g, self.overlay, self.set.palette));
             if self.overlay.on_ground() {
                 r.set_zones(&overlay::zones(g, self.overlay, self.set.palette));

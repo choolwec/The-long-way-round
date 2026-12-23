@@ -1,7 +1,7 @@
 //! Terrain fitted to the roads, land colours and water.
 use crate::mesh::*;
 use bytemuck::{Pod, Zeroable};
-use lwr_core::geom::left_of;
+use lwr_core::geom::{Obb, left_of};
 use lwr_core::grid::Aabb;
 use lwr_core::*;
 use lwr_world::terrain::{HALF, N, STEP};
@@ -16,6 +16,8 @@ pub const CELLS: usize = (N - 1) / TILES;
 /// Vertices along a tile side, with a ring that hangs down to hide cracks.
 const SIDE: usize = CELLS + 3;
 pub const STEPS: [usize; 4] = [1, 2, 5, 10];
+/// How far around a field the land knows of it, metres. Soil is turned in the first dozen; the rest is for what lies between vertices.
+pub const TURNED: f32 = 40.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -154,7 +156,7 @@ impl Ground {
         let lo = vec2((k % TILES) as f32, (k / TILES) as f32) * side - Vec2::splat(HALF);
         Aabb { min: lo, max: lo + Vec2::splat(side) }
     }
-    pub fn tile(&self, w: &World, tx: usize, ty: usize) -> Vec<Vert> {
+    pub fn tile(&self, w: &World, g: &LaneGraph, tx: usize, ty: usize, fields: &[Obb]) -> Vec<Vert> {
         let mut v = Vec::with_capacity(SIDE * SIDE);
         for j in 0..SIDE {
             for i in 0..SIDE {
@@ -165,9 +167,9 @@ impl Ground {
                 let p = vec2(x as f32 * STEP - HALF, y as f32 * STEP - HALF);
                 let z = self.at(x, y);
                 let n = vec3(self.at(x - 1, y) - self.at(x + 1, y), self.at(x, y - 1) - self.at(x, y + 1), 2.0 * STEP).normalize();
-                let (c, town, crop) = land(w, p, z, n.z);
+                let (c, town) = land(w, p, z, n.z);
                 let mut m = Mesh::default();
-                m.vert(p.extend(if hang { z - 8.0 } else { z }), n, Mat::Grass, [c[0], c[1], c[2], (town * 255.0) as u8], vec2(crop * 8.0, 0.0));
+                m.vert(p.extend(if hang { z - 8.0 } else { z }), n, Mat::Grass, [c[0], c[1], c[2], (town * 255.0) as u8], turned(w, g, p, fields));
                 v.push(m.v[0]);
             }
         }
@@ -208,7 +210,7 @@ impl Ground {
             .map(|(x, y)| {
                 let p = vec2(*x as f32 * STEP - HALF, *y as f32 * STEP - HALF);
                 let z = self.at(*x as isize, *y as isize);
-                let (c, _, _) = land(w, p, z, 1.0);
+                let (c, _) = land(w, p, z, 1.0);
                 let out = z + if z > 1.0 { 25.0 + 60.0 * rng::fbm(77, p.x / 900.0, p.y / 900.0, 2).max(0.0) } else { 0.0 };
                 [m.vert(p.extend(z), Vec3::Z, Mat::Grass, [c[0], c[1], c[2], 0], Vec2::ZERO), m.vert((p * 1.25).extend(z + (out - z) * 0.1), Vec3::Z, Mat::Grass, dry, Vec2::ZERO), m.vert((p * far).extend(out), Vec3::Z, Mat::Grass, dry, Vec2::ZERO)]
             })
@@ -257,11 +259,27 @@ impl Ground {
     }
 }
 
-/// Ground colour, how built-up it is, and how much of it is ploughed.
-fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32, f32) {
+/// How near the closest field is, `TURNED` at its edge, and the place across its rows. Nothing where it would reach a road or
+/// where two fields would pull the rows different ways.
+fn turned(w: &World, g: &LaneGraph, p: Vec2, fields: &[Obb]) -> Vec2 {
+    let away = |o: &Obb| o.distance(p);
+    let Some(o) = fields.iter().min_by(|a, b| away(a).total_cmp(&away(b))) else { return Vec2::ZERO };
+    let mut far = away(o);
+    if far >= TURNED {
+        return Vec2::ZERO;
+    }
+    if let Some(other) = fields.iter().filter(|x| x.c != o.c).map(away).min_by(f32::total_cmp) {
+        far = far.max(TURNED - other);
+    }
+    let road = g.nearest_seg(p, 45.0, |s| w.net.seg(s).structure != Structure::Tunnel && g.seg(s).is_some()).map_or(f32::MAX, |(s, _, d)| d - w.net.road(s).half());
+    far = far.max(TURNED - road * 1.6);
+    vec2((TURNED - far).max(0.0), (p - o.c).dot(o.dir))
+}
+/// Ground colour, and how built-up it is.
+fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32) {
     // Areas fade into each other.
     let mut c = Vec3::ZERO;
-    let (mut town, mut crop) = (0.0, 0.0);
+    let mut town = 0.0;
     let j = vec2(rng::noise(5, p.x / 60.0, p.y / 60.0), rng::noise(6, p.x / 60.0, p.y / 60.0)) * 26.0;
     for o in [vec2(-28.0, -28.0), vec2(28.0, -28.0), vec2(28.0, 28.0), vec2(-28.0, 28.0)] {
         let q = (p + o + j).clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0));
@@ -276,7 +294,6 @@ fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32, f32) {
             AreaType::Countryside => (field(q), 0.0),
         };
         c += k * 0.25;
-        crop += (a.kind == AreaType::Countryside && !bush(q)) as u32 as f32 * 0.25;
         town += t * 0.25;
     }
     // Damp green by the water, sand at the edge, red rock on steep slopes.
@@ -286,16 +303,13 @@ fn land(w: &World, p: Vec2, z: f32, up: f32) -> ([u8; 4], f32, f32) {
     c = c.lerp(vec3(0.50, 0.34, 0.25), ((0.95 - up) * 9.0).clamp(0.0, 1.0));
     c *= 0.94 + 0.1 * rng::fbm(8, p.x / 230.0, p.y / 230.0, 2);
     let f = |x: f32| (x.clamp(0.0, 1.0) * 255.0) as u8;
-    ([f(c.x), f(c.y), f(c.z), 255], town, crop * ((z - 2.0) / 2.0).clamp(0.0, 1.0))
+    ([f(c.x), f(c.y), f(c.z), 255], town)
 }
-fn bush(p: Vec2) -> bool {
-    rng::fbm(41, p.x / 700.0, p.y / 700.0, 2) > 0.02
-}
-/// Patchwork of fields and bush. The shader draws rows on the same patches.
+/// Patchwork of fields and bush.
 fn field(p: Vec2) -> Vec3 {
     let a = 0.35f32;
     let q = vec2(p.x * a.cos() - p.y * a.sin(), p.x * a.sin() + p.y * a.cos());
-    if bush(p) {
+    if rng::fbm(41, p.x / 700.0, p.y / 700.0, 2) > 0.02 {
         return vec3(0.44, 0.45, 0.23);
     }
     let cell = (q / vec2(210.0, 130.0)).floor();
@@ -310,7 +324,7 @@ fn field(p: Vec2) -> Vec3 {
 }
 
 /// Wild and garden trees, the same every time for the same map.
-pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, taken: &(impl Fn(Vec2) -> bool + Sync)) -> Vec<crate::roads::TreeSpot> {
+pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, wanted: &(impl Fn(Vec2) -> bool + Sync), taken: &(impl Fn(Vec2) -> bool + Sync)) -> Vec<crate::roads::TreeSpot> {
     let gap = 16.0;
     let n = (2.0 * HALF / gap) as usize;
     (0..n * n)
@@ -318,6 +332,9 @@ pub fn trees(w: &World, g: &LaneGraph, ground: &Ground, taken: &(impl Fn(Vec2) -
         .filter_map(|k| {
             let h = hash2(w.seed ^ 0x7ee, k as u64);
             let p = vec2((k % n) as f32 + rng::unit(h), (k / n) as f32 + rng::unit(hash2(h, 1))) * gap - Vec2::splat(HALF);
+            if !wanted(p) {
+                return None;
+            }
             let c = w.areas.cells[AreaMap::index(p.clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))];
             let thick = rng::fbm(41, p.x / 700.0, p.y / 700.0, 2) * 0.5 + rng::fbm(43, p.x / 160.0, p.y / 160.0, 2) * 0.5;
             let share = match c.kind {
@@ -434,6 +451,7 @@ impl Wear {
             }
         }
         // The edges.
+        let town = matches!(w.areas.cells[AreaMap::index(body.pos(body.len() * 0.5).clamp(Vec2::splat(-HALF + 1.0), Vec2::splat(HALF - 1.0)))].kind, AreaType::Commercial | AreaType::Industry) as u32 as f32;
         let half = rt.half();
         let (cl, cr) = rt.carriageway();
         for (side, c) in [(1.0f32, cl), (-1.0, cr)] {
@@ -453,7 +471,7 @@ impl Wear {
             if side > 0.0 {
                 cols.reverse();
             }
-            self.band(&body, &cols, (c * side, side), 0.0, 1.0, vec2(dirt as u32 as f32, 0.0), if rt.has_pavement() { Mark::Gutter } else { Mark::Verge }, seed, 1.0);
+            self.band(&body, &cols, (c * side, side), 0.0, 1.0, vec2(dirt as u32 as f32, town), if rt.has_pavement() { Mark::Gutter } else { Mark::Verge }, seed, 1.0);
             // Behind a pavement the grass is worn too.
             if rt.has_pavement() && seg.structure == Structure::Ground {
                 let z = if rt.surface == Surface::Dirt { 0.0 } else { crate::roads::KERB };
@@ -461,7 +479,7 @@ impl Wear {
                 if side > 0.0 {
                     cols.reverse();
                 }
-                self.band(&body, &cols, (half * side, side), 0.0, 1.0, vec2(dirt as u32 as f32, 0.0), Mark::Verge, seed ^ 1, if dirt { 1.0 } else { 0.7 });
+                self.band(&body, &cols, (half * side, side), 0.0, 1.0, vec2(dirt as u32 as f32, town), Mark::Verge, seed ^ 1, if dirt || town > 0.0 { 1.0 } else { 0.7 });
             }
         }
         if !tar {
