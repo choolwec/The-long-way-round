@@ -6,7 +6,7 @@ R, H = 3.0, 2.25
 
 def build(q):
     m = Kit()
-    n, k = ((8, 2), (18, 6), (44, 16))[q]
+    n, k = ((7, 2), (12, 4), (44, 16))[q]
     def at(i, j):
         t = j / k
         a = i / n * math.tau
@@ -36,7 +36,7 @@ def build(q):
     m._take(bm, "leaf", 0xffffff)
     m.paint(lambda p, nn, c, kk: tone(p))
     # Lumps that rolled down.
-    for i in range((0, 14, 60)[q]):
+    for i in range((0, 4, 60)[q]):
         a = i * 2.4
         r = R * (0.8 + 0.3 * abs(bump((i, 1, 0), 0.7)))
         s = 0.05 + 0.11 * abs(bump((i, 5, 0), 0.7))
@@ -48,4 +48,5 @@ def build(q):
 
 
 kits = [build(q).occlude(0.35, rays=40) for q in (2, 1, 0)]
+lean(kits[1], 170), lean(kits[2])
 save("street", "yard_heap", close=kits[0], near=kits[1], far=kits[2], smooth=50)

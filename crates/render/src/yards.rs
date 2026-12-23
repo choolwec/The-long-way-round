@@ -266,7 +266,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             slab(&mut f, GARDEN, 0x4e6e32, 0xcdb58c);
             // A fountain, statue or bandstand in the middle.
             let middle = r.below(3);
-            let detail = f.prop(true, ["yard_fountain", "yard_bandstand", "yard_statue"][middle], [0.0; 3], 0.0, Vec3::ONE, WHITE);
+            let detail = f.prop(middle < 2, ["yard_fountain", "yard_bandstand", "yard_statue"][middle], [0.0; 3], 0.0, Vec3::ONE, WHITE);
             match middle {
                 _ if detail => full.push((0.0, 0.0, if middle == 2 { 1.9 } else { 3.6 })),
                 0 => {
@@ -620,7 +620,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                     if (i, j) == (dig, 1) && f.prop(false, "yard_excavator", [px, py - 0.4, 0.0], PI * 0.5, Vec3::ONE, WHITE) {
                         continue;
                     }
-                    if f.prop(true, "yard_heap", [px, py, 0.0], q.range(0.0, 6.28), vec3(s / 3.0, s / 3.0, s / 3.0), c) {
+                    if f.prop(false, "yard_heap", [px, py, 0.0], q.range(0.0, 6.28), vec3(s / 3.0, s / 3.0, s / 3.0), c) {
                         continue;
                     }
                     f.put(false, Shape::Hip, [(i as f32 - 0.5) * 9.6, (j as f32 - 1.0) * 8.6, 0.0], [s, s * 1.05], s * 0.75, THATCH, c, c);
@@ -642,7 +642,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             for i in 0..2 {
                 for j in 0..3 {
                     let (px, py) = ((i as f32 - 0.5) * 7.0, (j as f32 - 1.0) * 6.0);
-                    if f.prop(true, "yard_transformer", [px, py, 0.0], if i == 0 { PI } else { 0.0 }, Vec3::ONE, WHITE) {
+                    if f.prop(false, "yard_transformer", [px, py, 0.0], if i == 0 { PI } else { 0.0 }, Vec3::ONE, WHITE) {
                         continue;
                     }
                     f.plain(false, [px, py, 0.0], [1.2, 1.5], 2.6, 0x7d8a86);
@@ -672,7 +672,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
             }
             // Between the barn and the kraal.
             for (name, px, py, turn) in [("yard_tractor", -1.0, -5.0, q.range(-0.5, 0.5)), ("yard_hay", -13.5, 9.5, 0.0), ("yard_windpump", -4.5, 14.0, q.range(-0.6, 0.6))] {
-                if f.prop(name == "yard_windpump", name, [px, py, 0.0], turn, Vec3::ONE, rgb([0xb8402c, 0x2f6a9a, 0x3f7f4a][q.below(3)])) {
+                if f.prop(false, name, [px, py, 0.0], turn, Vec3::ONE, rgb([0xb8402c, 0x2f6a9a, 0x3f7f4a][q.below(3)])) {
                     full.push((px, py, 2.2));
                 }
             }
@@ -722,7 +722,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                 // A sprinkler boom on wheels.
                 let n = (b * 0.19).round().max(1.0);
                 let long = b * 1.9 / n;
-                if !(0..n as i32).all(|k| f.prop(true, "yard_pivot", [0.0, (k as f32 - (n - 1.0) * 0.5) * long, 0.0], 0.0, vec3(1.0, long / 10.0, 1.0), WHITE)) {
+                if !(0..n as i32).all(|k| f.prop(false, "yard_pivot", [0.0, (k as f32 - (n - 1.0) * 0.5) * long, 0.0], 0.0, vec3(1.0, long / 10.0, 1.0), WHITE)) {
                     f.plain(false, [0.0, 0.0, 2.6], [0.12, b * 0.95], 0.18, 0xc4c8ca);
                     for k in 0..4 {
                         f.plain(true, [0.0, (k as f32 - 1.5) * b * 0.6, 0.0], [0.5, 0.08], 2.6, 0xc4c8ca);
@@ -800,7 +800,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
                 f.put(false, Shape::Box, [-7.0, 0.0, 0.0], [2.8, 9.0], 3.8, 3, rgb(0xe8e2d4), rgb(c));
             }
             // The sign stands across the road, so that drivers see it.
-            if !f.prop(true, "yard_price_sign", [a - 1.0, b - 1.5, 0.0], PI * 0.5, Vec3::ONE, rgb(c)) {
+            if !f.prop(false, "yard_price_sign", [a - 1.0, b - 1.5, 0.0], PI * 0.5, Vec3::ONE, rgb(c)) {
                 f.plain(false, [a - 1.0, b - 1.5, 0.0], [0.2, 0.9], 6.5, 0xd8d8d4);
                 f.plain(false, [a - 1.0, b - 1.5, 4.4], [0.25, 1.3], 2.4, c);
             }
@@ -862,7 +862,7 @@ fn build(kind: Kind, y: &mut Yard, lo: f32, hi: f32, r: &mut Rng, level: u8) {
     }
 }
 fn umbrella(f: &mut Frame, x: f32, y: f32, c: u32) {
-    if f.prop(true, "yard_umbrella", [x, y, 0.0], 0.0, Vec3::ONE, rgb(c)) {
+    if f.prop(false, "yard_umbrella", [x, y, 0.0], 0.0, Vec3::ONE, rgb(c)) {
         return;
     }
     f.plain(true, [x, y, 0.0], [0.05, 0.05], 2.2, 0xd8d2c4);

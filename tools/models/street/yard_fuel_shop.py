@@ -2,7 +2,7 @@
 from yard_common import *
 
 F, Y0, YM, Y1, H, HW = 2.8, -9.0, 3.6, 9.0, 3.5, 4.4
-WALL, FRAME, PANE = 0xe6dfcd, 0xf0eee6, 0x48413a
+WALL, FRAME, PANE = 0xe6dfcd, 0xf0eee6, 0x444240
 
 
 def goods(m, y0, y1, seed):
@@ -141,4 +141,4 @@ def build(q):
 
 
 if __name__ == "__main__":
-    finish("yard_fuel_shop", build, shadow=0.6, foot=0.7, dust=0.4, patch=0.05, size=2.0)
+    finish("yard_fuel_shop", build, near=440, far=40, shadow=0.6, foot=0.7, dust=0.4, patch=0.05, size=2.0)

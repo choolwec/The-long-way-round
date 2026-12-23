@@ -53,4 +53,4 @@ def build(q):
     return m
 
 
-finish("yard_goal", build, shadow=0.35, dust=0.3)
+finish("yard_goal", build, near=190, far=70, shadow=0.35, dust=0.3)

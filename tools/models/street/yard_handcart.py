@@ -13,14 +13,20 @@ def build(q):
             rod(m, (-0.55, s * 0.36, 0.7), (-0.6, s * 0.38, 0.0), 0.025, "matte", wood, q, sides=(3, 4, 7))
         else:
             strip(m, (0.9, s * 0.36, 0.66), (-1.35, s * 0.36, 0.86), 0.07, "matte", wood)
-        n = (6, 11, 24)[q]
+        n = (6, 8, 24)[q]
+        if q < 2:
+            m.lathe([(0.34, 0), (0, 0)], "matte", 0x2b2b2d, at=(0.3, s * 0.58, 0.34), turn=(-s * math.pi / 2, 0, 0), sides=(6, 10)[q])
+            if q:
+                m.lathe([(0.24, 0), (0, 0)], "matte", 0xa9a290, at=(0.3, s * 0.59, 0.34), turn=(-s * math.pi / 2, 0, 0), sides=6)
+            continue
         w = Kit().lathe([(0.27, -0.04), (0.33, -0.045), (0.34, 0), (0.33, 0.045), (0.27, 0.04)] if q == 2 else [(0.27, 0.0), (0.34, -0.045), (0.34, 0.045), (0.27, 0.0)], "matte", 0x2b2b2d, sides=n)
-        if q:
+        if q == 2:
             for i in range(6 if q == 2 else 4):
                 a = i / (6 if q == 2 else 4) * math.tau
                 w.tube((0.04 * math.cos(a), 0.04 * math.sin(a), 0), (0.29 * math.cos(a), 0.29 * math.sin(a), 0), 0.014, "metal", 0xb9bcbe, sides=4 if q == 2 else 3, caps=False)
         m.join(w, at=(0.3, s * 0.58, 0.34), turn=(math.pi / 2, 0, 0))
-    m.tube((0.3, -0.6, 0.34), (0.3, 0.6, 0.34), 0.025, "metal", STEEL, sides=(3, 4, 8)[q])
+    if q == 2:
+        m.tube((0.3, -0.6, 0.34), (0.3, 0.6, 0.34), 0.025, "metal", STEEL, sides=8)
     if q:
         m.box((0.9, 0, 0.82), (0.04, 0.95, 0.26), "body", 0xf0f0f0)
         m.box((0.3, 0, 0.5), (0.1, 0.7, 0.26), "matte", wood)
@@ -36,4 +42,4 @@ def build(q):
     return m
 
 
-finish("yard_handcart", build, foot=0.2, dust=0.35)
+finish("yard_handcart", build, near=230, far=32, foot=0.2, dust=0.35)

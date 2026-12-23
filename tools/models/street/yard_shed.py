@@ -55,4 +55,4 @@ def build(q):
     return m
 
 
-finish("yard_shed", build, shadow=0.5, dust=0.45, rust=0.5, foot=0.5)
+finish("yard_shed", build, near=160, far=20, shadow=0.5, dust=0.45, rust=0.5, foot=0.5)

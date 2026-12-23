@@ -12,7 +12,7 @@ def height(x, y):
 
 def build(q):
     m = Kit()
-    n = (2, 8, 18)[q]
+    n = (1, 8, 18)[q]
     grid(m, lambda u, v: ((u * 2 - 1) * (W - 0.08), (v * 2 - 1) * (W - 0.08), height((u * 2 - 1) * (W - 0.08), (v * 2 - 1) * (W - 0.08))), n, n, "dirt",
          lambda p: shade(SAND, 0.86 + 0.9 * (p.z - 0.09) + 0.1 * bump(p, 0.3)))
     for k in range(4):
@@ -48,4 +48,4 @@ def build(q):
     return m
 
 
-finish("yard_sandpit", build, shadow=0.38, foot=0.05, dust=0.2)
+finish("yard_sandpit", build, near=190, far=40, shadow=0.38, foot=0.05, dust=0.2)

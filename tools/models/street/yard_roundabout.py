@@ -40,4 +40,4 @@ def build(q):
     return m
 
 
-finish("yard_roundabout", build, dust=0.3)
+finish("yard_roundabout", build, near=210, far=36, dust=0.3)

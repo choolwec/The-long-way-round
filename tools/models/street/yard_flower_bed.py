@@ -6,15 +6,15 @@ R = 1.5
 
 def build(q):
     m = Kit()
-    n = (8, 16, 36)[q]
-    m.lathe([(R, 0), (R, 0.2), (R - 0.03, 0.24), (R - 0.17, 0.24), (R - 0.2, 0.2), (R - 0.2, 0.12)] if q == 2 else [(R, 0), (R, 0.22), (R - 0.18, 0.22), (R - 0.2, 0.12)] if q else [(R, 0), (R - 0.02, 0.22), (R - 0.18, 0.22)], "concrete", 0xb8ae9c, sides=n)
+    n = (7, 12, 36)[q]
+    m.lathe([(R, 0), (R, 0.2), (R - 0.03, 0.24), (R - 0.17, 0.24), (R - 0.2, 0.2), (R - 0.2, 0.12)] if q == 2 else [(R, 0), (R, 0.22), (R - 0.18, 0.22), (R - 0.2, 0.12)] if q else [(R, 0), (R - 0.05, 0.22)], "concrete", 0xb8ae9c, sides=n)
     if q == 2:
         for i in range(18):
             a = (i + 0.5) / 18 * math.tau
             m.box(((R - 0.1) * math.cos(a), (R - 0.1) * math.sin(a), 0.2), (0.215, 0.016, 0.09), "concrete", 0x6f675a, turn=(0, 0, a))
     # Foliage: a low mound.
     rr = R - 0.18
-    steps = (2, 5, 12)[q]
+    steps = (2, 3, 12)[q]
     prof = lambda t: 0.13 + 0.34 * (1 - t * t) ** 0.8 if t < 1 else 0.13
     part = Kit().lathe([(rr * (1 - i / steps), prof(1 - i / steps)) for i in range(steps + 1)], "matte", 0x4f6b30, sides=n)
     for v in part.bm.verts:
@@ -37,14 +37,14 @@ def build(q):
         rings = [(1.17, 34, "matte", 0xf0e2a8, 0.09), (0.97, 28, "matte", 0xf0e2a8, 0.09), (0.76, 24, "body", 0xffffff, 0.11), (0.57, 18, "body", 0xf0f0f0, 0.11), (0.38, 12, "body", 0xffffff, 0.11)]
         for k, (r, c, mat, col, s) in enumerate(rings):
             if q == 1:
-                c, s = c * 3 // 4, s * 1.35
+                c, s = c * 2 // 5, s * 1.85
             for i in range(c):
                 a = (i + 0.35 * bump((i, k, 0), 0.7)) / c * math.tau + k
                 u = r + 0.07 * bump((i, k, 3), 0.7)
                 x, y = u * math.cos(a), u * math.sin(a)
                 flower(m, (x, y, prof(u / rr) + 0.1 + 0.05 * bump((i, k, 7), 0.6)), s * (1 + 0.3 * bump((i, k, 9), 0.6)), q, mat, shade(col, 0.92 + 0.1 * bump((i, k, 5), 0.6)), a)
         # A spiky plant in the middle.
-        c = 22 if q == 2 else 9
+        c = 22 if q == 2 else 5
         for i in range(c):
             a = i * 2.4
             lean = 0.25 + 0.5 * (i / c)
@@ -56,10 +56,10 @@ def build(q):
             m.face([b - s, b + s, mid + s, mid - s], "matte", 0x7a4a5a, both=True)
             m.face([mid - s, mid + s, tip], "matte", 0x96606c, both=True)
     else:
-        part = Kit().lathe([(1.25, 0.25), (0.85, 0.42)], "matte", 0xc9c08a, sides=8).lathe([(0.85, 0.42), (0.0, 0.62)], "body", 0xe8e8e8, sides=8)
+        part = Kit().lathe([(R - 0.05, 0.22), (0.85, 0.42)], "matte", 0xb4b07a, sides=7).lathe([(0.85, 0.42), (0.0, 0.62)], "body", 0xe8e8e8, sides=7)
         m.join(part)
-        m.lathe([(0.12, 0.5), (0, 1.12)], "matte", 0x86505f, sides=3)
+        return m
     return m
 
 
-finish("yard_flower_bed", build, shadow=0.45, dust=0.25, foot=0.2)
+finish("yard_flower_bed", build, near=275, far=36, shadow=0.45, dust=0.25, foot=0.2)

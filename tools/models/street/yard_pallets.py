@@ -45,4 +45,4 @@ def build(q):
     return m
 
 
-finish("yard_pallets", build, foot=0.25, dust=0.35, patch=0.12, size=0.4)
+finish("yard_pallets", build, near=230, far=26, foot=0.25, dust=0.35, patch=0.12, size=0.4)

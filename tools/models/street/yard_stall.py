@@ -6,19 +6,20 @@ CLOTH = ("body", 0xffffff)
 
 def awning(m, q, hx=1.0, hy=1.8, front=2.15, back=2.5, rear=-1.5):
     """Striped cloth over a timber frame, lower in front, with a hanging edge."""
-    n = 6
+    n = 6 if q else 3
     for i in range(n):
         y0, y1 = (i / n * 2 - 1) * hy, ((i + 1) / n * 2 - 1) * hy
         mat, c = ("body", 0xffffff) if i % 2 == 0 else ("matte", 0xe9e2d0)
-        rows = (1, 2, 6)[q]
+        rows = (1, 1, 6)[q]
         pts = []
         for j in range(rows + 1):
             t = j / rows
-            sag = 0.12 * math.sin(math.pi * t) if q else 0
+            sag = 0.12 * math.sin(math.pi * t) if q == 2 else 0
             pts.append((hx - (hx - rear) * t, front + (back - front) * t - sag))
         for (xa, za), (xb, zb) in zip(pts, pts[1:]):
             m.face([(xa, y0, za), (xa, y1, za), (xb, y1, zb), (xb, y0, zb)], mat, c)
-            m.face([(xb, y0, zb - 0.01), (xb, y1, zb - 0.01), (xa, y1, za - 0.01), (xa, y0, za - 0.01)], mat, shade(c, 0.7))
+            if q == 2:
+                m.face([(xb, y0, zb - 0.01), (xb, y1, zb - 0.01), (xa, y1, za - 0.01), (xa, y0, za - 0.01)], mat, shade(c, 0.7))
         if q == 2:
             k = 3
             for j in range(k):
@@ -29,8 +30,11 @@ def awning(m, q, hx=1.0, hy=1.8, front=2.15, back=2.5, rear=-1.5):
     r = (0.05, 0.04, 0.035)[q]
     for x, z in ((hx - 0.08, front), (rear + 0.08, back)):
         for y in (hy - 0.08, -hy + 0.08):
-            m.tube((x, y, 0), (x, y, z - 0.02), r, "matte", 0x7d6142, sides=(3, 4, 7)[q], caps=False)
-        if q:
+            if q:
+                m.tube((x, y, 0), (x, y, z - 0.02), r, "matte", 0x7d6142, sides=(3, 3, 7)[q], caps=False)
+            elif x > 0:
+                strip(m, (x, y, 0), (x, y, z), 0.09, "matte", 0x7d6142, out=(1, 0.4, 0))
+        if q == 2:
             m.tube((x, -hy + 0.02, z - 0.05), (x, hy - 0.02, z - 0.05), r * 0.8, "matte", 0x7d6142, sides=(3, 4, 7)[q], caps=q == 2)
     if q == 2:
         for y in (hy - 0.08, -hy + 0.08):
@@ -55,9 +59,9 @@ def crate(m, q, x, y, z, lx, ly, tilt, goods, seed):
     if goods[1] == "round":
         heap(part, (0, 0, 0.09), lx * 0.5, ly * 0.5, 0.17, q, "matte", goods[0], seed, 0.062, (0, 0, 16))
     elif goods[1] == "leaf":
-        for i in range((0, 6, 26)[q]):
+        for i in range((0, 4, 26)[q]):
             a = i * 2.4
-            r = 0.42 * math.sqrt((i + 0.5) / (0, 6, 26)[q])
+            r = 0.42 * math.sqrt((i + 0.5) / (0, 4, 26)[q])
             c = Vector((r * lx * math.cos(a), r * ly * math.sin(a), 0.15))
             d = Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 1)).normalized() * (0.17 if q == 2 else 0.24)
             s = Vector((-math.sin(a), math.cos(a), 0)) * (0.06 if q == 2 else 0.12)
@@ -120,4 +124,4 @@ def build(q):
 
 
 if __name__ == "__main__":
-    finish("yard_stall", build, shadow=0.5, foot=0.25, dust=0.4)
+    finish("yard_stall", build, near=360, far=36, shadow=0.5, foot=0.25, dust=0.4)

@@ -38,4 +38,4 @@ def build(q):
 
 
 if __name__ == "__main__":
-    finish("yard_billboard", build, shadow=0.35, foot=0.4, dust=0.3, patch=0.03)
+    finish("yard_billboard", build, near=215, far=64, shadow=0.35, foot=0.4, dust=0.3, patch=0.03)

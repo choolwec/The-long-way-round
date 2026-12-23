@@ -15,7 +15,10 @@ def build(q):
             for j in range(ny):
                 x, y = (i + 0.5) / nx * LX - LX / 2, (j + 0.5) / ny * LY - LY / 2
                 a, b = LX / nx - 0.03, LY / ny - 0.03
-                top.box((x, y, 0), (a, b, 0.04), "metal", 0xc2c6c8)
+                if q == 2:
+                    top.box((x, y, 0), (a, b, 0.04), "metal", 0xc2c6c8)
+                elif i == j == 0:
+                    top.box((0, 0, 0), (LX, LY, 0.04), "metal", 0xc2c6c8)
                 top.face([(x - a / 2 + 0.035, y - b / 2 + 0.035, 0.024), (x + a / 2 - 0.035, y - b / 2 + 0.035, 0.024), (x + a / 2 - 0.035, y + b / 2 - 0.035, 0.024), (x - a / 2 + 0.035, y + b / 2 - 0.035, 0.024)], "glass", shade(0x1c3560, 0.92 + 0.14 * ((i * 3 + j * 2) % 4) / 3))
                 if q == 2:
                     for k in range(1, 6):
@@ -24,14 +27,14 @@ def build(q):
                     for k in range(1, 8):
                         t = k / 8
                         top.box((x - a / 2 + a * t, y, 0.026), (0.008, b - 0.08, 0.002), "matte", 0x8fa0b4)
-    if q:
+    if q == 2:
         for x in (-0.75, 0.75):
             top.box((x, 0, -0.06), (0.06, LY, 0.08), "metal", GALV)
     m.join(top, at=(0, 0, 1.25), turn=(0, TILT, 0))
     for y in (-1.7, 1.7):
         for x in (-0.75, 0.75) if q else (0,):
             z = 1.18 - math.tan(TILT) * x
-            m.tube((x, y, 0), (x, y, z), 0.045 if q else 0.07, "metal", GALV, sides=(3, 4, 8)[q], caps=False)
+            m.tube((x, y, 0), (x, y, z), 0.045 if q else 0.07, "metal", GALV, sides=(3, 3, 8)[q], caps=False)
         if q:
             m.tube((0.75, y, 0.25), (-0.75, y, 1.3), 0.03, "metal", GALV, sides=3 if q == 1 else 6, caps=False)
     if q == 2:
@@ -40,4 +43,4 @@ def build(q):
     return m
 
 
-finish("yard_solar_panel", build, shadow=0.45, dust=0.3)
+finish("yard_solar_panel", build, near=96, far=24, shadow=0.45, dust=0.3)

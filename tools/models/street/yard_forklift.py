@@ -101,4 +101,4 @@ def pallet(m, q, x, y, z, lx=1.1, ly=1.05, c=0xa9824f):
 
 
 if __name__ == "__main__":
-    finish("yard_forklift", build, foot=0.4, dust=0.35)
+    finish("yard_forklift", build, near=390, far=70, foot=0.4, dust=0.35)

@@ -18,7 +18,7 @@ def hip(m, q, x0, x1, y0, y1, z0, z1, rows, col):
         top = [(a1, c1, e1), (b1, c1, e1), (b1, d1, e1), (a1, d1, e1)]
         for i in range(4):
             k = (i + 1) % 4
-            parts = (1 if q == 0 else 3 if q == 1 else 6)
+            parts = (1 if q == 0 else 2 if q == 1 else 6)
             for p in range(parts):
                 f = lambda A, B, t: tuple(Vector(A).lerp(Vector(B), t))
                 ps = [f(low[i], low[k], p / parts), f(low[i], low[k], (p + 1) / parts), f(top[i], top[k], (p + 1) / parts), f(top[i], top[k], p / parts)]
@@ -41,7 +41,7 @@ def hip(m, q, x0, x1, y0, y1, z0, z1, rows, col):
 def build(q):
     m = Kit()
     m.box((0, 0, 0.12), (HX * 2 + 0.3, HY * 2 + 0.3, 0.24), "concrete", 0xb0a690)
-    n = 1 if q == 0 else 5
+    n = 1 if q == 0 else 3 if q == 1 else 5
     # Walls in pieces, so that dirt and shade can vary along them.
     for s in (1, -1):
         for i in range(n):
@@ -52,7 +52,7 @@ def build(q):
         for z0, z1 in ((0.24, 0.8), (0.8, EAVE)):
             ps = [(-HX, s * HY, z0), (HX, s * HY, z0), (HX, s * HY, z1), (-HX, s * HY, z1)]
             m.face(ps if s < 0 else ps[::-1], "body", 0xffffff if z0 > 0.5 else 0xb8a89c)
-    hip(m, q, -HX - 0.6, HX + 0.6, -HY - 0.6, HY + 0.6, EAVE - 0.1, EAVE + 2.6, (1, 3, 9)[q], TILE)
+    hip(m, q, -HX - 0.6, HX + 0.6, -HY - 0.6, HY + 0.6, EAVE - 0.1, EAVE + 2.6, (1, 2, 9)[q], TILE)
     m.face([(-HX - 0.6, -HY - 0.6, EAVE - 0.12), (-HX - 0.6, HY + 0.6, EAVE - 0.12), (HX + 0.6, HY + 0.6, EAVE - 0.12), (HX + 0.6, -HY - 0.6, EAVE - 0.12)], "matte", 0x8a7a66)
     if q:
         # Gutters.
@@ -127,4 +127,4 @@ def build(q):
     return m
 
 
-finish("yard_farmhouse", build, shadow=0.45, foot=0.9, dust=0.4, patch=0.04, size=1.5)
+finish("yard_farmhouse", build, near=420, far=40, shadow=0.45, foot=0.9, dust=0.4, patch=0.04, size=1.5)

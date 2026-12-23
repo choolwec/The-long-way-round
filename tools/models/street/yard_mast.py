@@ -5,7 +5,21 @@ H, W0, W1 = 34.0, 1.35, 0.42
 RED, PALE = 0xc8322b, 0xefebe2
 
 
+def simple():
+    m = Kit()
+    w = lambda z: (W0 + (W1 - W0) * min(1, z / (H * 0.9))) * 0.55
+    for k in range(5):
+        z0, z1 = H * k / 5, H * (k + 1) / 5
+        m.tube((0, 0, z0), (0, 0, z1), w(z0), "matte", RED if k % 2 == 0 else PALE, sides=3, r2=w(z1), caps=False)
+    m.tube((0, 0, H - 2.2), (0, 0, H - 0.2), 0.95, "matte", 0xe4e6e4, sides=3, caps=False)
+    m.lathe([(0.2, H), (0, H + 2.8)], "lamp", 0xff3a28, sides=3)
+    m.box((-2.4, 1.9, 1.3), (2.0, 2.7, 2.6), "matte", 0xb9bdb6)
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     n = 3
     w = lambda z: W0 + (W1 - W0) * min(1, z / (H * 0.9))
@@ -76,4 +90,4 @@ def build(q):
     return m
 
 
-finish("yard_mast", build, shadow=0.3, dust=0.3)
+finish("yard_mast", build, near=440, shadow=0.3, dust=0.3)

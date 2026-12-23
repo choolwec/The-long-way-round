@@ -6,7 +6,7 @@ TX, TW, TH = 7.9, 1.9, 9.6  # tower: middle, half-width, height
 TILE, STONE, PANE = 0x8e4a35, 0xb5a78e, 0x2c3a44
 
 
-def pane(m, q, at, side, wide, high, tall_arch=True):
+def pane(m, q, at, side, wide, high, frame_too=True):
     """A window with a pointed head in a stone frame. `side` is the way it looks."""
     n = Vector(side)
     s = Vector((-n.y, n.x, 0))
@@ -28,7 +28,11 @@ def pane(m, q, at, side, wide, high, tall_arch=True):
     frame = ring(wide + 0.3, high + 0.18, 0.05)
     frame[0] -= Vector((0, 0, 0.12))
     frame[1] -= Vector((0, 0, 0.12))
-    m.face(frame, "matte", 0xe8e2d2)
+    if frame_too:
+        m.face(frame, "matte", 0xe8e2d2)
+    else:
+        # Further off, a pale sill and the dark glass say enough.
+        m.box(o + Vector((0, 0, -0.08)) + n * 0.04, (0.1 + abs(s.x) * (wide + 0.4), 0.1 + abs(s.y) * (wide + 0.4), 0.16), "matte", 0xe8e2d2)
     if q == 2:
         low = [p - n * 0.05 for p in frame]
         for i in range(len(frame)):
@@ -94,7 +98,7 @@ def build(q):
                 m.box((x, s * (HY + 0.28), 1.7), (0.5, 0.6, 3.4), "body", 0xf2f2f2, top=(1, 0.35))
             for i in range(4):
                 x = X0 + 0.35 + (2 * hx - 0.9) * (i + 0.5) / 4
-                pane(m, q, (x, s * HY, 1.5), (0, s, 0), 1.0, 2.7)
+                pane(m, q, (x, s * HY, 1.5), (0, s, 0), 1.0, 2.7, q == 2)
         n = 20 if q == 2 else 10
         m.lathe([(0.85, 0), (0.85, 0.06), (0.62, 0.06)], "matte", 0xe8e2d2, at=(X0, 0, 6.3), turn=(0, -math.pi / 2, 0), sides=n)
         m.lathe([(0.64, 0.03), (0, 0.03)], "glass", PANE, at=(X0, 0, 6.3), turn=(0, -math.pi / 2, 0), sides=n)
@@ -112,7 +116,7 @@ def build(q):
             slab(m, (TX, 0, z), (TW * 2 + 0.28, TW * 2 + 0.28, 0.2), "matte", 0xe8e2d2, q, 0.03)
         # Louvred openings for the bell on every side.
         for d in ((1, 0, 0), (0, 1, 0), (0, -1, 0), (-1, 0, 0)):
-            pane(m, 1, (TX + d[0] * TW, d[1] * TW, 6.6), d, 1.1, 2.3)
+            pane(m, 1, (TX + d[0] * TW, d[1] * TW, 6.6), d, 1.1, 2.3, q == 2)
             if q == 2:
                 for i in range(6):
                     m.box((TX + d[0] * (TW + 0.08), d[1] * (TW + 0.08), 6.8 + i * 0.26), (0.05 + abs(d[1]) * 0.95, 0.05 + abs(d[0]) * 0.95, 0.05), "matte", 0x8d8474, turn=(0.5 * d[1], 0.5 * -d[0], 0))
@@ -125,7 +129,7 @@ def build(q):
     # Door under a small gable, steps and a round window.
     x = TX + TW
     if q:
-        pane(m, 1, (x + 0.0, 0, 0.55), (1, 0, 0), 1.7, 3.0)
+        pane(m, 1, (x + 0.0, 0, 0.55), (1, 0, 0), 1.7, 3.0, q == 2)
         door = 0x6a3f28
         for s in (1, -1):
             slab(m, (x + 0.09, s * 0.41, 1.55), (0.06, 0.8, 2.0), "matte", door, q, 0.015)
@@ -144,4 +148,4 @@ def build(q):
     return m
 
 
-finish("yard_chapel", build, shadow=0.45, foot=1.2, dust=0.4, patch=0.05, size=1.5)
+finish("yard_chapel", build, near=310, far=40, shadow=0.45, foot=1.2, dust=0.4, patch=0.05, size=1.5)

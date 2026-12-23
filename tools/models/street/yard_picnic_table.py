@@ -4,7 +4,20 @@ from yard_common import *
 W = 0x886b4c
 
 
+def simple():
+    m = Kit()
+    flat = lambda x, a, z, c: m.face([(x - a, -0.95, z), (x + a, -0.95, z), (x + a, 0.95, z), (x - a, 0.95, z)], "matte", c)
+    flat(0, 0.39, 0.77, W)
+    for s in (1, -1):
+        flat(s * 0.68, 0.14, 0.47, shade(W, 0.95))
+        strip(m, (-0.75, s * 0.68, 0.4), (0.75, s * 0.68, 0.4), 0.1, "matte", shade(W, 0.75), out=(0, 1, 0))
+        strip(m, (0, s * 0.68, 0), (0, s * 0.68, 0.75), 0.6, "matte", shade(W, 0.75), out=(0, 1, 0))
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     ln = 1.9
     tone = lambda i: shade(W, 0.88 + 0.16 * ((i * 5) % 4) / 3)
@@ -35,4 +48,4 @@ def build(q):
     return m
 
 
-finish("yard_picnic_table", build, foot=0.2, dust=0.35, patch=0.14, size=0.3, fade=0.12)
+finish("yard_picnic_table", build, near=90, foot=0.2, dust=0.35, patch=0.14, size=0.3, fade=0.12)

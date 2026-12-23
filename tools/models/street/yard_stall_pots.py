@@ -6,18 +6,18 @@ TINTS = [0xc8452f, 0x2c6fb0, 0xe2b12e, 0x3f9a6a, 0xe9e6dc, 0xd0608a, 0x8a4fb0]
 
 
 def basin(m, q, x, y, z, r, h, c, turn=(0, 0, 0), pile=1):
-    n = (4, 6, 14)[q]
+    n = (4, 5, 14)[q]
     for i in range(pile):
         col = TINTS[(c + i * 3) % 7]
         zz = z + i * h * 0.38
-        prof = [(r * 0.62, 0), (r * 0.95, h * 0.92), (r, h), (r * 0.93, h), (r * 0.58, h * 0.1), (0, h * 0.08)] if q == 2 else [(r * 0.62, 0), (r, h), (r * 0.6, h * 0.15), (0, h * 0.15)]
+        prof = [(r * 0.62, 0), (r * 0.95, h * 0.92), (r, h), (r * 0.93, h), (r * 0.58, h * 0.1), (0, h * 0.08)] if q == 2 else [(r * 0.62, 0), (r, h), (0, h * 0.3)]
         part = Kit().lathe(prof, "matte", col, at=(x, y, zz), turn=turn, sides=n)
         m.join(part)
 
 
 def bucket(m, q, x, y, z, c):
     n = (4, 5, 12)[q]
-    m.lathe([(0.11, 0), (0.15, 0.28), (0.158, 0.29), (0.15, 0.3), (0.14, 0.29), (0.1, 0.02), (0, 0.02)] if q == 2 else [(0.11, 0), (0.155, 0.3), (0.1, 0.04), (0, 0.04)], "matte", TINTS[c % 7], at=(x, y, z), sides=n)
+    m.lathe([(0.11, 0), (0.15, 0.28), (0.158, 0.29), (0.15, 0.3), (0.14, 0.29), (0.1, 0.02), (0, 0.02)] if q == 2 else [(0.11, 0), (0.155, 0.3), (0, 0.16)], "matte", TINTS[c % 7], at=(x, y, z), sides=n)
     if q == 2:
         m.sweep([(x, y + 0.15, z + 0.27), (x + 0.1, y + 0.12, z + 0.24), (x + 0.16, y, z + 0.22), (x + 0.1, y - 0.12, z + 0.24), (x, y - 0.15, z + 0.27)], 0.005, "metal", STEEL, sides=4)
 
@@ -38,8 +38,8 @@ def build(q):
         m.face([(1.2, -1.4, 0.03), (2.05, -1.4, 0.03), (2.05, 1.4, 0.03), (1.2, 1.4, 0.03)], "matte", 0x9a7f6a)
         for i in range(5):
             y = (i - 2) * 0.56
-            for x in (0.95, 0.45):
-                m.face([(x - 0.24, y, 0.7), (x, y - 0.24, 0.7), (x + 0.24, y, 0.7), (x, y + 0.24, 0.7)], "matte", TINTS[(i * 2 + int(x * 3)) % 7])
+            for x in ((0.95, 0.45)[i % 2],):
+                m.face([(x - 0.33, y, 0.7), (x, y - 0.33, 0.7), (x + 0.33, y, 0.7), (x, y + 0.33, 0.7)], "matte", TINTS[(i * 2 + int(x * 3)) % 7])
         return m
     # A low shelf and a high one.
     for x, z, d in ((0.95, 0.4, 0.6), (0.3, 0.85, 0.55)):
@@ -78,4 +78,4 @@ def build(q):
     return m
 
 
-finish("yard_stall_pots", build, shadow=0.5, foot=0.2, dust=0.3, patch=0.05)
+finish("yard_stall_pots", build, near=430, far=36, shadow=0.5, foot=0.2, dust=0.3, patch=0.05)

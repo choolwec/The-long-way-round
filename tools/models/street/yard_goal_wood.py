@@ -6,8 +6,8 @@ W, H = 1.95, 2.05
 
 def build(q):
     m = Kit()
-    n = (4, 6, 10)[q]
-    k = (1, 3, 7)[q]
+    n = (4, 5, 10)[q]
+    k = (1, 1, 7)[q]
     def pole(a, b, r, seed):
         a, b = Vector(a), Vector(b)
         pts = [a.lerp(b, i / k) + Vector((0.05 * bump((i, seed, 0), 0.8), 0.06 * bump((i, seed, 5), 0.8), 0.03 * bump((i, seed, 9), 0.8))) * (1 if 0 < i < k else 0) for i in range(k + 1)]
@@ -28,4 +28,4 @@ def build(q):
     return m
 
 
-finish("yard_goal_wood", build, shadow=0.35, dust=0.5, foot=0.4, patch=0.2, size=0.3)
+finish("yard_goal_wood", build, near=90, far=32, shadow=0.35, dust=0.5, foot=0.4, patch=0.2, size=0.3)
