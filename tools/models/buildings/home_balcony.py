@@ -81,9 +81,9 @@ def near(solid):
     else:
         for z in (0.06, RAIL - 0.05):
             plate(m, x, -h, h, z, z + (0.07 if z > 0.5 else 0.04), "body", 0xe8e8e8, both=True)
-        for i in range(9):
-            y = -h + 0.02 + (L - 0.08) * i / 8
-            plate(m, x, y, y + 0.04, 0.09, RAIL, "body", 0xdadada, both=True)
+        for i in range(7):
+            y = -h + 0.02 + (L - 0.09) * i / 6
+            plate(m, x, y, y + 0.05, 0.09, RAIL, "body", 0xdadada, both=True)
         for s in (1, -1):
             m.face([(0, s * h, RAIL - 0.05), (x, s * h, RAIL - 0.05), (x, s * h, RAIL + 0.02), (0, s * h, RAIL + 0.02)], "body", 0xe8e8e8, both=True)
     pot(m, (0.62, 1.2, 0), 0.17, 0.3, sides=4, blades=4, seed=7, tall=0.75)

@@ -1,8 +1,8 @@
-"""One bay of a plastered boundary wall: a pier, a plinth and a rounded coping. 3 m along y, to be repeated and stretched a little.
+"""One bay of a plastered boundary wall: a pier, a plinth and a rounded coping. 4.2 m along y, to be repeated and stretched a little.
 The plaster takes the colour of the house."""
 from home_parts import *
 
-L, T, H = 3.0, 0.21, 1.34
+L, T, H = 4.2, 0.21, 1.34
 
 
 def near():
@@ -27,9 +27,9 @@ def wall(lod):
     if lod == 0:
         # Cut into squares so that dirt and patches show.
         for s in (1, -1):
-            for i in range(10):
+            for i in range(14):
                 for j in range(5):
-                    y0, y1, z0, z1 = -h + i * L / 10, -h + (i + 1) * L / 10, 0.2 + (H - 0.2) * j / 5, 0.2 + (H - 0.2) * (j + 1) / 5
+                    y0, y1, z0, z1 = -h + i * L / 14, -h + (i + 1) * L / 14, 0.2 + (H - 0.2) * j / 5, 0.2 + (H - 0.2) * (j + 1) / 5
                     q = [(s * T / 2, y0, z0), (s * T / 2, y1, z0), (s * T / 2, y1, z1), (s * T / 2, y0, z1)]
                     m.face(q if s > 0 else q[::-1], "body", 0xf2f2f2)
     else:
@@ -38,7 +38,7 @@ def wall(lod):
     # Coping with two slopes.
     e = T / 2 + 0.06
     ring = lambda y: [(-e, y, H), (e, y, H), (e, y, H + 0.05), (0.03, y, H + 0.11), (-0.03, y, H + 0.11), (-e, y, H + 0.05)]
-    n = 3 if lod == 0 else 1
+    n = 4 if lod == 0 else 1
     for i in range(n):
         gap = 0.006 if lod == 0 else 0
         m.loft([ring(-h + L * i / n + gap), ring(-h + L * (i + 1) / n - gap)][::-1], "concrete", shade(CONCRETE, 1.0 + 0.04 * (i - 1)), caps=lod == 0)

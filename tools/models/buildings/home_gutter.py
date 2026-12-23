@@ -7,7 +7,7 @@ L = 12.0
 def near():
     m = Kit()
     h = L / 2
-    plate(m, 0.01, -h, h, -0.2, 0.01, "matte", WHITE)
+    plate(m, 0.04, -h, h, -0.21, -0.015, "matte", WHITE)
     m.face([(0.02, -h, -0.15), (0.14, -h, -0.05), (0.14, h, -0.05), (0.02, h, -0.15)][::-1], "metal", 0xd0d0ca)
     m.face([(0.02, -h, -0.05), (0.14, -h, -0.05), (0.14, h, -0.05), (0.02, h, -0.05)], "matte", 0x5c564c)
     return m
@@ -16,10 +16,11 @@ def near():
 def gutter(lod):
     m = Kit()
     h = L / 2
-    m.face([(0.01, -h, -0.2), (0.01, h, -0.2), (0.01, h, 0.01), (0.01, -h, 0.01)], "matte", WHITE)
     if lod == 2:
-        m.face([(0.01, -h, -0.16), (0.13, -h, -0.03), (0.13, h, -0.03), (0.01, h, -0.16)][::-1], "metal", 0xc9c9c4)
+        plate(m, 0.09, -h, h, -0.2, -0.03, "matte", 0xdedbd2)
+        m.face([(0.0, -h, -0.03), (0.09, -h, -0.03), (0.09, h, -0.03), (0.0, h, -0.03)], "matte", 0xa8a49a)
         return m
+    plate(m, 0.012, -h, h, -0.2, -0.005, "matte", WHITE)
     k = 7 if lod == 0 else 3
     r = 0.068
     pts = [(0.08 - math.cos(math.pi * i / k) * r, -0.045 - math.sin(math.pi * i / k) * r) for i in range(k + 1)]
