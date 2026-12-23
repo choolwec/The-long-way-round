@@ -255,6 +255,7 @@ fn tower(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, own: &mut Rng) {
             f.prop(true, "centre_plant", [a * 0.3, -e * 0.1, h + 1.4], 0.0, Vec3::splat((e / 9.0).min(1.0)), NONE);
             if !second {
                 f.prop(true, "centre_mast", [-a * 0.8, 0.0, h + 8.5], 0.0, vec3(1.0, 1.0, 0.7), NONE);
+                f.prop(false, "centre_cleaning_crane", [a + 0.5, e * 0.5, h + 1.4], 0.0, Vec3::splat(0.9), NONE);
             }
         }
         // A slab of bronze or dark green glass against a stone wall.
@@ -269,6 +270,8 @@ fn tower(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, own: &mut Rng) {
                 f.put(false, Shape::Box, [0.0, y, low], [a * 0.86 + 0.5, 0.3], h - low, PLAIN, dark, dark);
             }
             f.put(false, Shape::Box, [0.0, -s * w * 0.76, low], [a * 0.98, w * 0.12], h - low + 5.0, PLAIN, stone, stone);
+            // A slot of glass for the stairs up the blind wall.
+            f.put(false, Shape::Box, [0.0, -s * w * 0.76, low], [1.6, w * 0.12 + 0.12], h - low, 5, dark, stone);
             f.put(false, Shape::Box, [0.0, s * w * 0.1, h], [a * 0.86 + 0.5, w * 0.78 + 0.5], 1.5, PLAIN, dark, stone);
             deck(f, Shape::Box, s * w * 0.1, [a * 0.86 - 0.2, w * 0.78 - 0.2], h + 1.5);
             if w > 9.0 {
@@ -282,7 +285,17 @@ fn tower(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, own: &mut Rng) {
             podium(f, d, w, low, two([0xd2cdbf, 0xb9b4a6]), own);
             let top = low + (h - low) * 0.86;
             f.put(false, Shape::Box, [0.0, 0.0, low], [a, e], top - low, 5, glass, bars);
-            corners(f, [a, e], low, top + 0.6, 0.6, bars);
+            if second {
+                // Rounded corners towards the street.
+                let n = ((top - low) / 10.8).round().max(1.0);
+                for (y, turn) in [(e, 0.0), (-e, -FRAC_PI_2)] {
+                    for k in 0..n as i32 {
+                        f.prop(true, "centre_corner_glass", [a, y, low + k as f32 * (top - low) / n], turn, vec3(1.0, 1.0, (top - low) / n / 10.8), rgb(0xe4ebe8));
+                    }
+                }
+            } else {
+                corners(f, [a, e], low, top + 0.6, 0.6, bars);
+            }
             let turn = own.below(4) as f32 * FRAC_PI_2;
             let (x, y) = if turn.sin().abs() > 0.5 { (e, a) } else { (a, e) };
             f.prop(true, "centre_slope", [0.0, 0.0, top], turn, vec3(x / 10.0, y / 10.0, h * 0.022), shade_u(glass, 0.9));
@@ -308,7 +321,7 @@ fn tower(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, own: &mut Rng) {
         }
         // Deep blue or sea-green glass in three steps, with a screen of blades on top.
         6 => {
-            let glass = two([0x41658e, 0x3f7a78]);
+            let glass = two([0x4a6482, 0x47736f]);
             let pale = two([0xdfe5e8, 0xe6dfca]);
             podium(f, d, w, low, two([0xb4b8ba, 0xd4ccb8]), own);
             let (z1, z2) = if second { (low + (h - low) * 0.38, low + (h - low) * 0.7) } else { (low + (h - low) * 0.55, low + (h - low) * 0.82) };
@@ -316,7 +329,9 @@ fn tower(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, own: &mut Rng) {
                 f.put(false, Shape::Box, [0.0, 0.0, z0], [d * q, w * q], z - z0, 5, glass, pale);
                 f.put(false, Shape::Box, [0.0, 0.0, z - 0.6], [d * q + 0.35, w * q + 0.35], 1.8, PLAIN, pale, pale);
             }
+            deck(f, Shape::Box, 0.0, [d * 0.58, w * 0.58], h + 1.2);
             f.prop(true, "centre_crown", [0.0, 0.0, h + 1.2], 0.0, vec3(d * 0.058, w * 0.058, 1.2), pale);
+            units(f, [d * 0.3, 0.0], [0.5, w * 0.35], h + 1.3, 4, own);
             spike(f, [0.0, 0.0], h + 1.2, h * 0.14 + 6.0, pale);
         }
         // Brick with stone bands: two shoulders, a tall middle and a steep roof.
