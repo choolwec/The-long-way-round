@@ -911,7 +911,9 @@ impl Renderer {
                 p.set_pipeline(&self.pipes.sh_inst);
                 for i in &in_light {
                     for k in 0..3 {
-                        let near = layer == 0 && r < 160.0;
+                        let c = &self.chunks[*i];
+                        // A crown a street away throws the same shadow with a tenth of the triangles.
+                        let near = layer == 0 && r < 160.0 && gap(eye, c.lo + vec3(60.0, 60.0, 0.0), c.hi - vec3(60.0, 60.0, 0.0)) < 30.0 * self.quality.reach;
                         self.wood(&mut p, *i, k, !near as usize, &mut n);
                     }
                     self.props(&mut p, *i, if layer == 0 && r < 160.0 { NEAR } else { FAR }, layer == 0 && r < 200.0, &mut n);
@@ -919,7 +921,7 @@ impl Renderer {
                 if layer == 0 {
                     p.set_vertex_buffer(1, self.insts.buf.slice(..));
                     for (m, s, lod, range) in runs.iter().filter(|r| r.0 != Model::Pin as usize) {
-                        self.thing(&mut p, *m, *s, if r > 160.0 || *lod == FAR { FAR } else { NEAR }, range.clone(), &mut n);
+                        self.thing(&mut p, *m, *s, if r > 160.0 || *lod != CLOSE { FAR } else { NEAR }, range.clone(), &mut n);
                     }
                 }
             }

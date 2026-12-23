@@ -55,3 +55,16 @@ One long frame of 86 to 121 ms came in "street, no shadows" in both cities. Its 
 Vulkan stays first.
 
 Not measured yet: battery power, memory use, and speed after 30 minutes.
+
+## 23/12/2026, detailed models: first vehicles and trees
+
+`twenty-years-busy.lwr`, night, 5 s for each part. A second run of the same part can differ by about a tenth.
+
+| Part | No detailed models | With them | With them, and lighter shadows |
+|---|---|---|---|
+| street, night: frames a second | 75 | 58 | 71 |
+| street, night: median / 95th / worst, ms | 13.1 / 15.1 / 24.1 | 16.9 / 20.8 / 27.6 | 13.9 / 16.1 / 26.7 |
+| street, night: near shadow, ms | 2.7 | 5.4 | 3.0 |
+| high, night: frames a second | 56 | 55 | 53 |
+
+**Lighter shadows (kept).** Vehicles beyond 26 m and trees in blocks more than 30 m away now throw the shadow of their simplest shape. In a street picture of `two-years.lwr` this took the triangles from 3.3 to 2.4 million, with no difference to be seen.
