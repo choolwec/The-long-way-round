@@ -67,8 +67,9 @@ fn place(v: VIn, i: IIn) -> VOut {
 
 fn nz(p: vec2f, s: f32) -> vec4f { return textureSample(noise_tex, wrap, p / s); }
 
-// Roads, land and stone with their fine parts. What is small is only worked out near the camera.
-fn fine_ground(i: VOut, dist: f32) -> Surf {
+// Roads, land and stone with their fine parts. One read tells old from new and dusty from clean at any distance. The rest is
+// only worked out near the camera: patches and cracks to 120 m, single stones to 60 m. `far` leaves all of that out.
+fn fine_ground(i: VOut, to: vec3f, dist: f32, far: bool) -> Surf {
     var s: Surf;
     s.n = normalize(i.n);
     s.albedo = srgb(i.col.rgb);
@@ -77,88 +78,77 @@ fn fine_ground(i: VOut, dist: f32) -> Surf {
     s.glow = vec3f(0.0);
     let wet = G.ground.w;
     let p = i.p.xy;
-    let foot = foot_of(i.p);
-    let near = 1.0 - smoothstep(45.0, 120.0, dist);
-    let mid = 1.0 - smoothstep(180.0, 420.0, dist);
-    // Seen from far off this pattern is one even tone.
-    var a = vec4f(0.5);
-    if (i.mat == 3u) {
-        // Wide and turned, because grass covers so much ground that a small pattern would show.
-        if (foot < 20.0) { a = broad(vec2f(p.x * 0.92 + p.y * 0.39, p.y * 0.92 - p.x * 0.39), 57.0, foot); }
-    } else if (foot < 5.0) {
-        a = broad(p, 23.0, foot);
-    }
-    let b = nz(p, 97.0);
+    let foot = foot_of(dist, dot(to, s.n) / dist);
+    let lod = log2(foot);
+    let near = select(1.0 - smoothstep(55.0, 120.0, dist), 0.0, far);
+    let close = select(1.0 - smoothstep(28.0, 60.0, dist), 0.0, far);
+    if (i.mat == 3u) { return fine_land(i, s, foot, lod, near, close); }
+    let a = broad(p, 43.0, lod);
     switch (i.mat) {
         case 0u: {
-            // Tar: stones, cracks, older and newer stretches.
-            var k = 0.86 + (a.r - 0.5) * 0.20 + (b.g - 0.5) * 0.30;
-            if (mid > 0.0) {
-                k *= 1.0 - grit(p, 13.0, foot).g * 0.34 * mid;
-                if (near > 0.0) {
-                    let g = grit(p, 1.9, foot);
-                    k *= 1.0 + (g.r - 0.5) * 0.50 * near;
-                    k += smoothstep(0.78, 0.95, g.a) * 0.20 * near * step(0.5, a.b);
-                }
+            // Tar: older and newer stretches, dust, then cracks and stones.
+            var k = 0.86 + (a.a - 0.5) * 0.20 + (a.g - 0.5) * 0.30;
+            if (near > 0.0) { k *= 1.0 - grit(p, 13.0, lod).g * 0.34 * near; }
+            if (close > 0.0) {
+                let g = grit(p, 1.9, lod);
+                k *= 1.0 + (g.r - 0.5) * 0.50 * close;
+                k += smoothstep(0.78, 0.95, g.a) * 0.20 * close * step(0.5, a.b);
             }
-            let mended = nz(p, 41.0);
-            k *= 1.0 - smoothstep(0.66, 0.70, mended.b) * 0.13;
-            s.albedo *= k;
-            s.albedo = mix(s.albedo, vec3f(0.30, 0.20, 0.125), 0.16 * smoothstep(0.45, 0.85, b.r) * (1.0 - wet));
+            k *= 1.0 - smoothstep(0.66, 0.70, a.b) * 0.13;
+            s.albedo = mix(s.albedo * k, vec3f(0.30, 0.20, 0.125), 0.16 * smoothstep(0.45, 0.85, a.r) * (1.0 - wet));
             if (wet > 0.0) {
                 // Water stands in the hollows and mirrors the sky.
-                let pool = smoothstep(0.545, 0.60, mended.r * 0.62 + a.g * 0.38) * smoothstep(0.992, 0.999, s.n.z);
-                s.gloss = wet * mix(0.42 + 0.2 * b.r, 0.97, pool);
+                let pool = smoothstep(0.545, 0.60, a.r * 0.62 + a.g * 0.38) * smoothstep(0.992, 0.999, s.n.z);
+                s.gloss = wet * mix(0.42 + 0.2 * a.b, 0.97, pool);
                 s.metal = wet * mix(0.05, 0.20, pool);
                 s.albedo *= 1.0 - wet * mix(0.45, 0.66, pool);
                 if (near > 0.0) {
-                    let t = G.cam.w * 0.35;
-                    let r = (broad(p + vec2f(t, t * 0.6), 2.3, foot).rg + broad(p - vec2f(t * 0.7, t), 1.7, foot).gb - 1.0) * near;
-                    s.n = normalize(s.n + vec3f(r * mix(0.05, 0.03 + 0.06 * G.look.w, pool), 0.0));
+                    let r = (broad(p + G.cam.w * vec2f(0.35, 0.21), 2.1, lod).rg - 0.5) * near;
+                    s.n = normalize(s.n + vec3f(r * mix(0.07, 0.04 + 0.09 * G.look.w, pool), 0.0));
                 }
             }
         }
         case 1u: {
             // Paving: square slabs on pavements, small bricks on paved roads.
             let brick = i.col.r - i.col.b > 0.17;
-            var q = p * 1.25;
-            if (brick) { q = p * vec2f(4.4, 8.8); q.x += 0.5 * (floor(q.y) - 2.0 * floor(q.y * 0.5)); }
-            let g = abs(fract(q) - 0.5);
             let scale = select(vec2f(1.25), vec2f(4.4, 8.8), brick);
             let w = foot * scale;
-            let line = smoothstep(vec2f(0.5) - w * 1.2 - select(0.02, 0.05, brick), vec2f(0.5), g);
             let fade = 1.0 - smoothstep(0.15, 0.6, max(w.x, w.y));
-            let joint = max(line.x, line.y) * fade;
-            let one = hash21(floor(q)) - 0.5;
-            s.albedo *= (0.84 + a.g * 0.28 + (b.g - 0.5) * 0.2) * (1.0 + one * 0.20 * fade) * (1.0 - joint * 0.36);
-            if (near > 0.0) {
-                let d = grit(p, 2.3, foot);
-                s.albedo *= 1.0 + ((d.r - 0.5) * 0.28 - d.g * 0.25) * near;
+            s.albedo *= 0.80 + a.a * 0.28 + a.g * 0.12;
+            if (fade > 0.0) {
+                var q = p * scale;
+                if (brick) { q.x += 0.5 * (floor(q.y) - 2.0 * floor(q.y * 0.5)); }
+                let line = smoothstep(vec2f(0.5) - w * 1.2 - select(0.02, 0.05, brick), vec2f(0.5), abs(fract(q) - 0.5));
+                let joint = max(line.x, line.y) * fade;
+                s.albedo *= (1.0 + (hash21(floor(q)) - 0.5) * 0.20 * fade) * (1.0 - joint * 0.36);
                 // Weeds and dust in the joints.
                 s.albedo = mix(s.albedo, vec3f(0.085, 0.095, 0.04), joint * near * smoothstep(0.55, 0.75, a.b) * 0.5);
             }
-            s.albedo = mix(s.albedo, vec3f(0.36, 0.215, 0.125), 0.30 * smoothstep(0.50, 0.78, a.r * 0.5 + b.b * 0.5));
+            if (near > 0.0) {
+                let d = grit(p, 2.3, lod);
+                s.albedo *= 1.0 + ((d.r - 0.5) * 0.28 - d.g * 0.25) * near;
+            }
+            s.albedo = mix(s.albedo, vec3f(0.36, 0.215, 0.125), 0.30 * smoothstep(0.50, 0.78, a.r * 0.5 + a.b * 0.5));
             s.albedo *= 1.0 - wet * 0.35;
             s.gloss = wet * (0.25 + 0.5 * smoothstep(0.5, 0.6, a.b));
         }
         case 2u: {
             // Road paint, chipped where tyres cross it. It stays bright enough to read.
-            let g = grit(p, 2.6, foot);
-            let worn = smoothstep(0.26, 0.60, a.b * 0.55 + a.r * 0.45);
+            let worn = smoothstep(0.26, 0.60, a.b * 0.55 + a.a * 0.45);
             s.albedo *= mix(0.70, 0.96, worn);
-            let chip = smoothstep(0.60, 0.72, g.r * 0.45 + g.a * 0.2 + (1.0 - worn) * 0.35 + g.g * 0.3) * near;
-            s.albedo = mix(s.albedo, vec3f(0.075), chip * 0.75);
+            if (near > 0.0) {
+                let g = grit(p, 2.6, lod);
+                s.albedo = mix(s.albedo, vec3f(0.075), smoothstep(0.60, 0.72, g.r * 0.45 + g.a * 0.2 + (1.0 - worn) * 0.35 + g.g * 0.3) * near * 0.75);
+            }
             s.gloss = wet * 0.4;
         }
-        case 3u: { s = fine_land(i, s, a, b, foot, near, mid); }
         case 4u: {
             // Concrete: pour marks, streaks down upright faces, joints between kerbstones.
-            s.albedo *= 0.80 + a.r * 0.22 + b.g * 0.16;
-            let run = grit_run(vec2f(i.uv.x, i.p.z), foot);
-            let up = 1.0 - smoothstep(0.3, 0.7, abs(s.n.z));
-            s.albedo *= 1.0 - up * 0.35 * smoothstep(0.5, 0.85, run);
+            s.albedo *= 0.80 + a.a * 0.22 + a.g * 0.16;
             if (near > 0.0) {
-                let g = grit(p + i.p.zz, 2.1, foot);
+                let up = 1.0 - smoothstep(0.3, 0.7, abs(s.n.z));
+                if (up > 0.0) { s.albedo *= 1.0 - up * near * 0.35 * smoothstep(0.5, 0.85, textureSampleLevel(grit_tex, wrap, vec2f(i.uv.x / 11.0, i.p.z / 38.0), lod + 5.54).b); }
+                let g = grit(p + i.p.zz, 2.1, lod);
                 s.albedo *= 1.0 + ((g.r - 0.5) * 0.26 - g.g * 0.3) * near;
                 let j = abs(fract(i.uv.x) - 0.5);
                 s.albedo *= 1.0 - 0.35 * near * smoothstep(0.5 - 0.012 - foot, 0.5, j) * (1.0 - smoothstep(0.05, 0.2, foot));
@@ -168,11 +158,11 @@ fn fine_ground(i: VOut, dist: f32) -> Surf {
             s.gloss = wet * 0.2;
         }
         default: {
-            // Dirt: damp and dry, stones, the washboard of a dry season.
-            s.albedo *= 0.74 + a.r * 0.30 + (b.r - 0.5) * 0.35;
-            s.albedo = mix(s.albedo, s.albedo * vec3f(1.12, 0.92, 0.80), smoothstep(0.4, 0.7, b.b));
+            // Dirt: damp and dry, and stones.
+            s.albedo *= 0.74 + a.a * 0.30 + (a.r - 0.5) * 0.35;
+            s.albedo = mix(s.albedo, s.albedo * vec3f(1.12, 0.92, 0.80), smoothstep(0.4, 0.7, a.b));
             if (near > 0.0) {
-                let g = grit(p, 2.7, foot);
+                let g = grit(p, 2.7, lod);
                 s.albedo *= 1.0 + near * ((g.r - 0.5) * 0.36 + 0.45 * smoothstep(0.80, 0.95, g.a) * step(0.45, a.g) - g.g * 0.22);
             }
             let pool = smoothstep(0.55, 0.60, a.g * 0.6 + a.b * 0.4);
@@ -187,108 +177,106 @@ fn hills(p: vec2f) -> vec3f {
     let c = floor(p);
     let f = p - c;
     let t = f * f * (3.0 - 2.0 * f);
-    let k = vec2f(1.0, 0.0);
-    let o = hash21(c);
-    let x = hash21(c + k) - o;
-    let y = hash21(c + k.yx) - o;
-    let xy = hash21(c + 1.0) - o - x - y;
+    // The four corners at once.
+    let h = fract((fract(vec2f(c.x, c.x + 1.0) * 0.1531).xyxy + 3.31) * (fract(vec2f(c.y, c.y + 1.0) * 0.2137).xxyy + 7.17) * 51.73);
+    let o = h.x;
+    let x = h.y - o;
+    let y = h.z - o;
+    let xy = h.w - h.y - y;
     return vec3f(o + x * t.x + y * t.y + xy * t.x * t.y, 6.0 * f * (1.0 - f) * (vec2f(x, y) + xy * t.yx));
 }
-fn grit_run(q: vec2f, foot: f32) -> f32 { return textureSampleLevel(grit_tex, wrap, vec2f(q.x / 11.0, q.y / 38.0), log2(foot * 512.0 / 11.0)).b; }
-// Grass, soil, fields and the open ground of a town; alpha says how built up it is.
-fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid: f32) -> Surf {
+// Grass, soil, fields and the open ground of a town; alpha says how built up it is. One or two reads far off, four close by.
+fn fine_land(i: VOut, base: Surf, foot: f32, lod: f32, near: f32, close: f32) -> Surf {
     var s = base;
     let wet = G.ground.w;
     let p = i.p.xy;
     let town = i.col.a * step(i.col.a, 0.995);
-    // Turned and at another size, so that the pattern never lines up with itself.
-    let far = nz(vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8), 613.0);
+    let core = smoothstep(0.6, 0.85, town);
+    // Turned against each other and of very different size, so that neither shows that it repeats. From high up the wide one
+    // does the work of both, for the other would show there.
+    let high = saturate(foot * 0.25 - 0.2);
+    var far = vec4f(0.5);
+    if (core < 1.0 || high > 0.0) { far = broad(vec2f(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8), 613.0, lod); }
+    var a = far.arga * 0.3 + 0.36;
+    if (high < 1.0) { a = mix(broad(vec2f(p.x * 0.92 + p.y * 0.39, p.y * 0.92 - p.x * 0.39), 57.0, lod), a, high); }
     let red = srgb(vec3f(0.60, 0.405, 0.29));
-    let country = 1.0 - smoothstep(0.02, 0.25, town);
-    let verge = step(0.995, i.col.a);
-
-    s.albedo *= mix(vec3f(1.0), vec3f(0.92, 0.88, 1.0), verge);
-    // Greener and drier stretches.
-    let dry = far.g * 0.5 + b.r * 0.3 + a.b * 0.2;
-    s.albedo = mix(s.albedo * vec3f(0.50, 0.68, 0.55), s.albedo * vec3f(1.06, 0.92, 0.94), smoothstep(0.32, 0.66, dry));
-
-    s.albedo = mix(vec3f(dot(s.albedo, vec3f(0.35, 0.50, 0.15))) * vec3f(1.05, 1.0, 0.8), s.albedo, 0.84);
-
-    // Fields: each its own shade, in rows, with a rough strip around it.
-    let crop = smoothstep(0.55, 0.95, i.uv.x / 8.0) * (1.0 - verge);
-    if (crop > 0.0) {
-        let q = vec2f(p.x * 0.93937 - p.y * 0.34290, p.x * 0.34290 + p.y * 0.93937);
-        let c = q / vec2f(210.0, 130.0);
-        let id = floor(c);
-        let h = hash21(id + 0.5);
-        let e = (0.5 - abs(fract(c) - 0.5)) * vec2f(210.0, 130.0);
-        let rim = min(e.x, e.y) + (a.r - 0.5) * 5.0;
-        let ran = select(q.x, q.y, h > 0.5);
-        let rows = sin(ran * 3.9 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.12, 0.45, foot));
-        let passes = smoothstep(0.42, 0.5, abs(fract(ran / 14.0) - 0.5)) * (1.0 - smoothstep(1.5, 5.0, foot));
-        let field = s.albedo * (0.80 + 0.36 * fract(h * 7.0)) * (1.0 + 0.24 * rows - 0.10 * passes);
-        s.albedo = mix(s.albedo, field, crop * smoothstep(2.0, 4.0, rim));
-        s.albedo = mix(s.albedo, s.albedo * vec3f(0.62, 0.74, 0.55), crop * (1.0 - smoothstep(1.5, 5.0, rim)) * 0.8);
-    }
-
-    // Red earth shows where the grass is thin.
-    let thin = b.b * 0.42 + a.r * 0.26 + far.b * 0.32 + town * 0.20;
-    var bare = smoothstep(0.52, 0.76, thin + (mid * (a.g - 0.5)) * 0.12) * (0.45 + 0.55 * smoothstep(2.5, 8.0, i.p.z));
-    var tuft = 0.5;
+    var tuft = 0.5 + (a.a - 0.5) * 0.55 + (a.g - 0.5) * 0.25;
     var grain = 0.5;
-    if (mid > 0.0) {
+    if (near > 0.0) {
         // Clumps as wide as a stride, then stalks between them.
-        let g = grit(vec2f(p.x * 0.6 - p.y * 0.8, p.x * 0.8 + p.y * 0.6), 41.0, foot);
-        let clump = smoothstep(0.10, 0.90, g.a * 0.42 + (g.r - 0.5) * 0.5 + a.b * 0.62 - 0.05);
-        tuft = mix(0.5, clump, mid);
-        bare = clamp(bare + (0.5 - clump) * 1.3 * mid * bare, 0.0, 1.0);
-        if (near > 0.0) {
-            let f = grit(vec2f(p.y, -p.x), 3.4, foot);
-            tuft = mix(tuft, tuft * 0.6 + clamp(f.a * 0.6 + (f.b - 0.5) * 0.7 + 0.2, 0.0, 1.0) * 0.4, near);
-            grain = mix(0.5, f.r, near);
+        let g = grit(vec2f(p.x * 0.6 - p.y * 0.8, p.x * 0.8 + p.y * 0.6), 31.0, lod);
+        tuft = mix(tuft, smoothstep(0.10, 0.90, g.a * 0.42 + (g.r - 0.5) * 0.5 + a.b * 0.62 - 0.05), near);
+        if (close > 0.0) {
+            let f = grit(vec2f(p.y, -p.x), 3.4, lod);
+            tuft = mix(tuft, tuft * 0.6 + saturate(f.a * 0.6 + (f.b - 0.5) * 0.7 + 0.2) * 0.4, close);
+            grain = mix(0.5, f.r, close);
         }
     }
-    // Footpaths follow a level line of a slow pattern: they wind, part and never repeat.
-    var path = 0.0;
-    if (town < 0.7 && foot < 3.0) {
-        let one = hills(p / 118.0);
-        let two = hills(p.yx / 47.0 + 7.3);
-        let m = one.x + 0.45 * two.x;
-        // Metres to the line: how far off it is, by how fast the pattern climbs here.
-        let climb = clamp(length(one.yz / 118.0 + two.zy * 0.45 / 47.0), 0.0045, 0.05);
-        let off = min(abs(m - 0.52), abs(m - 0.88)) / climb + (a.r - 0.5) * 1.6;
-        path = (1.0 - smoothstep(0.45, 0.95 + foot, off + (tuft - 0.5) * 0.5)) * (1.0 - smoothstep(1.2, 3.0, foot)) * (1.0 - verge) * step(1.2, i.p.z);
+    if (core < 1.0) {
+        // The strip beside a road is a little bluer, and stretches of land are greener or drier.
+        let verge = i.col.a >= 0.995;
+        s.albedo *= select(vec3f(1.0), vec3f(0.92, 0.88, 1.0), verge) * mix(vec3f(0.50, 0.667, 0.616), vec3f(1.06, 0.90, 1.05), smoothstep(0.32, 0.66, far.g * 0.5 + a.r * 0.3 + a.b * 0.2));
+        // Red earth shows where the grass is thin.
+        var bare = smoothstep(0.52, 0.76, a.b * 0.42 + a.a * 0.26 + far.b * 0.32 + town * 0.20) * (0.45 + 0.55 * saturate(i.p.z * 0.18 - 0.45));
+        bare = saturate(bare + (0.5 - tuft) * 1.3 * near * bare);
+        // Fields: each its own shade, in rows, with a rough strip around it.
+        if (i.uv.x > 4.4 && !verge) {
+            let crop = smoothstep(4.4, 7.6, i.uv.x);
+            let q = vec2f(p.x * 0.93937 - p.y * 0.34290, p.x * 0.34290 + p.y * 0.93937);
+            let c = q / vec2f(210.0, 130.0);
+            let h = hash21(floor(c) + 0.5);
+            let e = (0.5 - abs(fract(c) - 0.5)) * vec2f(210.0, 130.0);
+            let rim = min(e.x, e.y) + (a.a - 0.5) * 5.0;
+            var k = 0.80 + 0.36 * fract(h * 7.0);
+            if (foot < 0.45) { k *= 1.0 + 0.24 * sin(select(q.x, q.y, h > 0.5) * 3.9 + (a.g - 0.5) * 1.5) * (1.0 - smoothstep(0.12, 0.45, foot)); }
+            s.albedo *= mix(1.0, k, crop * smoothstep(2.0, 4.0, rim));
+            s.albedo *= 1.0 - vec3f(0.30, 0.21, 0.36) * crop * (1.0 - smoothstep(1.5, 5.0, rim));
+        }
+        s.albedo = mix(s.albedo, red * (0.80 + 0.3 * a.g), bare * 0.52);
+        s.albedo *= (0.60 + tuft * 0.62 * (1.0 - bare * 0.65) + 0.20 * bare + a.g * 0.22 + (grain - 0.5) * 0.75) * (1.0 + vec3f(0.14, 0.06, 0.0) * smoothstep(0.55, 0.95, tuft));
+        // Footpaths: two sets of lines far apart, bent by a slow pattern so that they wind, meet and never close to a ring.
+        if (town < 0.7 && foot < 1.6 && i.p.z > 1.2 && !verge) {
+            let bend = hills(p / 105.0 + 7.3) * vec3f(72.0, 0.69, 0.69);
+            let along = vec2f(p.x * 0.83 + p.y * 0.56, p.y * 0.91 - p.x * 0.41) + vec2f(bend.x, -bend.x) + (far.a - 0.5) * 60.0;
+            let gone = abs(fract(along / vec2f(290.0, 430.0)) - 0.5) * vec2f(290.0, 430.0);
+            // How fast each set climbs here turns that into metres.
+            let off = min(gone.x / length(vec2f(0.83, 0.56) + bend.yz), gone.y / length(vec2f(-0.41, 0.91) - bend.yz)) + (a.a - 0.5) * 1.2;
+            let path = (1.0 - smoothstep(0.45, 0.95 + foot, off + (tuft - 0.5) * 0.5)) * (1.0 - smoothstep(0.7, 1.6, foot));
+            s.albedo = mix(s.albedo, red * (1.10 + 0.35 * (grain - 0.5)), path * 0.85);
+        }
+        // Rock on steep banks.
+        if (s.n.z < 0.90 && town < 0.25) {
+            let strata = broad(vec2f((p.x + p.y) * 0.3, i.p.z * 3.0 + a.a * 2.0), 29.0, lod + 1.1).g;
+            s.albedo = mix(s.albedo, vec3f(0.27, 0.18, 0.12) * (0.55 + 0.9 * strata), smoothstep(0.90, 0.80, s.n.z) * (1.0 - smoothstep(0.02, 0.25, town)) * 0.75);
+        }
     }
-    s.albedo = mix(s.albedo, red * (0.80 + 0.3 * a.g), bare * 0.52);
-    s.albedo *= 0.60 + tuft * 0.62 * (1.0 - bare * 0.65) + 0.20 * bare + a.r * 0.22 + (grain - 0.5) * 0.75;
-    s.albedo = mix(s.albedo, s.albedo * vec3f(1.28, 1.12, 1.0), smoothstep(0.55, 0.95, tuft) * 0.5);
-    s.albedo = mix(s.albedo, red * (1.10 + 0.35 * (grain - 0.5)), path * 0.85);
-
-    // The middle of a town is paved, but soil and weeds come through.
-    let core = smoothstep(0.6, 0.85, town);
     if (core > 0.0) {
-        let k = b.r * 0.55 + a.g * 0.33 + (tuft - 0.5) * 0.22 * mid;
+        // The middle of a town is paved, but soil and weeds come through.
+        let k = a.r * 0.47 + a.g * 0.27 + a.a * 0.14 + (tuft - 0.5) * 0.22 * near;
         let paved = smoothstep(0.345, 0.385, k);
-        let soil = 1.0 - smoothstep(0.0, 0.055, abs(k - 0.345));
-        let slab = abs(fract(p * 0.2) - 0.5);
-        let sw = foot * 0.2;
-        let seam = max(smoothstep(0.49 - sw, 0.5, slab.x), smoothstep(0.49 - sw, 0.5, slab.y)) * (1.0 - smoothstep(0.1, 0.4, sw));
-        var stone = srgb(vec3f(0.49, 0.475, 0.45)) * (0.80 + a.r * 0.34) * (1.0 + (hash21(floor(p * 0.2)) - 0.5) * 0.14) * (1.0 - seam * 0.35) * (1.0 + (grain - 0.5) * 0.4);
-        stone = mix(stone, srgb(vec3f(0.30, 0.34, 0.20)), seam * smoothstep(0.5, 0.75, a.b) * mid * 0.6);
-        stone = mix(stone, red * 0.95, 0.24 * smoothstep(0.5, 0.75, a.b * 0.5 + b.g * 0.5));
-        let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * vec3f(0.78, 0.80, 0.88) * (0.8 + 0.4 * grain), clamp(soil * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5, 0.0, 1.0));
-        s.albedo = mix(s.albedo, mix(weeds, stone, paved), core * 0.94);
+        let seen = 1.0 - smoothstep(0.5, 2.0, foot);
+        var stone = srgb(vec3f(0.49, 0.475, 0.45)) * (0.80 + a.a * 0.34) * (1.0 + (grain - 0.5) * 0.4);
+        if (seen > 0.0) {
+            let slab = abs(fract(p * 0.2) - 0.5);
+            let seam = saturate(1.0 - (0.5 - max(slab.x, slab.y)) * 5.0 / (0.05 + foot)) * seen;
+            stone *= (1.0 + (hash21(floor(p * 0.2)) - 0.5) * 0.14 * seen) * (1.0 - seam * 0.35);
+            stone = mix(stone, srgb(vec3f(0.30, 0.34, 0.20)), seam * smoothstep(0.5, 0.75, a.b) * near * 0.6);
+        }
+        stone = mix(stone, red * 0.95, 0.24 * smoothstep(0.5, 0.75, a.b * 0.5 + a.g * 0.5));
+        if (paved < 1.0) {
+            let soil = saturate(1.0 - abs(k - 0.345) * 18.0) * 0.8 + smoothstep(0.55, 0.75, a.b) * 0.5;
+            let weeds = mix(srgb(vec3f(0.40, 0.44, 0.22)) * (0.55 + 0.75 * tuft + (grain - 0.5) * 0.4), red * vec3f(0.78, 0.80, 0.88) * (0.8 + 0.4 * grain), saturate(soil));
+            stone = mix(weeds, stone, paved);
+        }
+        s.albedo = mix(s.albedo, stone, core * 0.94);
         s.gloss = wet * 0.7 * core * paved * smoothstep(0.52, 0.60, a.b * 0.6 + a.g * 0.4);
     }
-    // Rock on steep banks, wet sand at the water's edge.
-    let steep = smoothstep(0.90, 0.80, s.n.z) * country;
-    if (steep > 0.0) {
-        let strata = broad(vec2f((p.x + p.y) * 0.3, i.p.z * 3.0 + a.r * 2.0), 29.0, foot * 2.2).g;
-        s.albedo = mix(s.albedo, vec3f(0.27, 0.18, 0.12) * (0.55 + 0.9 * strata), steep * 0.75);
+    // Wet sand at the water's edge.
+    if (i.p.z < 1.0) {
+        let shore = 1.0 - smoothstep(0.05, 0.75, i.p.z + (a.a - 0.5) * 0.5);
+        s.albedo *= 1.0 - 0.45 * shore;
+        s.gloss = max(s.gloss, shore * 0.35);
     }
-    let shore = 1.0 - smoothstep(0.05, 0.75, i.p.z + (a.r - 0.5) * 0.5);
-    s.albedo *= 1.0 - 0.45 * shore;
-    s.gloss = max(s.gloss, shore * 0.35);
     s.albedo *= 1.0 - wet * 0.3;
     if (G.misc.y > 0.0) {
         let z = textureSampleLevel(zone_tex, clampy, p / 6000.0 + 0.5, 0.0);
@@ -296,8 +284,21 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
     }
     return s;
 }
+// Stone, concrete and paving on props and models: one read, for these are small.
+fn fine_thing(i: VOut, dist: f32) -> Surf {
+    var s: Surf;
+    s.n = normalize(i.n);
+    let a = broad(i.p.xy + i.p.zz * 0.7, 9.0, log2(dist * G.fine.y));
+    let wet = G.ground.w;
+    s.albedo = srgb(i.col.rgb) * (0.80 + a.r * 0.36) * (1.0 - wet * 0.3);
+    s.gloss = wet * 0.25;
+    s.metal = 0.0;
+    s.glow = vec3f(0.0);
+    return s;
+}
 
-@fragment fn fs(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+// Everything else, and the ground without its fine parts.
+fn plain_ground(i: VOut, dist: f32) -> Surf {
     var s: Surf;
     s.n = normalize(i.n);
     s.albedo = srgb(i.col.rgb);
@@ -306,19 +307,16 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
     s.glow = vec3f(0.0);
     let night = G.sun_col.w;
     let wet = G.ground.w;
-    let dist = distance(i.p, G.cam.xyz);
     // Paint, metal, glass and lamps need no patterns.
     var a = vec4f(0.0);
     var b = vec4f(0.0);
     var fine = 0.0;
-    let ground = G.fine.x > 0.5 && i.mat <= 5u;
-    if (!ground && (i.mat <= 5u || i.mat == 18u)) {
-        a = nz(i.p.xy, 9.0);
+    if (i.mat <= 5u || i.mat == 18u) { a = nz(i.p.xy, 9.0); }
+    if (i.mat <= 5u) {
         b = nz(i.p.xy, 97.0);
         fine = nz(i.p.xy, 1.7).r;
     }
     let close = 1.0 - smoothstep(40.0, 160.0, dist);
-    if (ground) { s = fine_ground(i, dist); } else {
     switch (i.mat) {
         case 0u: { // asphalt
             var k = 0.82 + a.r * 0.26 + (b.g - 0.5) * 0.28;
@@ -415,11 +413,39 @@ fn fine_land(i: VOut, base: Surf, a: vec4f, b: vec4f, foot: f32, near: f32, mid:
         }
         default: {}
     }
+    return s;
+}
+// Overlays read best on a paler, greyer city.
+fn paled(c: vec3f) -> vec3f { return mix(c, vec3f(dot(c, vec3f(0.3, 0.55, 0.15)) * 0.6 + 0.06), G.misc.x * 0.7); }
+// What is built into the map: `fs` near the camera and without fine parts, `fs_far` for pieces of the map far away.
+@fragment fn fs(i: VOut) -> @location(0) vec4f {
+    let to = i.p - G.cam.xyz;
+    let dist = length(to);
+    var s: Surf;
+    if (G.fine.x < 0.5) {
+        s = plain_ground(i, dist);
+        if (G.misc.x > 0.0 && i.mat != 9u) { s.albedo = paled(s.albedo); }
+        return vec4f(light(i.p, s), 1.0);
     }
-    if (G.misc.x > 0.0 && i.mat != 9u) {
-        // Overlays read best on a paler, greyer city.
-        let g = dot(s.albedo, vec3f(0.3, 0.55, 0.15));
-        s.albedo = mix(s.albedo, vec3f(g * 0.6 + 0.06), G.misc.x * 0.7);
-    }
-    return vec4f(light(i.p, s), 1.0);
+    if (i.mat <= 5u) { s = fine_ground(i, to, dist, false); } else { s = plain_ground(i, dist); }
+    if (G.misc.x > 0.0 && i.mat != 9u) { s.albedo = paled(s.albedo); }
+    return vec4f(light_fine(to, dist, s), 1.0);
+}
+@fragment fn fs_far(i: VOut) -> @location(0) vec4f {
+    let to = i.p - G.cam.xyz;
+    let dist = length(to);
+    var s: Surf;
+    if (i.mat <= 5u) { s = fine_ground(i, to, dist, true); } else { s = plain_ground(i, dist); }
+    if (G.misc.x > 0.0 && i.mat != 9u) { s.albedo = paled(s.albedo); }
+    return vec4f(light_fine(to, dist, s), 1.0);
+}
+// Vehicles, people, trees and props.
+@fragment fn fs_thing(i: VOut) -> @location(0) vec4f {
+    let to = i.p - G.cam.xyz;
+    let dist = length(to);
+    var s: Surf;
+    if (G.fine.x > 0.5 && i.mat <= 5u) { s = fine_thing(i, dist); } else { s = plain_ground(i, dist); }
+    if (G.misc.x > 0.0 && i.mat != 9u) { s.albedo = paled(s.albedo); }
+    if (G.fine.x < 0.5) { return vec4f(light(i.p, s), 1.0); }
+    return vec4f(light_fine(to, dist, s), 1.0);
 }
