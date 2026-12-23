@@ -11,7 +11,7 @@ SHOTS = {
  # Up from the roundabout until the whole city is there
  '04-rise': dict(city=B, until=7.0, before=['sky:6.3,0', 'hours:6.3,6.7'], film=['ease:0', 'fly:5.5;1085,592,1.2,80,5,11,50;1055,592,2,86,10,42,50;965,565,0,92,15,170,48;700,330,0,103,17,520,45;430,60,0,110,16,960,43;390,20,0,113,16,1060,43']),
  # Before dawn: one pale car on an empty road, headlights on. Mulenga's first letter is read over it.
- '05-early': dict(city=B, until=4.98, before=['sky:4.9,0', 'hours:4.9,5.25'], film=['ease:1', 'ride:@2696,616;8;0,1,1.2,52,3,7.5,46;0,2.5,1.8,24,5,13,45;0,11,4.5,7,9,38,39']),
+ '05-early': dict(city=B, until=4.73, before=['sky:4.9,0', 'hours:4.9,5.25'], film=['ease:1', 'lead:2.5', 'dress:@2750,606;13067031784233615706;4.1624', 'ride:@2750,606;8;0,1,1.2,52,3,7.5,46;0,2.5,1.8,24,5,13,45;0,11,4.5,7,9,38,39']),
  # Wide: junctions laid out below like a plan. "The engineer? That's you."
  '06-engineer': dict(city=B, until=8, before=['sky:7.2,0'], film=['ease:0', 'fly:4;108,-411,0,-2,22,310,45;108,-411,0,30,60,460,45']),
  # A bridge is drawn over the river
@@ -44,7 +44,7 @@ SHOTS = {
  # First light at the same kind of crossroads: it is torn up and rebuilt as a roundabout. Hopeful.
  '26-again': dict(city=B, ui=1, until=7.6, before=['sky:6.6,0', 'key:1', 'view:628,592,0,66,42,180,45,0,0,0,4,-1.2,-7', 'key:J', 'press:Roundabouts', 'press:Turbo roundabout', 'wait:3'], film=['hold:0.4', 'aim:604,598,0.95', 'hold:0.1', 'tap', 'hold:0.15', 'key:Escape', 'hide:1', 'pace:2', 'hold:4.85']),
  # The payoff. The same pale car as in 05, in golden morning light, road open ahead. The biggest moment.
- '27-open': dict(city=B, until=4.98, before=['sky:6.05,0', 'hours:6.05,6.5'], film=['ease:0', 'ride:@2696,616;8;0,0,1.1,125,2,8.5,44;0,0.5,1.2,78,3,9.5,45;0,3,1.8,24,5,15,44;0,11,3.8,8,8,33,40;0,17,5.5,4,9,44,37']),
+ '27-open': dict(city=B, until=4.73, before=['sky:6.05,0', 'hours:6.05,6.5'], film=['ease:0', 'lead:2.5', 'dress:@2750,606;13067031784233615706;4.1624', 'ride:@2750,606;8;0,0,2.6,125,1,9,44;0,0.5,2.7,78,1.5,10,45;0,3,3.2,24,3,15,44;0,11,4.4,8,7,33,40;0,17,5.5,4,9,44,37']),
  '28-flow': dict(city=T, until=7.5, before=['sky:6.4,0'], film=['ease:0', 'fly:3.5;1080,594,1,274,8,48,40;1071.5,594,1,271,9,48,40']),
  '29-circle': dict(city=B, until=17, before=['sky:17.75,0'], film=['ease:0', 'fly:3.5;1006,592,0,87,14.5,79,45;1004,592,0,68,12.5,70,45']),
  '30-bridge': dict(city=B, until=16, before=['sky:17.8,0'], film=['ease:0', 'fly:3.5;-350,600,5,113,12,120,42;-382,602,5,103,9.5,120,42']),

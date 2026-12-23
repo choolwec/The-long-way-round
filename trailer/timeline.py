@@ -6,8 +6,8 @@ END = 126.5
 CUTS = [('01-click', 0, 0), ('02-bumper', 3.5, 0), ('03-names', 4.5, 0), ('04-rise', 6, 0), ('05-early', 7.5, 0), ('08-roundabout', 10, 0), ('BLACK', 10.86, 0),
         ('TITLE', 11, 0), ('07-bridge', 13, 0), ('06-engineer', 14.5, 0), ('09-interchange', 15.5, 0), ('10-roads', 16.25, 0), ('11-junctions', 17.25, 0),
         ('12-lanes', 18.25, 0), ('13-light', 18.75, 0), ('14-turn', 19.25, 0), ('15-lost', 19.75, 0), ('16-jam', 21, 0), ('17-inside', 22, 0),
-        ('18-still', 24.5, 0), ('19-works', 25.5, 0), ('20-river', 26.25, 0), ('21-mayor', 27, 0), ('22-cup', 28, 0), ('23-quick', 29.5, 0), ('24-quick', 29.75, 0),
-        ('25-night', 30, 0), ('26-again', 34.5, 0), ('27-open', 36.5, 0), ('28-flow', 39, 0), ('29-circle', 39.75, 0), ('30-bridge', 40.5, 0),
+        ('18-still', 24.5, 0), ('19-works', 25.5, .5), ('20-river', 26.25, 0), ('21-mayor', 27, 0), ('22-cup', 28, 0), ('23-quick', 29.5, 0), ('24-quick', 29.75, 0),
+        ('25-night', 30, 0), ('26-again', 34.5, 0), ('27-open', 36.5, 0), ('28-flow', 39, .4), ('29-circle', 39.75, .3), ('30-bridge', 40.5, .5),
         ('31-home', 41.25, 0), ('32-name', 45.5, 0), ('PS', 47.5, 0)]
 # Who speaks, name of the recording, time, words. N is the narrator, M is Mulenga Zulu.
 N, M = 'N', 'M'

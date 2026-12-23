@@ -1,5 +1,7 @@
 //! The film camera: `play` with these added, so that every picture is kept.
 //! `rec:name,fps` `cut` `pace:n` (city speed) `ease:0|1` `fly:secs;x,y,z,yaw,pitch,dist,fov;…` `ride:n;secs;…` (the same, from vehicle n, or `@x,y` for the nearest)
+//! `dress:@x,y;seed;length` (draws the vehicle nearest to a place as the car with that seed and length; nothing in the city changes) `seed:x,y` (those two numbers for a vehicle)
+//! `lead:secs` (the next flight begins this long before the first picture, so that everything is already moving in it)
 //! `hours:from,to` (over the next flight) `glide:x,y,secs` (the pointer) `hold:secs` `lens:fov` `find:x,y,radius` (vehicles near) `view:x,y,z,yaw,pitch,dist,fov` (one view, held; seven more numbers move it, each second) `aim:x,y,secs` or `aim:@x,y,secs` (the pointer goes to a place or a vehicle) `tap` `until:hour` (the city lives on, unseen)
 //! Plays the game from a script, without a window, and takes pictures. Each argument is one command:
 //! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
@@ -32,8 +34,28 @@ struct Rig {
     back: Option<Buffer>,
     drift: Option<([f32; 7], [f32; 7])>,
     quiet: bool,
+    dress: Option<(lwr_core::VehId, u64, f32)>,
+    lead: f32,
+    /// Painted, but not kept.
+    warm: bool,
+    warmed: bool,
 }
 impl Rig {
+    /// One vehicle is drawn as another car. Only the picture changes.
+    fn dressed(&self) {
+        let Some((id, seed, len)) = self.dress else { return };
+        let mut held = self.app.shared.snap.lock().unwrap();
+        let mut pairs = held.pairs.clone();
+        for p in pairs.iter_mut().filter(|p| p.1.id == id) {
+            (p.1.class, p.1.seed, p.1.len) = (lwr_core::VehClass::Car, seed, len);
+        }
+        *held = std::sync::Arc::new(lwr_app::worker::Snap { pairs, at: held.at, gap: held.gap });
+    }
+    /// The vehicle nearest to a place.
+    fn nearest(&self, at: glam::Vec2) -> Option<lwr_render::scene::Pose> {
+        let snap = self.app.shared.snap.lock().unwrap().clone();
+        snap.pairs.iter().map(|p| p.1).min_by(|a, b| a.pos.truncate().distance(at).total_cmp(&b.pos.truncate().distance(at)))
+    }
     /// The city moves on by one picture.
     fn city(&mut self) {
         if !lwr_app::clock::filming() {
@@ -67,6 +89,8 @@ impl Rig {
                 shared.show(g, Some(&before), gap.max(self.dt as f32));
             }
         }
+        drop(guard);
+        self.dressed();
     }
     fn keep(&mut self) {
         use std::io::Write;
@@ -116,7 +140,7 @@ impl Rig {
         for c in &full.shapes {
             gather(&c.shape, c.clip_rect, &mut self.texts);
         }
-        if self.rec.is_some() {
+        if self.rec.is_some() || self.warm {
             if let Some(p) = self.mouse.filter(|_| !self.app.hidden).map(|p| self.points(p)) {
                 // The pointer, drawn by hand.
                 let q = |x: f32, y: f32| pos2(p.x + x * 1.35, p.y + y * 1.35);
@@ -129,8 +153,19 @@ impl Rig {
                 full.shapes.push(egui::epaint::ClippedShape { transform_after_tessellation: Default::default(), clip_rect: clip, shape: egui::Shape::closed_line(arrow, egui::Stroke::new(1.3, egui::Color32::BLACK)) });
             }
             let v = self.tex.create_view(&Default::default());
+            if self.rec.as_ref().is_some_and(|c| c.1 == 0) && !self.warmed {
+                // The first picture is painted over and over until its edges are smooth.
+                let copy = full.shapes.clone();
+                for _ in 0..12 {
+                    self.paint.paint(&v, self.size, &self.app, &self.ctx, &mut full);
+                    full.shapes = copy.clone();
+                    full.textures_delta = Default::default();
+                }
+            }
             self.paint.paint(&v, self.size, &self.app, &self.ctx, &mut full);
-            self.keep();
+            if !self.warm {
+                self.keep();
+            }
             return;
         }
         match shot {
@@ -212,7 +247,7 @@ fn main() {
     app.set.tutorial_done = std::env::var("TUTOR").is_err();
     let mut paint = Painter::new(dev, queue, fmt);
     paint.city.quality.scale = std::env::var("SCALE").map_or(1.0, |s| s.parse().unwrap());
-    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE, dt: 1.0 / 30.0, rec: None, pace: 1.0, behind: 0.0, ease: true, hours: None, mouse: None, back: None, drift: None, quiet: true };
+    let mut r = Rig { app, ctx: Default::default(), paint, size, tex, time: 0.0, events: vec![], texts: vec![], mods: Modifiers::NONE, dt: 1.0 / 30.0, rec: None, pace: 1.0, behind: 0.0, ease: true, hours: None, mouse: None, back: None, drift: None, quiet: true, dress: None, lead: 0.0, warm: false, warmed: false };
     for a in args {
         if a == "stdin" {
             for l in std::io::stdin().lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()) {
@@ -351,6 +386,22 @@ fn run(r: &mut Rig, a: &str) {
                     r.frame(None);
                 }
             }
+            "lead" => r.lead = n[0],
+            "seed" => match r.nearest(glam::vec2(n[0], n[1])) {
+                Some(p) => println!("seed {}, length {}, {:?} {} at {:.0} {:.0}", p.seed, p.len, p.class, lwr_people::names::COLOURS[lwr_people::names::colour(p.class, p.seed)].0, p.pos.x, p.pos.y),
+                None => println!("NO VEHICLE"),
+            },
+            "dress" => {
+                // The app looks at the city afresh after a jump in time, so let it do that first, unseen and with the city still.
+                let (rec, speed) = (r.rec.take(), std::mem::replace(&mut r.pace, 0.0));
+                (0..2).for_each(|_| r.frame(None));
+                (r.rec, r.pace) = (rec, speed);
+                let v: Vec<&str> = x.trim_start_matches('@').split(';').collect();
+                let (a, b) = v[0].split_once(',').unwrap();
+                let who = r.nearest(glam::vec2(a.parse().unwrap(), b.parse().unwrap())).expect("a vehicle");
+                r.dress = Some((who.id, v[1].parse().unwrap(), v[2].parse().unwrap()));
+                r.dressed();
+            }
             "find" => {
                 let at = glam::vec2(n[0], n[1]);
                 let snap = r.app.shared.snap.lock().unwrap().clone();
@@ -387,8 +438,19 @@ fn run(r: &mut Rig, a: &str) {
                 lwr_app::clock::hold(true);
                 let mut near: Option<(glam::Vec3, f32)> = None;
                 let from = r.hours.take();
-                for i in 0..count {
-                    let t = i as f32 / (count - 1).max(1) as f32;
+                let lead = (std::mem::take(&mut r.lead) as f64 / r.dt).round() as u32;
+                let mut rec = None;
+                r.warmed = lead > 0;
+                for i in 0..lead + count {
+                    if lead > 0 && i == 0 {
+                        rec = r.rec.take();
+                    }
+                    if lead > 0 && i == lead {
+                        r.rec = rec.take();
+                    }
+                    // The last moments before the first picture are painted too, for smooth edges.
+                    r.warm = i < lead && i + 16 >= lead;
+                    let t = i.saturating_sub(lead) as f32 / (count - 1).max(1) as f32;
                     let e = if r.ease { t * t * (3.0 - 2.0 * t) } else { t };
                     let mut k = spline(&keys, e);
                     if let Some(id) = who {

@@ -30,7 +30,7 @@ GLOW = {'05-early': .3, '22-cup': .34, '23-quick': .4, '24-quick': .34, '25-nigh
 FAST = {n: 1.7 for n in ('12-lanes', '13-light', '14-turn', '16-jam', '18-still', '19-works', '20-river', '28-flow', '29-circle', '30-bridge')}   # how much faster these shots begin; they settle in .4 s
 KICK = {'07-bridge': .03, '08-roundabout': .03, '09-interchange': .03, '10-roads': .03, '11-junctions': .03, '12-lanes': .07, '13-light': .07, '14-turn': .07, '18-still': .05, '19-works': .05, '21-mayor': .03, '22-cup': .05, '23-quick': .12, '24-quick': .12, '27-open': .05, '28-flow': .04, '29-circle': .04}
 FLASH = {'23-quick': ((255, 70, 40), .5, .1), '24-quick': ((255, 90, 50), .5, .1), '27-open': ((255, 214, 150), .5, .3), '16-jam': ((255, 240, 220), .3, .08)}     # colour, strength, seconds
-WHIP = {('19-works', '20-river')}; DIVE = {('15-lost', '16-jam')}     # a swing to the side, and a fall into the picture
+WHIP = set(); DIVE = {('15-lost', '16-jam')}     # a swing to the side, and a fall into the picture
 IN = {'01-click': .3, '26-again': .5}; OUT = {'32-name': .7}          # from black, to black
 # The pointer picks a car 1.05 s into 01-click, and the person's panel opens at the right.
 OPEN, TOP, ROW = 1.3, (.474, .092, .526), (.683, .56, .31)            # when; then left, top and width of the picture seen, as parts of the whole
