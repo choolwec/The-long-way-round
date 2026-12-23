@@ -1,7 +1,34 @@
 //! Landmarks, one shape for each kind of site.
 use super::*;
 
+/// The size a detailed landmark was made for (half depth, half width), its paved ground, and its parts: file, place from the middle, turned about.
+/// Large ones are in several parts, so that each gets the detail for its own distance and none disappears while part of it is in view.
+type Made = ([f32; 2], u32, &'static [(&'static str, f32, f32, bool)]);
+fn made(kind: SiteKind) -> Made {
+    match kind {
+        SiteKind::Stadium => ([37.0, 37.0], 0x9a948a, &[("landmark_stadium", 18.5, 18.5, false), ("landmark_stadium", -18.5, -18.5, true), ("landmark_stadium_b", 18.5, -18.5, false), ("landmark_stadium_b", -18.5, 18.5, true), ("landmark_stadium_gate", 37.6, 0.0, false), ("landmark_stadium_board", 0.0, 34.4, false)]),
+        SiteKind::Hospital => ([20.0, 28.0], 0xa09a90, &[("landmark_hospital", 0.0, 0.0, false)]),
+        _ => ([1.0; 2], 0, &[]),
+    }
+}
+/// Draws the detailed landmark, or returns false if any of its files is missing.
+fn detailed(f: &mut Frame, kind: SiteKind, d: f32, w: f32) -> bool {
+    let (half, ground, parts) = made(kind);
+    if parts.is_empty() || parts.iter().any(|p| assets::prop(p.0).is_none()) {
+        return false;
+    }
+    f.put(false, Shape::Box, [0.0, 0.0, 0.2], [d + 3.0, w + 2.0], 0.28, PLOT, rgb(ground), rgb(ground));
+    let size = vec3(d / half[0], w / half[1], 1.0);
+    for (name, x, y, about) in parts {
+        f.prop(true, name, [x * size.x, y * size.y, 0.48], if *about { std::f32::consts::PI } else { 0.0 }, size, [128, 128, 128, 255]);
+    }
+    true
+}
+
 pub(super) fn site(f: &mut Frame, kind: SiteKind, d: f32, w: f32, h: f32, r: &mut Rng) {
+    if detailed(f, kind, d, w) {
+        return;
+    }
     let paved = |f: &mut Frame, c: u32| f.put(false, Shape::Box, [0.0, 0.0, 0.2], [d + 3.0, w + 2.0], 0.28, PLOT, rgb(c), rgb(c));
     let h = h + 0.4;
     match kind {
