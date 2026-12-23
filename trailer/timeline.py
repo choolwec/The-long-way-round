@@ -12,7 +12,7 @@ R, N = ('bf_emma', .86), ('bm_george', .9)
 WORDS = [
  (R, 'r1', 2.9, "You do not know me."), (R, 'r1b', 5.0, "But you decide what time I get up."),
  (R, 'r2', 10.0, "The road to work is yours to fix."), (R, 'r2b', 14.4, "And I am hopeful."),
- (N, 'n1', 18.9, "Everybody on this road is somebody."), (N, 'n1b', 23.35, "Somebody's late."), (N, 'n1c', 25.1, "Somebody's lost."), (N, 'n1d', 26.85, "Somebody left early, to be sure."),
+ (N, 'n1', 18.9, "Everybody on this road is somebody."), (N, 'n1b', 23.5, "Somebody's late."), (N, 'n1c', 25.1, "Somebody's lost."), (N, 'n1d', 26.85, "Somebody left early, to be sure."),
  (N, 'n2', 30.3, "And every one of them is waiting,"), (N, 'n2b', 33.3, "for you."),
  (N, 'n3', 39.7, "You are not the mayor."), (N, 'n3b', 42.0, "You do not build the city."), (N, 'n3c', 45.0, "You just have to keep it moving."),
  (N, 'n4', 50.0, "Thirty-eight kinds of road."), (N, 'n4b', 52.6, "Forty-seven junctions."),
