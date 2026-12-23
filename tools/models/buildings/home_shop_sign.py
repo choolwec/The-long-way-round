@@ -96,7 +96,7 @@ def sign(picture, lod):
             slab(m, (0.58, y - 0.09, H + 0.14), (0.7, y + 0.09, H + 0.2), "lamp", 0xffe6b8, "butlr")
             m.face([(0.56, y - 0.1, H + 0.2), (0.72, y - 0.1, H + 0.2), (0.72, y + 0.1, H + 0.2), (0.56, y + 0.1, H + 0.2)], "matte", IRON)
     if lod == 0:
-        m.occlude(0.35, 0.4, ground=False)
+        m.occlude(0.12, 0.3, ground=False)
     return m.paint(lambda p, n, c, k: mix(c, 0x9a8668, 0.28 * max(0, n3((p.x, p.y * 1.5, p.z), 1.4) - 0.3) * (1.2 - p.z / H)) if k in ("body", "matte") else c)
 
 
