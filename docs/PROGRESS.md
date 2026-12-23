@@ -32,9 +32,9 @@ Asked for: the best interface and mechanics possible; then ten testers (good and
 ## Next: on the laptop
 Tick these as they are done. The steps are in `HANDOVER.md`.
 - [x] builds and passes its tests on Windows itself (23/12/2026)
-- [ ] detailed models: agents started, work collected and merged (`docs/models/README.md`)
-- [ ] speed measured, before any change
+- [x] detailed models: agents started, work collected and merged (`docs/models/README.md`) (23/12/2026)
+- [x] speed measured on mains power, before any change (23/12/2026); on battery still to do
 - [ ] sound, music folder, installer and full screen checked
-- [ ] speed improved until it meets the targets, or the defaults lowered
+- [ ] speed improved until it meets the targets, or the defaults lowered: 58 to 81 frames a second in every view; one frame of 64 to 85 ms is left when the town adds streets
 - [ ] played by the owner, and what annoyed them fixed
-- [ ] next version packaged
+- [x] next version packaged: 2.2.0 (23/12/2026)
