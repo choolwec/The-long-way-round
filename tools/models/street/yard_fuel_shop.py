@@ -141,4 +141,4 @@ def build(q):
 
 
 if __name__ == "__main__":
-    finish("yard_fuel_shop", build, shadow=0.6, foot=0.7, dust=0.4, patch=0.05, size=2.0)
+    finish("yard_fuel_shop", build, near=440, far=40, shadow=0.6, foot=0.7, dust=0.4, patch=0.05, size=2.0)

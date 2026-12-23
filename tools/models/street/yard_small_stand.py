@@ -2,7 +2,20 @@
 from yard_common import *
 
 
+def simple():
+    m = Kit()
+    for i in range(3):
+        x, z = 0.55 - i * 0.55, 0.45 + i * 0.4
+        m.face([(x - 0.2, -3, z), (x + 0.2, -3, z), (x + 0.2, 3, z), (x - 0.2, 3, z)], "body", 0xffffff)
+    for y in (-2.7, 2.7):
+        m.face([(0.6, y, 0), (0.6, y, 0.4), (-0.72, y, 2.1), (-0.72, y, 0)], "metal", 0x8a8e90, both=True)
+    strip(m, (-0.72, -2.95, 2.1), (-0.72, 2.95, 2.1), 0.08, "metal", GALV, out=(1, 0, 0))
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     n = 3
     for i in range(n):
@@ -33,4 +46,4 @@ def build(q):
     return m
 
 
-finish("yard_small_stand", build, shadow=0.5, dust=0.3)
+finish("yard_small_stand", build, near=115, shadow=0.5, dust=0.3)

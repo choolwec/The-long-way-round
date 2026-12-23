@@ -77,4 +77,4 @@ def build(q):
     return m
 
 
-finish("yard_gantry", build, shadow=0.35, dust=0.3, patch=0.05, size=1.5)
+finish("yard_gantry", build, near=430, far=70, shadow=0.35, dust=0.3, patch=0.05, size=1.5)

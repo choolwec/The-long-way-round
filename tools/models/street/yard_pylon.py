@@ -67,4 +67,4 @@ def build(q):
     return m
 
 
-finish("yard_pylon", build, shadow=0.25, dust=0.2, rust=0.3)
+finish("yard_pylon", build, near=350, far=40, shadow=0.25, dust=0.2, rust=0.3)

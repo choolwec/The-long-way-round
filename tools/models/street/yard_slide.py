@@ -5,7 +5,26 @@ POST, YELLOW, STEP = 0x2f5f94, 0xe2b12e, 0xb9bcba
 H = 1.5
 
 
+def simple():
+    m = Kit()
+    ox, r = -0.95, 0.78
+    base = [(ox - r, -r, 2.5), (ox + r, -r, 2.5), (ox + r, r, 2.5), (ox - r, r, 2.5)]
+    for i in range(4):
+        m.face([base[i], base[(i + 1) % 4], (ox, 0, 3.22)], "body", 0xffffff)
+    for x in (-0.5, 0.5):
+        for y in (-0.5, 0.5):
+            strip(m, (ox + x, y, 0), (ox + x, y, 2.5), 0.13, "matte", POST, out=(x, y, 0))
+    for s in (1, -1):
+        strip(m, (ox - 0.45, s * 0.5, H + 0.3), (ox + 0.45, s * 0.5, H + 0.3), 0.62, "body", 0xffffff, out=(0, 1, 0))
+    for a, b in (((ox + 0.5, H + 0.1), (ox + 1.95, 0.5)), ((ox + 1.95, 0.5), (ox + 2.85, 0.3))):
+        m.face([(a[0], -0.27, a[1]), (b[0], -0.27, b[1]), (b[0], 0.27, b[1]), (a[0], 0.27, a[1])], "matte", 0xdcb650)
+    m.face([(ox - 1.05, 0.3, 0), (ox - 1.05, -0.3, 0), (ox - 0.55, -0.3, H), (ox - 0.55, 0.3, H)], "matte", 0x8a8a7c)
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     ox = -0.95
     for x in (-0.5, 0.5):
@@ -80,4 +99,4 @@ def build(q):
     return m
 
 
-finish("yard_slide", build, dust=0.35)
+finish("yard_slide", build, near=215, dust=0.35)

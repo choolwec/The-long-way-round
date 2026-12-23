@@ -8,8 +8,8 @@ SHEET, TRIM = 0x8f9498, 0xe6e0d0
 def build(q):
     m = Kit()
     # Walls of upright boards; close by and near every few boards has its own shade.
-    n = (1, 9, 40)[q]
-    k = (1, 6, 26)[q]
+    n = (1, 5, 40)[q]
+    k = (1, 4, 26)[q]
     def tone(i, s):
         return shade(0xffffff, 0.82 + 0.17 * (((i * 7 + s * 3) % 5) / 4)) if q else 0xe8e8e8
     for s in (1, -1):
@@ -31,7 +31,7 @@ def build(q):
     # Roof: two slopes with an overhang, in sheets that rusted differently.
     ex, ey = HX + 0.45, HY + 0.4
     ez = EAVE - (RIDGE - EAVE) * 0.45 / HX
-    n = (1, 8, 16)[q]
+    n = (1, 4, 16)[q]
     for s in (1, -1):
         for i in range(n):
             y0, y1 = -ey + 2 * ey * i / n, -ey + 2 * ey * (i + 1) / n
@@ -107,4 +107,4 @@ def half(m):
     return m.paint(lambda p, n, c, k: shade(c, 0.5) if k == "leaf" else c)
 
 
-finish("yard_barn", lambda q: half(build(q)), shadow=0.45, foot=0.8, dust=0.4, patch=0.06)
+finish("yard_barn", lambda q: half(build(q)), near=215, far=30, shadow=0.45, foot=0.8, dust=0.4, patch=0.06)

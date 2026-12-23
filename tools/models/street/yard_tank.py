@@ -6,10 +6,11 @@ R, H = 3.0, 7.0
 
 def build(q):
     m = Kit()
-    n = (12, 26, 56)[q]
-    m.lathe([(R + 0.18, 0), (R + 0.18, 0.18), (R, 0.2)], "concrete", CONCRETE, sides=n)
+    n = (9, 16, 56)[q]
+    if q:
+        m.lathe([(R + 0.18, 0), (R + 0.18, 0.18), (R, 0.2)], "concrete", CONCRETE, sides=n)
     # Courses of plate: each has its own shade, with a weld between.
-    k = (1, 4, 5)[q]
+    k = (1, 2, 5)[q]
     for i in range(k):
         z0, z1 = 0.18 + (H - 0.18) * i / k, 0.18 + (H - 0.18) * (i + 1) / k
         c = 0xffffff if i % 2 else 0xf0f0f0
@@ -22,10 +23,10 @@ def build(q):
                 for l in f.loops:
                     l[part.col] = (*shade(c, u), 1.0)
         m.join(part)
-    m.lathe([(R + 0.06, H - 0.1), (R + 0.06, H), (R * 0.5, H + 0.32), (0, H + 0.45)] if q else [(R, H), (0, H + 0.6)], "body", 0xe6e6e6, sides=n)
+    m.lathe([(R + 0.06, H - 0.1), (R + 0.06, H), (R * 0.5, H + 0.32), (0, H + 0.45)] if q == 2 else [(R + 0.06, H - 0.1), (R + 0.06, H), (0, H + 0.45)] if q else [(R, H), (0, H + 0.6)], "body", 0xe6e6e6, sides=n)
     # Stairs: treads and rails, a quarter turn and more.
     a0, a1 = -0.5, 2.4
-    steps = (4, 11, 30)[q]
+    steps = (3, 7, 30)[q]
     ro = R + 0.8
     P = lambda r, a, z: (r * math.cos(a), r * math.sin(a), z)
     for i in range(steps):
@@ -49,7 +50,7 @@ def build(q):
             m.sweep([P(ro, a0 + (a1 - a0) * i / 24, 0.2 + (H - 0.2) * i / 24 + h) for i in range(25)], r, "matte", 0xd9b02c, sides=6)
     # Rail round the roof, near the head of the stairs.
     if q:
-        k = 22 if q == 2 else 11
+        k = 22 if q == 2 else 8
         for i in range(k):
             a, b = i / k * math.tau, (i + 1) / k * math.tau
             m.tube(P(R - 0.02, a, H), P(R - 0.02, a, H + 1.0), 0.02 if q == 2 else 0.028, "matte", 0xd9b02c, sides=5 if q == 2 else 3, caps=False)
@@ -81,4 +82,5 @@ def streaks(p, n, c, k):
 
 
 kits = [worn(build(q).occlude(0.45, rays=40).paint(streaks), foot=0.8, dust=0.35, patch=0.03, size=2.0) for q in (2, 1, 0)]
+lean(kits[1], 400), lean(kits[2], 40)
 save("street", "yard_tank", close=kits[0], near=kits[1], far=kits[2])

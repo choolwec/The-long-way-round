@@ -61,4 +61,4 @@ def build(q):
     return m
 
 
-finish("yard_price_sign", build, shadow=0.4, dust=0.3)
+finish("yard_price_sign", build, near=215, far=52, shadow=0.4, dust=0.3)

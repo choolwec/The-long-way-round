@@ -15,7 +15,24 @@ def dome():
     return {i: pts[i] for i in keep}, edges
 
 
+def simple():
+    m = Kit()
+    ring = lambda e, k: Vector((R * math.cos(e) * math.cos(k * math.tau / 6), R * math.cos(e) * math.sin(k * math.tau / 6), R * math.sin(e) + 0.06))
+    def bar(u, v, mat, c):
+        s = (v - u).cross(u + v).normalized() * 0.05
+        ps = [u - s, v - s, v + s, u + s]
+        n = (ps[1] - ps[0]).cross(ps[2] - ps[1])
+        m.face(ps if n.dot(u + v) > 0 else ps[::-1], mat, c)
+    for k in range(6):
+        bar(ring(0, k), ring(0.75, k), "body", 0xffffff)
+        bar(ring(0.75, k), ring(1.571, k), "matte", 0xe2b12e)
+        bar(ring(0.75, k), ring(0.75, k + 1), "matte", 0x2f6fae)
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     lift = 0.06
     r = (0.045, 0.036, 0.026)[q]
@@ -43,4 +60,4 @@ def build(q):
     return m
 
 
-finish("yard_climbing_frame", build, dust=0.3)
+finish("yard_climbing_frame", build, near=340, dust=0.3)

@@ -51,4 +51,4 @@ def build(q):
     return m
 
 
-finish("yard_swing", build, dust=0.3)
+finish("yard_swing", build, near=180, far=36, dust=0.3)

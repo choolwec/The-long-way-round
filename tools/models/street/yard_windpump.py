@@ -4,7 +4,22 @@ from yard_common import *
 H, R = 8.2, 1.35
 
 
+def simple():
+    m = Kit()
+    for x, y in ((1, 1), (1, -1), (-1, -1), (-1, 1)):
+        strip(m, (x, y, 0), (x * 0.12, y * 0.12, H), 0.11, "metal", GALV, out=(x, -y, 0))
+    z = H + 0.22
+    m.face([(0.5, R * math.cos(i / 7 * math.tau), z + R * math.sin(i / 7 * math.tau)) for i in range(7)], "metal", 0xb4b8b9, both=True)
+    m.face([(-0.2, 0, z), (-2.6, 0, z - 0.4), (-2.6, 0, z + 0.7)], "body", 0xffffff, both=True)
+    m.lathe([(1.0, 0), (1.0, 1.0)], "concrete", 0xb0a898, at=(0, 2.3, 0), sides=5)
+    m.lathe([(1.0, 1.0), (0, 1.0)], "glass", 0x35606a, at=(0, 2.3, 0), sides=5)
+    m.face([(1.2, 1.5, 0.4), (1.8, 1.5, 0.4), (1.8, 3.1, 0.4), (1.2, 3.1, 0.4)], "concrete", 0xa89f8e)
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     r = (0.05, 0.045, 0.035)[q]
     s = (3, 3, 5)[q]
@@ -66,4 +81,4 @@ def build(q):
     return m
 
 
-finish("yard_windpump", build, shadow=0.35, dust=0.3, rust=0.3)
+finish("yard_windpump", build, near=300, shadow=0.35, dust=0.3, rust=0.3)

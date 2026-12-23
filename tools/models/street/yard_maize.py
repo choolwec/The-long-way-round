@@ -9,14 +9,14 @@ def plant(m, x, y, h, seed, q):
     base = Vector((x, y, 0))
     if q == 2:
         m.tube(base, base + lean + Vector((0, 0, h * 0.95)), 0.022, "leaf", 0x7c8468, sides=3, r2=0.01, caps=False)
-    k = (0, 5, 8)[q]
+    k = (0, 3, 8)[q]
     for i in range(k):
         t = 0.12 + 0.72 * (i + 0.5) / k
         a = seed * 1.9 + i * math.pi + 0.5 * bump((seed, i, 2), 0.7)
         d = Vector((math.cos(a), math.sin(a), 0))
         s = Vector((-math.sin(a), math.cos(a), 0))
         o = base + lean * t + Vector((0, 0, h * t))
-        ln = (0.62 - 0.22 * abs(t - 0.45)) * (1.15 if q == 1 else 1)
+        ln = (0.62 - 0.22 * abs(t - 0.45)) * (1.3 if q == 1 else 1)
         mid = o + d * ln * 0.5 + Vector((0, 0, 0.2))
         tip = o + d * ln + Vector((0, 0, -0.04 - 0.12 * (1 - t)))
         c = shade(0x86907c, 0.78 + 0.4 * t + 0.12 * bump((seed, i, 5), 0.7))
@@ -24,8 +24,8 @@ def plant(m, x, y, h, seed, q):
             m.face([o - s * 0.02, mid - s * 0.045, mid + s * 0.045, o + s * 0.02], "leaf", c, both=True)
             m.face([mid - s * 0.045, tip, mid + s * 0.045], "leaf", shade(c, 1.08), both=True)
         else:
-            m.face([o, mid - s * 0.09, mid + s * 0.09], "leaf", c)
-            m.face([mid - s * 0.09, tip, mid + s * 0.09], "leaf", shade(c, 1.12))
+            m.face([o, mid - s * 0.13, mid + s * 0.13], "leaf", c)
+            m.face([mid - s * 0.13, tip, mid + s * 0.13], "leaf", shade(c, 1.12))
     top = base + lean + Vector((0, 0, h))
     if q == 2:
         for i in range(3):
@@ -46,7 +46,7 @@ def build(q):
         x = (r - 1.5) * GAP
         if q == 0:
             # A ridge of green with a ragged top.
-            k = 4
+            k = 1
             for i in range(k):
                 y0, y1 = -LONG / 2 + LONG * i / k, -LONG / 2 + LONG * (i + 1) / k
                 z = lambda y: 1.85 + 0.22 * bump((x, y, 0), 0.9)
@@ -55,7 +55,7 @@ def build(q):
                     ps = [(x + s * p[0], p[1], p[2]) for p in (a0, a1, t1, t0)]
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a72)
             continue
-        n = 14
+        n = 14 if q == 2 else 11
         for i in range(n):
             seed = r * 31 + i * 7.3
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.1 * bump((seed, 3, 0), 0.7)
@@ -63,5 +63,5 @@ def build(q):
     return m
 
 
-kits = [build(q).occlude(0.5, reach=0.9, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.62 + 0.32 * p.z)) for q in (2, 1, 0)]
+kits = [build(q).occlude(0.5, reach=0.9, rays=24) if q else build(0).paint(lambda p, n, c, k: shade(c, 0.57 + 0.3 * p.z)) for q in (2, 1, 0)]
 save("street", "yard_maize", close=kits[0], near=kits[1], far=kits[2])

@@ -53,4 +53,4 @@ def single(q, mat, colour):
     return m
 
 
-finish("yard_seesaw", build, dust=0.35)
+finish("yard_seesaw", build, near=210, far=40, dust=0.35)

@@ -136,4 +136,4 @@ def build(q):
 
 
 if __name__ == "__main__":
-    finish("yard_excavator", build, foot=0.8, dust=0.55, rust=0.0, patch=0.08, shadow=0.55)
+    finish("yard_excavator", build, near=330, far=100, foot=0.8, dust=0.55, rust=0.0, patch=0.08, shadow=0.55)

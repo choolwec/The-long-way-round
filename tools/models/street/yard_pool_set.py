@@ -5,6 +5,12 @@ from yard_common import *
 def lounger(q, tip):
     m = Kit()
     wood, cloth = 0xc9a878, 0xf4f1e8
+    if q == 0:
+        m.box((0.32, 0, 0.2), (1.25, 0.6, 0.4), "matte", shade(wood, 0.9))
+        for x0, x1, mat, c in ((-0.3, 0.3, "matte", cloth), (0.3, 0.95, "body", 0xffffff)):
+            m.face([(x0, -0.3, 0.42), (x1, -0.3, 0.42), (x1, 0.3, 0.42), (x0, 0.3, 0.42)], mat, c)
+        a = Vector((-0.3, 0, 0.42))
+        return strip(m, a, a + Vector((-0.75 * math.cos(tip), 0, 0.75 * math.sin(tip))), 0.6, "matte", cloth)
     if q:
         for s in (1, -1):
             m.box((0.0, s * 0.3, 0.27), (1.9, 0.05, 0.06), "matte", wood)
@@ -40,4 +46,4 @@ def build(q):
     return m
 
 
-finish("yard_pool_set", build, foot=0.1, dust=0.15)
+finish("yard_pool_set", build, near=160, far=36, foot=0.1, dust=0.15)

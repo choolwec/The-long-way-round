@@ -31,7 +31,18 @@ def pump(q):
     return m
 
 
+def simple():
+    m = Kit()
+    m.box((0, 0, 0.08), (1.16, 4.96, 0.16), "concrete", 0xc9c4b8)
+    for y in (-1.3, 1.3):
+        m.box((0, y, 0.85), (0.54, 0.9, 1.45), "matte", 0xc4c4be)
+        m.box((0, y, 1.85), (0.62, 1.0, 0.3), "body", 0xffffff)
+    return m
+
+
 def build(q):
+    if q == 0:
+        return simple()
     m = Kit()
     n = (1, 4, 8)[q]
     out = []
@@ -59,4 +70,4 @@ def build(q):
     return m
 
 
-finish("yard_pumps", build, dust=0.35)
+finish("yard_pumps", build, near=350, dust=0.35)

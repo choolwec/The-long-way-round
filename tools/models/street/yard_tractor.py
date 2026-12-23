@@ -22,16 +22,12 @@ def tyre(m, x, y, r, wide, q, lugs):
 def simple():
     m = Kit()
     for s in (1, -1):
-        for x, y, r, h in ((-0.95, 0.78, 0.78, 0.42),):
-            y0, y1 = s * y + h / 2, s * y - h / 2
-            m.loft([[(x + r * math.cos(a), yy, r + r * math.sin(a)) for a in [i / 6 * math.tau for i in range(6)]] for yy in (y0, y1)], "matte", DARK)
-        m.box((-0.95, s * 0.75, 1.5), (1.1, 0.5, 0.12), "body", 0xf0f0f0)
+        m.box((-0.95, s * 0.78, 0.78), (1.45, 0.42, 1.56), "matte", DARK, top=(0.6, 1))
+        m.face([(-1.4, s * 0.76 - 0.24, 1.58), (-0.5, s * 0.76 - 0.24, 1.58), (-0.5, s * 0.76 + 0.24, 1.58), (-1.4, s * 0.76 + 0.24, 1.58)], "body", 0xf0f0f0)
     m.box((1.15, 0, 0.45), (0.8, 1.5, 0.8), "matte", DARK, top=(0.6, 1))
     m.box((0.82, 0, 1.16), (1.35, 0.6, 0.6), "body", 0xffffff, top=(0.94, 0.8))
-    m.box((-0.8, 0, 1.3), (0.4, 0.5, 0.4), "matte", DARK)
-    m.box((-0.55, 0, 2.48), (1.5, 1.15, 0.07), "body", 0xf0f0f0)
-    for s in (1, -1):
-        strip(m, (-1.15, s * 0.46, 1.2), (-1.12, s * 0.46, 2.45), 0.07, "matte", DARK, out=(0, 1, 0))
+    m.face([(-1.3, -0.58, 2.5), (0.2, -0.58, 2.5), (0.2, 0.58, 2.5), (-1.3, 0.58, 2.5)], "body", 0xf0f0f0)
+    strip(m, (-1.13, 0, 1.2), (-1.13, 0, 2.48), 0.9, "matte", DARK, out=(1, 0, 0))
     return m
 
 
@@ -91,4 +87,4 @@ def build(q):
     return m
 
 
-finish("yard_tractor", build, foot=0.6, dust=0.5)
+finish("yard_tractor", build, near=410, far=48, foot=0.6, dust=0.5)

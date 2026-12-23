@@ -5,7 +5,7 @@ from yard_common import *
 def bale(q, seed):
     m = Kit()
     r, w = 0.62, 1.2
-    n = (8, 14, 30)[q]
+    n = (6, 9, 30)[q]
     prof = [(0, -w / 2), (r * 0.9, -w / 2), (r, -w / 2 + 0.08), (r * 1.01, 0), (r, w / 2 - 0.08), (r * 0.9, w / 2), (0, w / 2)] if q == 2 else [(0, -w / 2), (r * 0.95, -w / 2), (r * 0.95, w / 2), (0, w / 2)]
     m.lathe(prof, "matte", 0xc9a85c, sides=n)
     if q == 2:
@@ -36,9 +36,9 @@ def build(q):
             s = Vector((-d.y, d.x, 0)) * 0.07
             o = Vector((x, y, 0.012 + 0.0004 * i))
             m.face([o - d - s, o + d - s, o + d + s, o - d + s], "matte", shade(0xd2b264, 0.85 + 0.2 * (i % 3) / 2))
-    elif q:
-        disc(m, (-0.4, 0, 0.012), 1.7, 1.5, "matte", 0xb89a5c, 12, 0.4)
+    else:
+        disc(m, (-0.4, 0, 0.012), 1.7, 1.5, "matte", 0xb89a5c, 8, 0.25)
     return m
 
 
-finish("yard_hay", build, shadow=0.55, foot=0.2, dust=0.3, patch=0.02)
+finish("yard_hay", build, near=130, far=60, shadow=0.55, foot=0.2, dust=0.3, patch=0.02)

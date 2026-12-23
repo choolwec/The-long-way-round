@@ -144,4 +144,4 @@ def build(q):
     return m
 
 
-finish("yard_chapel", build, shadow=0.45, foot=1.2, dust=0.4, patch=0.05, size=1.5)
+finish("yard_chapel", build, near=310, far=40, shadow=0.45, foot=1.2, dust=0.4, patch=0.05, size=1.5)

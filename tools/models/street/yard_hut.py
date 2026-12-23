@@ -32,4 +32,4 @@ def build(q):
     return m
 
 
-finish("yard_hut", build, shadow=0.5, dust=0.4, foot=0.5)
+finish("yard_hut", build, near=140, far=40, shadow=0.5, dust=0.4, foot=0.5)

@@ -54,4 +54,5 @@ def patina(p, n, c, k):
 
 
 kits = [worn(build(q).paint(patina).occlude(0.55, rays=48), foot=0.35, dust=0.35) for q in (2, 1, 0)]
+lean(kits[1], 280), lean(kits[2], 90)
 save("street", "yard_statue", close=kits[0], near=kits[1], far=kits[2], smooth=50)

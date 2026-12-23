@@ -6,7 +6,7 @@ L, Z = 10.0, 3.0
 
 def build(q):
     m = Kit()
-    n = (4, 5, 10)[q]
+    n = (3, 4, 10)[q]
     k = 5
     # The pipe arches a little between towers, held by a truss below.
     P = lambda t: Vector((0, (t - 0.5) * L, Z + 0.35 * math.sin(math.pi * t)))
@@ -30,12 +30,12 @@ def build(q):
     for s in (1, -1):
         m.tube((s * 1.7, y, 0.6), (0, y, Z), 0.06, "metal", 0xb4b8ba, sides=n if q else 3, caps=False)
         if q:
-            wheel = Kit().lathe([(0.35, -0.14), (0.52, -0.15), (0.6, -0.07), (0.6, 0.07), (0.52, 0.15), (0.35, 0.14)] if q == 2 else [(0.6, -0.13), (0.6, 0.13)], "matte", 0x2b2b2d, sides=20 if q == 2 else 9)
+            wheel = Kit().lathe([(0.35, -0.14), (0.52, -0.15), (0.6, -0.07), (0.6, 0.07), (0.52, 0.15), (0.35, 0.14)] if q == 2 else [(0.6, -0.13), (0.6, 0.13)], "matte", 0x2b2b2d, sides=20 if q == 2 else 7)
             for t in (1, -1):
-                wheel.tube((0, 0, t * 0.1), (0, 0, t * 0.13), 0.6 if q == 1 else 0.36, "matte", 0x2f6a4a if q == 2 else 0x2c3a30, sides=20 if q == 2 else 9)
+                wheel.tube((0, 0, t * 0.1), (0, 0, t * 0.13), 0.6 if q == 1 else 0.36, "matte", 0x2f6a4a if q == 2 else 0x2c3a30, sides=20 if q == 2 else 7)
             m.join(wheel, at=(s * 1.7, y, 0.6), turn=(math.pi / 2, 0, 0))
         else:
-            m.box((s * 1.7, y, 0.55), (1.0, 0.25, 1.1), "matte", 0x2b2b2d)
+            strip(m, (s * 1.7, y, 0), (s * 1.7, y, 1.1), 1.05, "matte", 0x2b2b2d, out=(0, 1, 0))
     m.tube((1.7, y, 0.6), (-1.7, y, 0.6), 0.07, "metal", 0xb4b8ba, sides=n if q else 3, caps=False)
     # Hoses and a fan of drops below each.
     if q:
@@ -45,7 +45,7 @@ def build(q):
             e = Vector((0, p.y, 1.75))
             m.tube(p, e, 0.018 if q == 2 else 0.025, "matte", 0x2a2b2d, sides=3, caps=False)
             m.lathe([(0.0, 1.66), (0.07, 1.72), (0.03, 1.8)], "matte", 0x2c6fb0, at=(0, p.y, 0), sides=6 if q == 2 else 3)
-            d = 14 if q == 2 else 5
+            d = 14 if q == 2 else 0
             for j in range(d):
                 a = j / d * math.tau + i
                 r = 0.75 + 0.25 * bump((i, j, 0), 0.7)
@@ -57,4 +57,4 @@ def build(q):
     return m
 
 
-finish("yard_pivot", build, shadow=0.3, dust=0.3)
+finish("yard_pivot", build, near=250, far=36, shadow=0.3, dust=0.3)

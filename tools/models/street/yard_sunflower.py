@@ -21,13 +21,13 @@ def head(m, o, r, q, seed):
         m.face(ring, "matte", HEART)
         m.face([p - f * 0.05 for p in ring[::-1]], "leaf", 0x7a805f)
     else:
-        k = 6
+        k = 4
         ring = [o + (s * math.cos(i / k * math.tau) + u * math.sin(i / k * math.tau)) * r for i in range(k)]
         nrm = (ring[1] - ring[0]).cross(ring[2] - ring[1])
         if nrm.dot(f) < 0:
             ring.reverse()
         m.face(ring, "matte", GOLD)
-        inner = [o + (p - o) * 0.5 + f * 0.02 for p in ring[::2]]
+        inner = [o + (p - o) * 0.6 + f * 0.02 for p in ring[:3]]
         m.face(inner, "matte", HEART)
 
 
@@ -37,14 +37,14 @@ def build(q):
         x = (r - 1.5) * GAP
         if q == 0:
             z = lambda y: 1.45 + 0.12 * bump((x, y, 0), 0.8)
-            for i in range(4):
-                y0, y1 = -LONG / 2 + LONG * i / 4, -LONG / 2 + LONG * (i + 1) / 4
+            for i in range(1):
+                y0, y1 = -LONG / 2, LONG / 2
                 for s in (1, -1):
                     ps = [(x + s * 0.42, y0, 0.3), (x + s * 0.42, y1, 0.3), (x + s * 0.1, y1, 1.25), (x + s * 0.1, y0, 1.25)]
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a70)
-                m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "matte", (0xb08c24, 0x9c7c22)[(i + r) % 2])
+                m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "matte", (0xa0843a, 0x907638)[r % 2])
             continue
-        n = 12
+        n = 12 if q == 2 else 10
         for i in range(n):
             seed = r * 23 + i * 5.7
             y = -LONG / 2 + LONG * (i + 0.5) / n + 0.08 * bump((seed, 3, 0), 0.7)
@@ -55,7 +55,7 @@ def build(q):
                 m.tube(o, top, 0.02, "leaf", 0x7e8466, sides=3, caps=False)
             else:
                 m.face([o - Vector((0, 0.03, 0)), o + Vector((0, 0.03, 0)), top], "leaf", 0x7e8466, both=True)
-            k = 3 if q == 1 else 6
+            k = 2 if q == 1 else 6
             for j in range(k):
                 a = seed + j * 2.4
                 t = 0.25 + 0.6 * j / k
@@ -63,7 +63,7 @@ def build(q):
                 b = o + Vector((0.08 * t, 0, h * t))
                 mid = b + d * 0.2 + Vector((0, 0, 0.09))
                 tip = b + d * 0.42 + Vector((0, 0, -0.03))
-                wide = 0.17 if q == 1 else 0.12
+                wide = 0.22 if q == 1 else 0.12
                 c = shade(0x868c70, 0.75 + 0.35 * t)
                 m.face([b, mid - s * wide, mid + s * wide], "leaf", c, both=q == 2)
                 m.face([mid - s * wide, tip, mid + s * wide], "leaf", shade(c, 1.1), both=q == 2)

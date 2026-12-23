@@ -32,13 +32,69 @@ def worn(m, foot=0.3, dust=0.45, patch=0.07, rust=0.0, fade=0.05, colour=DUST, s
     return m.paint(fn)
 
 
-def finish(name, build, shadow=0.6, smooth=35, **wear):
-    """`build(q)` gives a Kit for q = 2 (close), 1 (near) and 0 (far)."""
+def finish(name, build, shadow=0.6, smooth=35, near=None, far=None, **wear):
+    """`build(q)` gives a Kit for q = 2 (close), 1 (near) and 0 (far). `near` and `far`: the most triangles for those levels."""
     out = []
     for q in (2, 1, 0):
         m = build(q).occlude(shadow, rays=48 if q else 24)
-        out.append(worn(m, **wear))
+        out.append(lean(worn(m, **wear), (far, near, None)[q]) if q < 2 else worn(m, **wear))
     save("street", name, close=out[0], near=out[1], far=out[2], smooth=smooth)
+
+
+VIEWS = [Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))) for e, n in ((0.03, 12), (0.3, 12), (0.65, 10), (1.05, 6), (1.5, 1)) for a in [(i + e) / n * math.tau for i in range(n)]]
+
+
+def lean(m, most=None):
+    """Takes away what a camera above the ground cannot see and then, down to `most` triangles, the pieces that show least for
+    what they cost. The outline stays."""
+    bmesh.ops.triangulate(m.bm, faces=m.bm.faces)
+    m.bm.normal_update()
+    tree = BVHTree.FromBMesh(m.bm, epsilon=0.0)
+    seen = {}
+    for f in m.bm.faces:
+        mid = f.calc_center_median()
+        spots = [mid + f.normal * 0.002] + [l.vert.co.lerp(mid, 0.15) + f.normal * 0.002 for l in f.loops]
+        best = 0.0
+        for d in VIEWS + ([Vector((v.x, v.y, -0.12)).normalized() for v in VIEWS[:12]] if mid.z > 4 else []):
+            c = f.normal.dot(d)
+            if c > 0.02 and any(tree.ray_cast(p, d)[0] is None for p in spots):
+                best += c
+        seen[f] = best
+    # Pieces that hang together.
+    left, parts = set(m.bm.faces), []
+    while left:
+        part, todo = [], [left.pop()]
+        while todo:
+            f = todo.pop()
+            part.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g in left:
+                        left.remove(g)
+                        todo.append(g)
+        parts.append(part)
+    gone = [f for f in m.bm.faces if not seen[f]]
+    rows = []
+    ends = lambda ps: [min(p[i] for p in ps) for i in range(3)] + [-max(p[i] for p in ps) for i in range(3)]
+    whole = ends([v.co for v in m.bm.verts])
+    size = max(-a - b for a, b in zip(whole, whole[3:]))
+    for part in parts:
+        fs = [f for f in part if seen[f]]
+        if fs:
+            ps = [v.co for f in fs for v in f.verts]
+            long = max((max(p[i] for p in ps) - min(p[i] for p in ps)) for i in range(3))
+            cost = sum(len(f.verts) - 2 for f in fs)
+            # What reaches the ends of the model makes its outline.
+            edge = sum(a - b < 0.02 * size for a, b in zip(ends(ps), whole))
+            rows.append(((sum(f.calc_area() * min(1.0, seen[f] / 8) for f in fs) + 0.06 * long) * (1 + edge) / cost ** 0.35, cost, fs))
+    total = sum(r[1] for r in rows)
+    for value, cost, fs in sorted(rows, key=lambda r: r[0]):
+        if not most or total <= most:
+            break
+        gone += fs
+        total -= cost
+    bmesh.ops.delete(m.bm, geom=gone, context="FACES")
+    return m
 
 
 def rod(m, a, b, r, mat, col, q, sides=(3, 5, 10), caps=False, r2=None):
@@ -67,7 +123,7 @@ def disc(m, at, rx, ry, mat, col, sides=12, wob=0.0, seed=0.0):
     return m.face(ps, mat, col)
 
 
-def bush(m, at, r, q, col=0x55702f, squash=0.85, seed=0.0, leaves=(0, 60, 420), rough=0.25, leaf=0.16):
+def bush(m, at, r, q, col=0x55702f, squash=0.85, seed=0.0, leaves=(0, 14, 420), rough=0.25, leaf=0.16):
     """A rounded shrub: a lumpy body with loose leaves that break its outline, lighter where the sun reaches it."""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=(1, 2, 3)[q], radius=1)
@@ -93,7 +149,7 @@ def bush(m, at, r, q, col=0x55702f, squash=0.85, seed=0.0, leaves=(0, 60, 420), 
         u = d.cross(s)
         b = i * 1.7
         side, up = s * math.cos(b) + u * math.sin(b), (u * math.cos(b) - s * math.sin(b)) * 0.8 + d * 0.75
-        e = r * leaf * (0.75 + 0.5 * bump((i, seed, 0), 0.7)) * (1.5 if q == 1 else 1)
+        e = r * leaf * (0.75 + 0.5 * bump((i, seed, 0), 0.7)) * (2.1 if q == 1 else 1)
         c = shade(tone(p), 1.12 + 0.25 * bump((i, 1, seed), 0.7))
         o = Vector(at) + p - d * e * 0.25
         m.face([o - side * e * 0.5, o + side * e * 0.5, o + up * e], "matte", c, both=True)
@@ -121,8 +177,8 @@ def flower(m, at, r, q, mat, col, turn=0.0):
 
 def heap(m, at, rx, ry, h, q, mat, col, seed=0.0, size=0.045, n=(0, 0, 60)):
     """A pile of round goods: single ones close by, a lumpy mound further away."""
-    s = (5, 7, 10)[q]
-    rows = (1, 2, 3)[q]
+    s = (4, 5, 10)[q]
+    rows = (1, 1, 3)[q]
     rings = [[(at[0] + rx * (1 - j / rows * 0.8) * math.cos(i / s * math.tau) * (1 + 0.1 * bump((i, j, seed), 0.7)), at[1] + ry * (1 - j / rows * 0.8) * math.sin(i / s * math.tau), at[2] + h * (j / rows) ** 0.8) for i in range(s)] for j in range(rows + 1)]
     part = Kit().loft(rings, mat, shade(col, 0.6 if q == 2 else 0.9))
     if q == 2:

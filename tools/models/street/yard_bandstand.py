@@ -94,4 +94,4 @@ def build(q):
     return m
 
 
-finish("yard_bandstand", build, shadow=0.55, dust=0.3)
+finish("yard_bandstand", build, near=390, far=40, shadow=0.55, dust=0.3)

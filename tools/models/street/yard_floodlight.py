@@ -47,4 +47,4 @@ def build(q):
     return m
 
 
-finish("yard_floodlight", build, shadow=0.35, dust=0.25)
+finish("yard_floodlight", build, near=130, far=30, shadow=0.35, dust=0.25)

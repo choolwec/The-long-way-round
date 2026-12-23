@@ -14,7 +14,7 @@ def build(q):
         t = r / R
         return PEAK - (PEAK - EDGE) * (t ** 1.15) + dz
 
-    steps = {2: [0.12, 0.45, 0.8, 1.15, R], 1: [0.0, 0.8, R], 0: [0.0, R]}[q]
+    steps = {2: [0.12, 0.45, 0.8, 1.15, R], 1: [0.0, R], 0: [0.0, R]}[q]
     for i in range(n):
         k = 0xffffff if i % 2 else 0xd2d2d2
         for a, b in zip(steps, steps[1:]):
@@ -44,10 +44,10 @@ def build(q):
         elif q:
             d = Vector((0, 0, 0.16))
             m.face([e0 - d, e1 - d, e1, e0], "body", 0xd8d8d8, both=True)
-    s = (3, 5, 12)[q]
+    s = (3, 4, 12)[q]
     m.tube((0, 0, 0), (0, 0, PEAK), 0.03 if q else 0.045, "matte", 0xc9b48c, sides=s, caps=False)
     if q:
-        m.lathe([(0.3, 0), (0.3, 0.05), (0.26, 0.08), (0.05, 0.09), (0.045, 0.32), (0.0, 0.32)] if q == 2 else [(0.3, 0), (0.29, 0.07), (0.05, 0.1), (0.05, 0.3)], "concrete", 0x9b968c, sides=(0, 8, 20)[q])
+        m.lathe([(0.3, 0), (0.3, 0.05), (0.26, 0.08), (0.05, 0.09), (0.045, 0.32), (0.0, 0.32)] if q == 2 else [(0.3, 0), (0.29, 0.07), (0.05, 0.1), (0.05, 0.3)], "concrete", 0x9b968c, sides=(0, 6, 20)[q])
         m.lathe([(0.06, PEAK - 0.02), (0.05, PEAK + 0.05), (0, PEAK + 0.09)], "matte", 0xe9e2d0, sides=s)
     if q == 2:
         m.lathe([(0.1, 2.62), (0.13, 2.68), (0.13, PEAK - 0.02), (0.02, PEAK + 0.02)], "body", 0xffffff, sides=8)
@@ -59,4 +59,4 @@ def build(q):
     return m
 
 
-finish("yard_umbrella", build, shadow=0.45, foot=0.12, dust=0.3, patch=0.04)
+finish("yard_umbrella", build, near=70, far=14, shadow=0.45, foot=0.12, dust=0.3, patch=0.04)

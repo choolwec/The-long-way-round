@@ -49,4 +49,4 @@ def build(q):
     return m
 
 
-finish("yard_fuel_canopy", build, shadow=0.45, dust=0.3, patch=0.05, size=2.5)
+finish("yard_fuel_canopy", build, near=215, far=60, shadow=0.45, dust=0.3, patch=0.05, size=2.5)
