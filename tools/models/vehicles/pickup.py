@@ -55,7 +55,8 @@ class Pickup(Car):
         a, b, w, z = self.BED
         low = cut(low, Kit().box(((a + b) / 2, 0, z + 1), (b - a, w * 2, 2), "matte", 0x55585b))
         # The gap between the cab and the bed.
-        low = cut(low, Kit().box((-0.80, 0, 1.3), (0.03, 3, 1.4), "matte", BLACK))
+        gap = Kit().box((-0.80, 0, 1.3), (0.03, 3, 1.4), "matte", BLACK) if q == 2 else both(Kit().box((-0.80, 1.0, 1.3), (0.03, 0.26, 1.4), "matte", BLACK))
+        low = cut(low, gap)
         return low, high
 
     def load(self, k, q):

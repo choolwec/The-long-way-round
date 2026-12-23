@@ -47,7 +47,7 @@ class DoubleCab(Car):
     grid_close = ([-1.38, -0.9, 0.0, 0.95, 1.38, 1.7, 1.95], 6, 6)
 
     def early(self, k, low, high, q):
-        low = cut(low, Kit().box((-1.04, 0, 1.5), (0.03, 3, 1.75), "matte", BLACK))
+        low = cut(low, Kit().box((-1.04, 0, 1.5), (0.03, 3, 1.75), "matte", BLACK) if q == 2 else both(Kit().box((-1.04, 1.0, 1.5), (0.03, 0.26, 1.75), "matte", BLACK)))
         # The canopy, with glass on three sides.
         hi, n = q == 2, 3 if q == 2 else 0
 
