@@ -136,11 +136,12 @@ class Tree(Kit):
                     self.poly([x[0] for x in q], [x[1] for x in q], [x[2] for x in q])
         return self
 
-    def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None):
+    def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None, plain=False):
         """Covers clumps with sprays of leaves. `col(place, out, rnd)` gives the inner and outer colour of a spray.
         `under`: how much of the underside gets leaves. `up`: how far the light treats the crown as one soft mass."""
         middle = middle or sum((c.c for c in clumps), Vector()) / len(clumps)
         size = [(c.r.x * c.r.y) ** 0.8 + (c.r.x * c.r.z) ** 0.8 * 2 for c in clumps]
+
         def places(count):
             for i, (c, s) in enumerate(zip(clumps, size)):
                 for d in ball(max(6, round(count * s / sum(size))), rnd, 0.5):
@@ -166,6 +167,11 @@ class Tree(Kit):
                 ax = (axis * math.cos(a) + side * math.sin(a)).normalized()
                 sd = (side * math.cos(a) - axis * math.sin(a)).normalized()
                 m = k * rnd.uniform(0.82, 1.1) * (1 - 0.12 * abs(i - (fan - 1) / 2))
+                if plain:
+                    # One face for each leaf: twice as many for the same cost.
+                    a, b = p - ax * long * m * 0.4, p + ax * long * m * 0.6
+                    self.poly([a + sd * wide * m * 0.5, b, a - sd * wide * m * 0.5][:: 1 if sd.cross(ax).dot(n) > 0 else -1], [mix(inner, outer, 0.35), outer, mix(inner, outer, 0.35)], soft, both=both)
+                    continue
                 self.leaflet(p - axis * long * k * 0.4, ax, sd, long * m, wide * m, soft, inner, outer, fold=fold, bend=bend * rnd.uniform(0, 1.6), both=both)
         return self
 
@@ -183,9 +189,6 @@ class Tree(Kit):
         no = np.where((np.linalg.norm(own, axis=1) > 0.5)[:, None], own, no)
         # Leaves have no use for texture places, and without them corners can be shared.
         return pos, no, lin, np.where(np.repeat(mi == LEAF, 3)[:, None], 0.0, uv), mi
-
-    def area(self, at, r):
-        return sum(f.calc_area() for f in self.bm.faces if (f.calc_center_median() - at).length < r)
 
 
 def curve(a, b, start, sag, steps, rnd, wander=0.0):

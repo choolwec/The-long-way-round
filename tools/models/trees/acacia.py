@@ -49,7 +49,7 @@ def acacia(name, seed, pads):
     near = Tree()
     wood(near, limbs, seed, (5, 3), least=0.03, skip=3)
     near.cores(clumps, 0.8, mix(DEEP, GREEN, 0.6), sides=7, rings=3, rnd=r(1), low=0.4)
-    near.dress(clumps, 340, 0.45, 0.27, colours, r(3), fan=1, lift=0.2, droop=0.04, under=0.25, bury=0.78)
+    near.dress(clumps, 680, 0.42, 0.28, colours, r(3), fan=1, plain=True, lift=0.2, droop=0.04, under=0.25, bury=0.78)
     near.occlude(0.42, reach=1.0, rays=20)
     far = Tree()
     for g in groups(clumps, 5):

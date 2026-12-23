@@ -45,7 +45,7 @@ def paints(green, deep, light, old, low, high):
     return colours
 
 
-def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 350), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=5, parts=5, up=0.3, **how):
+def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45), leaf=(0.29, 0.145), sprays=(1720, 700), look=(GREEN, DEEP, LIGHT), old=0x9a9a4c, sides=5, parts=5, up=0.3, **how):
     clumps, limbs, trunk = plan(seed, count, middle, size, **how)
     green, deep, light = look
     colours = paints(green, deep, light, old, middle[2] - size[2], middle[2] + size[2])
@@ -58,7 +58,7 @@ def broadleaf(name, seed, count=17, middle=(0, 0, 4.55), size=(2.65, 2.65, 2.45)
     near = Tree()
     wood(near, limbs[:9], seed, (5, 3), least=0.04, skip=3)
     near.cores(clumps, 0.86, mix(deep, green, 0.75), sides=6, rings=3, rnd=r(1), low=0.35)
-    near.dress(clumps, sprays[1], leaf[0] * 1.9, leaf[1] * 2.4, colours, r(3), fan=1, lift=0.4, droop=0.35, under=0.45, bury=0.86, up=up)
+    near.dress(clumps, sprays[1], leaf[0] * 1.75, leaf[1] * 2.7, colours, r(3), fan=1, plain=True, lift=0.4, droop=0.35, under=0.45, bury=0.86, up=up)
     near.occlude(0.5, reach=1.2, rays=20)
     far = Tree()
     for g in groups(clumps, parts):

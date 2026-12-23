@@ -4,7 +4,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from wood import *
 
-TRUNK, GREEN, DEEP, LIGHT, DEAD, FRUIT = 0x9b8a74, 0x678b40, 0x3a5228, 0xa3bd5c, 0x9c8050, 0xb87a30
+TRUNK, GREEN, DEEP, LIGHT, DEAD, FRUIT = 0x9b8a74, 0x638144, 0x3b5029, 0x9cb45e, 0x9c8050, 0xb87a30
 
 
 def bole(m, height, lean, foot, top, sides, rings, col=TRUNK):
@@ -27,28 +27,26 @@ def bole(m, height, lean, foot, top, sides, rings, col=TRUNK):
     return at(1)
 
 
-def frond(m, root, a, rise, long, pairs, wide, colours, rnd, rib=True, droop=1.0, turn=0.0):
-    """One arching feather. `pairs` of leaflets hang from both sides of the rib and lean towards its tip."""
-    d = Vector((math.cos(a), math.sin(a), 0))
-    s = Vector((-d.y, d.x, 0))
-    up0 = math.radians(rise)
-
-    def walk():
-        p, out, n = root.copy(), [], 14
-        for i in range(n + 1):
-            t = i / n
-            ang = up0 - droop * (0.35 * t + 1.35 * t * t)
-            out.append((p.copy(), (d * math.cos(ang) + UP * math.sin(ang) + s * turn * t).normalized()))
-            p += out[-1][1] * long / n
-        return out
-
-    line = walk()
+def arch(root, a, rise, long, droop=1.0, turn=0.0):
+    """The rib of a frond: gives a function from 0..1 to a place and a direction."""
+    d, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+    p, line, n = root.copy(), [], 14
+    for i in range(n + 1):
+        t = i / n
+        ang = math.radians(rise) - droop * (0.35 * t + 1.35 * t * t)
+        line.append((p.copy(), (d * math.cos(ang) + UP * math.sin(ang) + s * turn * t).normalized()))
+        p += line[-1][1] * long / n
 
     def on(t):
-        x = clamp(t) * (len(line) - 1)
-        i = min(int(x), len(line) - 2)
+        x = clamp(t) * n
+        i = min(int(x), n - 1)
         return line[i][0].lerp(line[i + 1][0], x - i), line[i][1].lerp(line[i + 1][1], x - i).normalized()
+    return line, on, s
 
+
+def frond(m, root, a, rise, long, pairs, wide, colours, rnd, rib=True, droop=1.0, turn=0.0):
+    """One arching feather. `pairs` of leaflets hang from both sides of the rib and lean towards its tip."""
+    line, on, s = arch(root, a, rise, long, droop, turn)
     inner, outer, stalk = colours
     if rib:
         for i in range(0, len(line) - 1, 2):
@@ -71,11 +69,15 @@ def frond(m, root, a, rise, long, pairs, wide, colours, rnd, rib=True, droop=1.0
             side = (u - axis * u.dot(axis)).normalized()
             n = (nn * 0.6 + s * k * 0.25 + UP * 0.35).normalized()
             c = rnd.uniform(0.86, 1.12)
-            m.leaflet(p, axis, side, size, broad, n, shade(inner, c), shade(outer, c), fold=0.18, bend=0.12, at=0.35, both=0.62)
-    return on(1.0)[0]
+            if rib:
+                m.leaflet(p, axis, side, size, broad, n, shade(inner, c), shade(outer, c), fold=0.18, bend=0.12, at=0.35, both=0.62)
+            else:
+                c *= 1.12
+                f, g = [p - u * broad * 0.62, p + u * broad * 0.62, p + axis * size], [shade(inner, c), shade(inner, c * 1.1), shade(outer, c)]
+                m.poly(f[::-k], g[::-k], n, both=0.62)
 
 
-def crown(rnd, count, high=74, low=-14):
+def crown(rnd, count, high=66, low=-14):
     """Direction and rise of each frond: young ones stand up in the middle, old ones hang."""
     out = []
     for i in range(count):
@@ -90,7 +92,7 @@ def tint(t):
     return shade(mix(DEEP, g, 0.55), 1.0 - 0.15 * t), mix(g, LIGHT, 0.5 * (1 - t)), mix(g, 0xb8b070, 0.5)
 
 
-def palm(name, seed, height=6.9, lean=0.45, count=19, long=3.35):
+def palm(name, seed, height=6.5, lean=0.45, count=19, long=3.35):
     def level(fronds, pairs, wide, sides, rings, rib, fruit):
         rnd = random.Random(seed)
         m = Tree()
@@ -110,25 +112,20 @@ def palm(name, seed, height=6.9, lean=0.45, count=19, long=3.35):
                 for _ in range(9):
                     q = c + Vector((rnd.gauss(0, 0.07), rnd.gauss(0, 0.07), rnd.uniform(-0.3, 0.0)))
                     m.core(Clump(q, 0.055), 1.0, shade(FRUIT, rnd.uniform(0.8, 1.1)), 4, 2, rnd, 0.5, [])
-        return m.occlude(0.4, reach=0.8, rays=20)
+        return m.occlude(0.4 if rib else 0.2, reach=0.8, rays=20)
 
     close = level(count, 26, 0.72, 10, 26, True, True)
-    near = level(12, 9, 0.78, 6, 5, False, False)
-    # Far: fronds of two folded pieces each.
+    near = level(15, 14, 0.8, 6, 5, False, False)
+    # Far: fronds of four faces each, folded along the rib.
     far = Tree()
-    top = bole(far, height, lean, 0.2, 0.125, 3, 2)
-    for a, rise, t, turn, k in crown(random.Random(seed + 1), 8, high=58):
-        d, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
-        up = math.radians(rise)
-        root = top + UP * 0.2
-        mid = root + (d * math.cos(up - 0.25) + UP * math.sin(up - 0.25)) * long * 0.5
-        end = mid + (d * math.cos(up - 1.05) + UP * math.sin(up - 1.05)) * long * 0.42
-        inner, outer, _ = tint(t)
-        w = 0.36
-        n = (UP + d * 0.4).normalized()
-        a1, b1 = mid + s * w - UP * 0.22, mid - s * w - UP * 0.22
-        far.poly([root, a1, end], [inner, outer, outer], n, both=0.7)
-        far.poly([root, end, b1], [inner, outer, outer], n, both=0.7)
+    top = bole(far, height, lean, 0.21, 0.14, 3, 2)
+    for a, rise, t, turn, k in crown(random.Random(seed + 1), 12):
+        _, on, s = arch(top + UP * (0.32 - 0.25 * t), a, rise, long * k * (0.8 + 0.2 * math.sin(math.pi * min(1, t + 0.25))), turn=turn)
+        inner, outer, _ = (shade(c, 0.86) for c in tint(t))
+        root, end = on(0)[0], on(1)[0] - UP * 0.1
+        for e in (1, -1):
+            q = [root, on(0.4)[0] + s * e * 0.55 - UP * 0.25, on(0.78)[0] + s * e * 0.5 - UP * 0.35, end]
+            far.poly(q[::e], [inner, mix(inner, outer, 0.6), outer, outer][::e], (UP + s * e * 0.3).normalized(), both=0.7)
     print("  leaf colour", leaf_mean(close), leaf_mean(near), leaf_mean(far))
     save("trees", name, close=close, near=near, far=far)
 
