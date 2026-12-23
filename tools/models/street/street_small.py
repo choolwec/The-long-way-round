@@ -63,7 +63,7 @@ def cabinet():
 
 # --- the lighter copies ---
 def near_hydrant(n=5):
-    m = Kit().lathe([(0.16, 0), (0.105, 0.07), (0.105, 0.55), (0, 0.75)] if n > 4 else [(0.14, 0), (0.11, 0.55), (0, 0.75)], "matte", RED, sides=n)
+    m = Kit().lathe([(0.16, 0), (0.105, 0.07), (0.105, 0.55), (0.075, 0.68), (0, 0.75)] if n > 4 else [(0.14, 0), (0.11, 0.55), (0, 0.75)], "matte", RED, sides=n)
     hull(m, (0, 0, 0.4), (0.09, 0.4, 0.1), "matte", YELLOW, "xXyYZ")
     if n > 4:
         hull(m, (0.13, 0, 0.4), (0.14, 0.13, 0.13), "matte", YELLOW, "XyYZ")

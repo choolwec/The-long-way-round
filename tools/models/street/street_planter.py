@@ -49,17 +49,17 @@ def light(rich):
         green = [0x567a34, 0x6d8c3e, 0x47692f][k]
         flower = [0xd8456a, 0xe8b52f, 0xe86a2f][k]
         if not rich:
-            m.lathe([(0.33, 0.5), (0, 0.84)], "matte", mix(green, flower, 0.12), at=(x, 0, 0), sides=5)
+            m.lathe([(0.33, 0.5), (0, 0.84)], "matte", shade(mix(green, flower, 0.12), 0.7), at=(x, 0, 0), sides=5)
             continue
-        m.lathe([(0.24, 0.5), (0.3, 0.64), (0, 0.8)], "matte", green, at=(x, 0, 0), sides=5)
+        m.lathe([(0.24, 0.5), (0.27, 0.62), (0, 0.76)], "matte", shade(green, 0.55), at=(x, 0, 0), sides=5)
         for i in range(4):
             # Leaves that stick out of the heap, and flowers on top of it.
             a = i * 1.57 + k
             c, s = math.cos(a), math.sin(a)
-            m.face([(x + c * 0.12 - s * 0.07, s * 0.12 + c * 0.07, 0.6), (x + c * 0.12 + s * 0.07, s * 0.12 - c * 0.07, 0.6), (x + c * 0.36, s * 0.32, 0.78)], "matte", shade(green, 1.15), both=True)
-        for i in range(3):
-            p = (x + r.uniform(-0.2, 0.2), r.uniform(-0.14, 0.14), r.uniform(0.76, 0.86))
-            m.lathe([(0.065, 0), (0, 0.03)], "matte", flower, at=p, sides=4)
+            m.face([(x + c * 0.12 - s * 0.07, s * 0.12 + c * 0.07, 0.6), (x + c * 0.12 + s * 0.07, s * 0.12 - c * 0.07, 0.6), (x + c * 0.36, s * 0.32, 0.78)], "matte", shade(green, 0.7), both=True)
+        for i in range(5):
+            p = (x + r.uniform(-0.21, 0.21), r.uniform(-0.2, 0.2), r.uniform(0.74, 0.86))
+            m.lathe([(0.075, 0), (0, 0.04)], "matte", flower if i % 2 else [0xe8b52f, 0xd8456a, 0xe8b52f][k], at=p, sides=3, turn=(0, 0, i))
     return m
 
 

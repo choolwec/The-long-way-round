@@ -674,10 +674,10 @@ impl Maker<'_> {
         }
         let (left, right) = rt.carriageway();
         for off in [left - 0.23, -right + 0.23] {
-            let mut s = r.range(5.0, 22.0);
+            let mut s = r.range(5.0, 45.0);
             while s < len - 4.0 {
                 flat(out, "street_drain", s, off, 0.66);
-                s += r.range(34.0, 48.0);
+                s += r.range(65.0, 95.0);
             }
         }
     }
