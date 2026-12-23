@@ -39,6 +39,10 @@ def build(sides, fine):
         # Small blocks under the cornice, a round lamp in each half of the ceiling.
         for i in range(10):
             m.box((1.76, -1.8 + i * 0.4, 4.38), (0.12, 0.16, 0.13), "body", 0xe4e1da)
+    else:
+        for i in range(10):
+            y = -1.8 + i * 0.4
+            m.face([(1.78, y - 0.08, 4.32), (1.78, y + 0.08, 4.32), (1.83, y + 0.08, 4.46), (1.83, y - 0.08, 4.46)], "body", 0xffffff)
     for s in (-1, 1):
         if fine:
             m.lathe([(0.2, 3.90), (0.2, 3.985)], "metal", DARK, at=(0.6, s * 1.0, 0), sides=12)

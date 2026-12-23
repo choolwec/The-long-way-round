@@ -4,6 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from centre_kit import *
 
 FRAME, TRIM = 0x33383c, 0xa8aeb0
+LOBBY = 0x383a38  # behind the doors: dark by day, a lit hall at night
 
 
 def build(fine):
@@ -25,6 +26,7 @@ def build(fine):
     # Glass: side lights, four door leaves and the lit band above them.
     zs, top = 0.3, 2.62
     m.face([(0.14, -2.65, zs), (0.14, 2.65, zs), (0.14, 2.65, top), (0.14, -2.65, top)], "glass", GLASS)
+    m.face([(0.15, -1.6, zs), (0.15, 1.6, zs), (0.15, 1.6, top), (0.15, -1.6, top)], "lamp", LOBBY)
     m.face([(0.14, -2.65, top), (0.14, 2.65, top), (0.14, 2.65, 3.88), (0.14, -2.65, 3.88)], "lamp", 0x4f4636)
     for y in (-2.6, -1.62, 1.62, 2.6):
         m.box((0.2, y, 2.08), (0.14, 0.09, 3.58), "metal", FRAME)
@@ -86,6 +88,7 @@ def middle():
     m.face([(0.45, -1.3, 0.306), (1.25, -1.3, 0.306), (1.25, 1.3, 0.306), (0.45, 1.3, 0.306)], "matte", 0x3a3634)
     q = lambda x, y0, y1, z0, z1: [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)]
     m.face(q(0.14, -2.65, 2.65, 0.3, 2.62), "glass", GLASS)
+    m.face(q(0.15, -1.6, 1.6, 0.3, 2.62), "lamp", LOBBY)
     m.face(q(0.14, -2.65, 2.65, 2.62, 3.88), "lamp", 0x4f4636)
     for y in (-2.6, -1.62, 1.62, 2.6):
         slab(m, (0.14, 0.27), (y - 0.05, y + 0.05), (0.3, 3.87), "metal", FRAME, "btk")
@@ -126,6 +129,7 @@ def far():
         slab(m, (0.4, 1.1), (s * 3.85 - 0.45, s * 3.85 + 0.45), (0, 1.1), "roof", 0x46602a, "bk")
     slab(m, (0, 0.7), (-3.3, 3.3), (3.9, 4.48), "body", 0xe0ddd6, "bk")
     m.face([(0.14, -2.65, 0.3), (0.14, 2.65, 0.3), (0.14, 2.65, 2.7), (0.14, -2.65, 2.7)], "glass", 0x2c3a42)
+    m.face([(0.15, -1.6, 0.3), (0.15, 1.6, 0.3), (0.15, 1.6, 2.7), (0.15, -1.6, 2.7)], "lamp", LOBBY)
     m.face([(0.14, -2.65, 2.7), (0.14, 2.65, 2.7), (0.14, 2.65, 3.9), (0.14, -2.65, 3.9)], "lamp", 0x4f4636)
     slab(m, (0.65, 2.3), (-2.65, 2.65), (3.32, 3.54), "metal", 0x4a5a60, "k")
     slab(m, (0, 1.7), (-2.95, 2.95), (0, 0.26), "concrete", 0xb0a99c, "bk")

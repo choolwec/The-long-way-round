@@ -8,6 +8,14 @@ WHITE, PALE, STEEL, DARK, BLACK = 0xffffff, 0xd4d6d4, 0x9aa0a4, 0x4a4f54, 0x353a
 GLASS, YELLOW, RED = 0x1c2a33, 0xd9a02a, 0xb03a2c
 
 
+def _box(self, at, size, mat, col, turn=(0, 0, 0), bevel=0.0, steps=1, top=(1, 1), _old=Kit.box):
+    """As in the kit, but edges are cut off flat: two steps are shaded as one curve, and make flat things look puffed up."""
+    return _old(self, at, size, mat, col, turn, bevel, steps, top)
+
+
+Kit.box = _box
+
+
 def grime(m, foot=0.25, high=0.6, blot=0.14, size=1.3):
     """Splashes at the foot, and large soft blotches, so that no surface is one flat colour."""
     def f(p, n, c, k):

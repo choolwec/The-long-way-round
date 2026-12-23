@@ -22,7 +22,7 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     f.put(false, Shape::Box, [-d * 0.08, 0.0, a - 0.4], [d * 0.84, w * 0.84], b - a, 4, wall, trim);
                     f.put(false, Shape::Box, [-d * 0.16, 0.0, b - 0.8], [d * 0.62, w * 0.62], h - b + 1.2, 4, wall, trim);
                     roof_deck(f, d * 0.88, 0.0, d * 0.1, w * 0.9, a, r);
-                    front(f, [d, 0.0], w, a, 4, wall, own);
+                    front(f, d, w, a, wall, own);
                     parapet(f, [0.0, 0.0], d, w, a, wall);
                     parapet(f, [-d * 0.08, 0.0], d * 0.84, w * 0.84, b - 0.4, wall);
                     let top = Frame { o: f.o - (f.x * d * 0.16).extend(0.0), ..Frame { out: &mut *f.out, ..*f } };
@@ -49,23 +49,23 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                 2 => {
                     f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 4, wall, trim);
                     roof_deck(f, 0.0, 0.0, d, w, h + 0.4, r);
-                    front(f, [d, 0.0], w, h + 0.4, 4, wall, own);
+                    front(f, d, w, h + 0.4, wall, own);
                 }
                 3 if h > 10.0 => {
                     let g = pick(r, &TOWERS);
                     f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h * 0.8, 4, wall, trim);
                     f.put(false, Shape::Box, [0.0, 0.0, h * 0.8], [d * 0.94, w * 0.94], h * 0.2, 5, g, wall);
                     roof_kit(f, d * 0.94, w * 0.94, h, wall, r);
-                    front(f, [d, 0.0], w, h * 0.8, 4, wall, own);
+                    front(f, d, w, h * 0.8, wall, own);
                 }
                 _ => {
                     f.put(false, Shape::Box, [0.0, 0.0, 0.0], [d, w], h + 0.4, 4, wall, trim);
                     roof_kit(f, d, w, h + 0.4, wall, r);
-                    front(f, [d, 0.0], w, h + 0.4, 4, wall, own);
+                    front(f, d, w, h + 0.4, wall, own);
                     // A large picture along the front of some roofs.
                     if w > 8.0 && own.chance(0.3) {
                         let k = (w * 0.9 / 5.2).min(1.15);
-                        f.prop(true, "centre_billboard", [d - 1.7 * k, 0.0, h + 0.4], 0.0, Vec3::splat(k), NONE);
+                        f.prop(true, ["centre_billboard", "centre_billboard_2"][own.below(2)], [d - 1.7 * k, 0.0, h + 0.4], 0.0, Vec3::splat(k), NONE);
                     }
                 }
             }
@@ -117,7 +117,13 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                     let q = d.min(w) * 0.86;
                     f.put(false, Shape::Drum, [0.0, 0.0, low], [q, q], h - low, 5, glass, stone);
                     f.put(false, Shape::Drum, [0.0, 0.0, h], [q * 1.06, q * 1.06], 1.2, PLAIN, stone, stone);
-                    f.prop(true, "centre_helipad", [0.0, 0.0, h + 1.2], own.below(8) as f32 * 0.785, Vec3::splat(q / 7.9), NONE);
+                    if own.chance(0.6) {
+                        f.prop(true, "centre_helipad", [0.0, 0.0, h + 1.2], own.below(8) as f32 * 0.785, Vec3::splat(q / 7.9), NONE);
+                    } else {
+                        f.prop(true, "centre_plant", [q * 0.3, 0.0, h + 1.2], 0.0, Vec3::splat(q / 10.5), NONE);
+                        f.prop(true, "centre_lift_house", [-q * 0.45, q * 0.2, h + 1.2], 0.0, Vec3::splat(q / 10.5), stone);
+                        f.prop(true, "centre_mast", [-q * 0.35, -q * 0.45, h + 1.2], 0.0, vec3(1.2, 1.2, 1.0), NONE);
+                    }
                     return;
                 }
                 3 => {
@@ -127,7 +133,14 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
                         f.put(false, Shape::Box, [x * d * 0.83, y * w * 0.83, low], [0.55, 0.55], h - low + 2.4, PLAIN, stone, stone);
                     }
                     around(f, d * 0.84, w * 0.84, |f, at, half, turn| ribs(f, at, half, turn, 1.6, low, h, 3, 0.7, stone));
-                    if !f.prop(true, "centre_crown_2", [0.0, 0.0, h], 0.0, vec3(d * 0.078, w * 0.078, (d + w) * 0.034), stone) {
+                    let blades = own.chance(0.4) && assets::prop("centre_crown").is_some();
+                    if blades {
+                        f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.5, w * 0.5], h * 0.07, 5, glass, stone);
+                        parapet(f, [0.0, 0.0], d * 0.5, w * 0.5, h * 1.07, stone);
+                        f.prop(true, "centre_crown", [0.0, 0.0, h], 0.0, vec3(d * 0.084, w * 0.084, 0.9), stone);
+                        f.prop(true, "centre_mast", [0.0, 0.0, h * 1.07], 0.0, vec3(1.3, 1.3, 1.1), NONE);
+                    }
+                    if !blades && !f.prop(true, "centre_crown_2", [0.0, 0.0, h], 0.0, vec3(d * 0.078, w * 0.078, (d + w) * 0.034), stone) {
                         f.put(false, Shape::Hip, [0.0, 0.0, h], [d * 0.7, w * 0.7], h * 0.1, SHEET, shade_u(glass, 0.9), stone);
                     }
                     return;
@@ -145,7 +158,9 @@ pub(super) fn build(f: &mut Frame, b: &Building, d: f32, w: f32, h: f32, r: &mut
             }
             if r.chance(0.5) {
                 f.put(false, Shape::Box, [0.0, 0.0, h], [d * 0.55, w * 0.55], h * 0.12, 5, glass, stone);
-                parapet(f, [0.0, 0.0], d * 0.84, w * 0.84, h, stone);
+                if !own.chance(0.4) || !f.prop(true, "centre_crown", [0.0, 0.0, h], 0.0, vec3(d * 0.084, w * 0.084, 0.8), stone) {
+                    parapet(f, [0.0, 0.0], d * 0.84, w * 0.84, h, stone);
+                }
                 parapet(f, [0.0, 0.0], d * 0.55, w * 0.55, h * 1.12, stone);
                 f.prop(true, "centre_dishes", [d * 0.2, -w * 0.18, h * 1.12], 0.0, Vec3::ONE, NONE);
                 if !f.prop(true, "centre_mast", [-d * 0.2, w * 0.2, h * 1.12], 0.0, vec3(1.3, 1.3, h * 0.13 / 12.0), NONE) {
@@ -244,9 +259,7 @@ fn cornice(f: &mut Frame, at: [f32; 2], half: f32, turn: f32, z: f32, size: f32,
     f.prop(false, "centre_ledge", [at[0], at[1], z], turn, vec3(size, (half + 0.4 * size) * 2.0, size), c);
 }
 /// The front of an office of style 4: a way in, a ledge over the ground floor and one at the top, and fins or more ledges between.
-fn front(f: &mut Frame, at: [f32; 2], w: f32, top: f32, style: u8, wall: [u8; 4], own: &mut Rng) {
-    let d = at[0];
-    debug_assert!(style == 4);
+fn front(f: &mut Frame, d: f32, w: f32, top: f32, wall: [u8; 4], own: &mut Rng) {
     f.prop(false, "centre_entrance", [d, 0.0, FOOT], 0.0, vec3(1.0, (w / 7.0).min(1.0), 1.0), wall);
     let light = shade_u(wall, 1.06);
     let kind = own.below(4);
