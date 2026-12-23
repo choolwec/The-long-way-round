@@ -29,6 +29,11 @@ def ball(n, rnd=None, jitter=0.0):
     return out
 
 
+def tint(i):
+    """No two clumps of a crown are equally light."""
+    return 1 + 0.13 * math.sin(i * 2.4 + 1)
+
+
 class Clump:
     """One lumpy mass of leaves in a crown."""
 
@@ -118,7 +123,7 @@ class Tree(Kit):
     def cores(self, clumps, k, col, sides=7, rings=4, rnd=None, low=0.6, lumps=1.0):
         """The dark inside of each clump, so that no daylight shows through it."""
         for self.now, c in enumerate(clumps):
-            self.core(c, k, col, sides, rings, rnd, low, lumps, [o for o in clumps if o is not c])
+            self.core(c, k, shade(col, tint(self.now)), sides, rings, rnd, low, lumps, [o for o in clumps if o is not c])
         return self
 
     def core(self, c, k, col, sides, rings, rnd, low, lumps, others):
@@ -137,9 +142,10 @@ class Tree(Kit):
                     self.poly([x[0] for x in q], [x[1] for x in q], [x[2] for x in q])
         return self
 
-    def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None, plain=0.0):
+    def dress(self, clumps, count, long, wide, col, rnd, fan=3, spread=0.75, lift=0.35, droop=0.15, fold=0.25, bend=0.1, both=0.0, under=0.35, bury=0.82, up=0.35, middle=None, plain=0.0, small=False):
         """Covers clumps with sprays of leaves. `col(place, out, rnd)` gives the inner and outer colour of a spray.
         `under`: how much of the underside gets leaves. `up`: how far the light treats the crown as one soft mass.
+        `small`: a twig of many small leaves of all sizes, one face each and pointed at both ends.
         `plain`: one face for each leaf, which starts in the colour of the core beside it and ends this much of the way to `col`."""
         middle = middle or sum((c.c for c in clumps), Vector()) / len(clumps)
         size = [(c.r.x * c.r.y) ** 0.8 + (c.r.x * c.r.z) ** 0.8 * 2 for c in clumps]
@@ -169,8 +175,20 @@ class Tree(Kit):
             side = (side + n * rnd.uniform(-0.45, 0.45)).normalized()
             away = p - middle
             soft = (n * 0.55 + (away.normalized() if away.length > 0.1 else UP) * 0.35 + UP * up).normalized()
-            k = rnd.uniform(0.8, 1.2)
-            inner, outer = col(p, n, rnd)
+            k = rnd.uniform(0.62, 1.35) if small else rnd.uniform(0.8, 1.2)
+            inner, outer = [shade(x, tint(self.now)) for x in col(p, n, rnd)]
+            if small:
+                hue, foot = rnd.uniform(0.86, 1.14), p - axis * long * k
+                for i in range(fan):
+                    t = (i + rnd.uniform(0.2, 0.8)) / fan
+                    a, m = (1.15 - 0.95 * t) * (1 if i % 2 else -1) + rnd.uniform(-0.3, 0.3), rnd.uniform(0.6, 1.35) * k
+                    ax = (axis * math.cos(a) + side * math.sin(a) + n * rnd.uniform(-0.35, 0.45)).normalized()
+                    sd = (side * math.cos(a) - axis * math.sin(a)).normalized() * rnd.choice((1, -1))
+                    b, c = foot + axis * long * k * 1.7 * t, hue * rnd.uniform(0.85, 1.15)
+                    q = [b, b + ax * long * m * 0.45 + sd * wide * m, b + ax * long * m]
+                    up_ = (soft + sd * rnd.uniform(-0.3, 0.5) + ax * 0.2).normalized()
+                    self.poly(q[:: 1 if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) > 0 else -1], [shade(x, c) for x in (inner, mix(inner, outer, 0.6), outer)][:: 1 if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) > 0 else -1], up_)
+                continue
             for i in range(fan):
                 a = (i - (fan - 1) / 2) * spread + rnd.uniform(-0.12, 0.12)
                 ax = (axis * math.cos(a) + side * math.sin(a)).normalized()
