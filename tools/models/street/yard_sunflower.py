@@ -37,12 +37,12 @@ def build(q):
         x = (r - 1.5) * GAP
         if q == 0:
             z = lambda y: 1.45 + 0.12 * bump((x, y, 0), 0.8)
-            for i in range(3):
-                y0, y1 = -LONG / 2 + LONG * i / 3, -LONG / 2 + LONG * (i + 1) / 3
+            for i in range(4):
+                y0, y1 = -LONG / 2 + LONG * i / 4, -LONG / 2 + LONG * (i + 1) / 4
                 for s in (1, -1):
                     ps = [(x + s * 0.42, y0, 0.3), (x + s * 0.42, y1, 0.3), (x + s * 0.1, y1, 1.25), (x + s * 0.1, y0, 1.25)]
                     m.face(ps if s > 0 else ps[::-1], "leaf", 0x868a70)
-                m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "leaf", 0xb0a060)
+                m.face([(x + 0.26, y0, 1.25), (x + 0.26, y1, 1.25), (x - 0.12, y1, z(y1) + 0.1), (x - 0.12, y0, z(y0) + 0.1)], "matte", (0xb08c24, 0x9c7c22)[(i + r) % 2])
             continue
         n = 12
         for i in range(n):
