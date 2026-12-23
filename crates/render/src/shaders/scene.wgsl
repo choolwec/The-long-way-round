@@ -219,27 +219,28 @@ fn fine_land(i: VOut, base: Surf, foot: f32, lod: f32, near: f32, close: f32) ->
         var bare = saturate((a.b * 0.42 + a.a * 0.26 + far.b * 0.32 + town * 0.20) * 5.0 - 2.7) * (0.45 + 0.55 * saturate(i.p.z * 0.18 - 0.45));
         var tint = vec3f(0.0);
         if (town < 0.24) {
-            // Open country: the shades of the land run into each other, but by the water it stays green.
-            let open = 1.0 - town * 4.17;
-            s.albedo = mix(s.albedo, vec3f(0.205, 0.190, 0.080), 0.66 * open * saturate(i.p.z * 0.15 - 0.3));
+            // Open country: the shades of the land run into each other, but by the water it stays green, and so do kept strips.
+            let open = select(1.0 - town * 4.17, 0.0, verge);
+            s.albedo = mix(s.albedo, vec3f(0.140, 0.172, 0.060), 0.66 * open * saturate(i.p.z * 0.15 - 0.3));
             // Scrub in the wilder parts, in clumps.
             let wild = saturate(far.r * 3.0 + a.r * 2.0 - 2.1);
-            let scrub = open * saturate(a.a * 6.5 + tuft * 2.5 - 5.5 + 1.2 * wild) * (0.18 + 0.33 * wild) * (1.0 - bare);
-            s.albedo *= 1.0 - scrub;
+            let scrub = open * saturate(a.a * 4.0 + tuft * 1.6 - 3.4 + 0.9 * wild) * (0.18 + 0.33 * wild) * (1.0 - bare);
+            s.albedo *= 1.0 - scrub * vec3f(0.80, 0.42, 0.62);
             dry -= scrub * 0.3;
         } else {
             // Gardens and lawns: a quieter green, worn in smaller places.
             let lawn = saturate(min(town * 20.0 - 4.8, 3.3 - town * 7.1));
-            dry += lawn * ((a.a - far.g) * 0.28 - 0.03);
-            tint = vec3f(0.18, 0.02, 0.36) * lawn;
+            dry += lawn * ((a.a - far.g) * 0.28 - 0.10);
+            tint = vec3f(0.04, 0.03, 0.14) * lawn;
             bare = max(bare, lawn * saturate(a.g * 4.4 + a.a * 2.7 - 4.3) * 0.9);
             // Between small houses grass holds on in patches.
-            let grass = saturate(town * 7.1 - 2.3) * saturate(a.r * 3.2 + far.g * 2.1 + a.a * 1.8 - 3.0);
-            s.albedo = mix(s.albedo, vec3f(0.150, 0.158, 0.062), grass * 0.85);
+            let grass = saturate(town * 7.1 - 2.3) * saturate(a.r * 3.2 + far.g * 2.1 + a.a * 1.8 - 2.75);
+            s.albedo = mix(s.albedo, vec3f(0.128, 0.160, 0.054), grass * 0.85);
             bare *= 1.0 - 0.7 * grass;
         }
-        // The strip beside a road is a little bluer.
-        s.albedo *= select(vec3f(1.0), vec3f(0.95, 0.88, 1.18), verge) * (mix(vec3f(0.56, 0.68, 0.66), vec3f(1.16, 0.96, 1.02), saturate(dry * 3.6 - 1.3)) + tint);
+        // Strips and islands in the road are kept, so they are greener and less worn.
+        if (verge) { dry -= 0.10; bare *= 0.4; }
+        s.albedo *= select(vec3f(1.0), vec3f(0.80, 0.96, 0.94), verge) * (mix(vec3f(0.56, 0.68, 0.66), vec3f(1.08, 0.97, 0.94), saturate(dry * 3.6 - 1.6)) + tint);
         bare = saturate(bare + (0.5 - tuft) * 1.3 * near * bare);
         var earth = 0.80 + 0.3 * a.g;
         // A dozen metres around a field the plough has turned the soil, in its rows.
