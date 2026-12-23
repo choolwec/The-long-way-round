@@ -56,4 +56,5 @@ One line per decision. "Delegated" means the owner asked for decisions to be mad
 53. The picture kept from frame to frame is now stored in 32 bits as well, as a square root with a little grain. This replaces the last sentence of 51. By day and at night no difference could be seen.
 54. When models and ground change the look, the same twelve views are drawn before and after (`docs/testing/pictures/tour.sh`), and speed is measured on the laptop before a version is packaged.
 55. Kept strips, medians and roundabouts are always greener than open land. Open land stays a dry savannah green, with no dark patches.
-56. Fields are drawn at any distance, because they give the far land its colours. Worn borders of plots end at 1 km and small things of a yard at 2 km, and flat things throw no shadow.
+56. Fields are drawn at any distance, because they give the far land its colours. Other props end where they would cover less than 2.5 points of the picture, worn borders at about 1 km, and flat things throw no shadow.
+57. Trees over 1.1 km away use a shape made from the far one at the start, so model files need no fourth level.

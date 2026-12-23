@@ -190,3 +190,13 @@ So the default stays at 720 lines, and the busy city needs about 1 ms back befor
 **First saving, version 2.3.0** (commit f6407be, counted in the cloud and not yet timed on the laptop). Worn borders end at 1 km, small yard things at 2 km, and beds and borders throw no shadow. In five views of the busy city, triangles fell by 4 to 6 percent (high: 2.74 to 2.64 million) and draws by 6 to 10 percent (high: 2,019 to 1,892), and pictures looked the same.
 
 Merge by merge on the laptop (busy city, one run of 5 s a view, so 0.3 ms may be chance), the main drawing pass, high / street: before the merges 6.5 / 5.9 ms; with the first towers and yards 7.0 / 6.3; with homes 7.1 / 6.6; with the ground 7.0 / not measured. So the ground shader is not the cause.
+
+**Two more savings** (counted in the cloud, not yet timed on the laptop), each a commit of its own so that it can be measured and undone:
+
+| Commit | What | High, busy city: triangles, draws |
+|---|---|---|
+| f6407be | first saving, above | 2.64 million, 1,892 |
+| 244a9ec | props end where they would cover less than 2.5 points of the picture | 2.63 million, 1,857 |
+| e59ecc8 | trees over 1.1 km away have about half the triangles | 2.47 million, 1,857 |
+
+Together with the first, that is 10 percent fewer triangles and 8 percent fewer draws than 4935acb in the high view. Pictures before and after were compared in eight views, and the trees also enlarged four times; no difference was seen.
