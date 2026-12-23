@@ -11,7 +11,7 @@ def side(x):
     t = abs(x) / 3.0
     top, solid = 0.335 + 0.185 * t ** 3, max(0.0, min(1.0, (abs(x) - 2.35) / 0.30))
     # The ends are left solid.
-    return 0.045 + 0.375 * (1 - t ** 2.7) ** 0.8 if t < 1 else 0.045, top, -0.15 + 0.50 * t ** 5, 0.10 + (top - 0.125) * solid
+    return 0.045 + 0.375 * (1 - t ** 2.7) ** 0.8 if t < 1 else 0.045, top, -0.15 + 0.50 * t ** 5, 0.10 + (top - 0.10) * solid
 
 
 def hull(m, xs, full):
