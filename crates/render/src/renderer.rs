@@ -23,7 +23,12 @@ use wgpu::*;
 
 const CHUNK: f32 = 500.0;
 const CHUNKS: usize = 12;
+/// Holds the past pictures, which need the finer steps to blend cleanly.
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
+/// Cards that can draw to it get the scene in half the memory. Nothing reads its alpha.
+fn scene_format(d: &Device) -> TextureFormat {
+    if d.features().contains(Features::RG11B10UFLOAT_RENDERABLE) { TextureFormat::Rg11b10Ufloat } else { HDR }
+}
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -382,7 +387,7 @@ impl Renderer {
         let through = Some((false, Always, 0));
         let cast = Some((true, LessEqual, 1));
         let alpha = Some(BlendState::ALPHA_BLENDING);
-        let hdr = Some(HDR);
+        let hdr = Some(scene_format(d));
         let lane_b = [buffers(16, VertexStepMode::Vertex, &lane_a)];
         let line_b = [buffers(16, VertexStepMode::Vertex, &line_a)];
         let pipes = Pipes {
@@ -402,7 +407,7 @@ impl Renderer {
             sh_facade: pipe(&l_shadow, &m_sh_facade, "vs", None, &[vert, part], None, None, cast, None),
             ao: pipe(&l_post, &m_post, "vs_full", Some("fs_ao"), &[], Some(TextureFormat::R8Unorm), None, None, None),
             shade: pipe(&l_post, &m_post, "vs_full", Some("fs_shade"), &[], hdr, Some(mul), None, None),
-            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], hdr, None, None, None),
+            resolve: pipe(&l_post, &m_post, "vs_full", Some("fs_resolve"), &[], Some(HDR), None, None, None),
             last: pipe(&l_post, &m_post, "vs_full", Some("fs_final"), &[], Some(out), None, None, None),
         };
         let mesh = |m: &Mesh| [fixed(d, &queue, BufferUsages::VERTEX, &m.v), fixed(d, &queue, BufferUsages::INDEX, &m.i)];
@@ -454,7 +459,7 @@ impl Renderer {
             return;
         }
         let d = &self.device;
-        let scene = target(d, size.0, size.1, HDR);
+        let scene = target(d, size.0, size.1, scene_format(d));
         let depth = target(d, size.0, size.1, DEPTH);
         let ao = target(d, size.0 / 2, size.1 / 2, TextureFormat::R8Unorm);
         let history = [target(d, w, h, HDR), target(d, w, h, HDR)];

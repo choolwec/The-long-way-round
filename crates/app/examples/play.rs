@@ -2,7 +2,7 @@
 //! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
 //! `down:x,y` `up:x,y` (button held between them) `sweep:x,y,x,y,…` (ground places with the button held) `shift:1` or `shift:0`
 //! `stdin` (more commands, one a line) `fuzz:seed,steps` (random input) `ground:x,y` (where a pixel is) `net` (counts)
-//! `wheel:n` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` (picture, in `play` in the temporary folder) `info`
+//! `wheel:n` `sky:hour,weather` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` (picture, in `play` in the temporary folder) `info`
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use lwr_app::app::{App, Pick, Screen};
 use lwr_app::files::Files;
@@ -90,7 +90,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let i = Instance::default();
     let ad = pollster::block_on(i.request_adapter(&Default::default())).expect("graphics");
-    let (dev, queue) = pollster::block_on(ad.request_device(&Default::default())).unwrap();
+    let (dev, queue) = pollster::block_on(ad.request_device(&DeviceDescriptor { required_features: ad.features() & Features::RG11B10UFLOAT_RENDERABLE, ..Default::default() })).unwrap();
     let size = std::env::var("SIZE").ok().and_then(|s| s.split_once('x').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))).unwrap_or((1280, 720));
     let fmt = TextureFormat::Rgba8Unorm;
     let tex = dev.create_texture(&TextureDescriptor { label: None, size: Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format: fmt, usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC, view_formats: &[] });
@@ -196,6 +196,11 @@ fn run(r: &mut Rig, a: &str) {
                     Some(p) => r.click(p, PointerButton::Primary),
                     None => println!("NO BUTTON: {x}"),
                 }
+            }
+            // The hour, and 0 to 3 for clear, overcast, rain or fog.
+            "sky" => {
+                r.app.sky = Some((n[0], [lwr_core::Weather::Clear, lwr_core::Weather::Overcast, lwr_core::Weather::Rain, lwr_core::Weather::Fog][n.get(1).map_or(0, |w| *w as usize).min(3)]));
+                (0..120).for_each(|_| r.frame(None));
             }
             "wheel" => {
                 r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, n[0]), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });

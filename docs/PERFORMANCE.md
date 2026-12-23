@@ -68,3 +68,17 @@ Not measured yet: battery power, memory use, and speed after 30 minutes.
 | high, night: frames a second | 56 | 55 | 53 |
 
 **Lighter shadows (kept).** Vehicles beyond 26 m and trees in blocks more than 30 m away now throw the shadow of their simplest shape. In a street picture of `two-years.lwr` this took the triangles from 3.3 to 2.4 million, with no difference to be seen.
+
+## 23/12/2026, first drafts of all nine jobs together
+
+`twenty-years-busy.lwr`, night, 4 s for each part. Pictures: far better than before in every view.
+
+| Step | high: frames a second | high: graphics, ms | street: frames a second | street: graphics, ms |
+|---|---|---|---|---|
+| Detailed models off | 57 | 15.7 | 75 | 11.6 |
+| All drafts, shadows as before this step | 48 | 19.4 | 44 | 20.8 |
+| Props beyond 20 m throw the shadow of their simplest shape, small ones beyond 90 m none; trees keep theirs to 90 m, because the simple one showed corners | 45 | 20.2 | 49 | 18.6 |
+| Newer drafts | 47 | 19.8 | 48 | 19.1 |
+| The scene is held in half the memory (`Rg11b10Ufloat`), the past pictures as before | 48 | 19.0 | 51 | 18.0 |
+
+At half the drawing size the scene pass falls from 9.9 to 7.2 ms high up and from 9.0 to 6.1 ms in a street, so shapes cost more than pixels. The most triangles are in distant trees, then in vehicles (`TALLY=1` with `play … shot:x` lists them). The agents were asked for lighter middle and far versions, and for cheaper shaders.
