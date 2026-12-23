@@ -2,7 +2,7 @@
 Made for a plot 34 m deep and 54 m wide."""
 from lib import *
 
-TEAL, CREAM, ORG, GREY = 0x23707c, 0xe9e2d0, 0xd9742c, 0x9aa0a2
+TEAL, CREAM, ORG, GREY = 0x34666e, 0xe9e2d0, 0xd9742c, 0x9aa0a2
 BUS = [0x2f7f5a, 0xe2ae2c, 0xb8402c, 0x2c5fa0, 0xe8e2d4]
 
 
@@ -162,8 +162,6 @@ def build(lod):
             m.blk(18.0, y - 1.6, 0, 19.2, y + 1.6, 0.5, "concrete", 0xb8b0a0, "tfblr", 0x6b4a34)
             for j in range(3):
                 m.leaves((18.6, y - 1.0 + j, 0.75), 0.55)
-        for y in (-22.2, 22.2):
-            m.palm((-17, y + (3.4 if y > 0 else -3.4), 0), 7.0) if False else None
     m.palm((-11.4, -25.2, 0), 7.0)
     m.palm((-11.4, 25.2, 0), 7.6)
     return m.weather(0.7, streak=0.14).finish(0.6, 2.6)

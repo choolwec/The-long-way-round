@@ -9,6 +9,9 @@ fn made(kind: SiteKind) -> Made {
         SiteKind::Stadium => ([37.0, 37.0], 0x9a948a, &[("landmark_stadium", 18.5, 18.5, false), ("landmark_stadium", -18.5, -18.5, true), ("landmark_stadium_b", 18.5, -18.5, false), ("landmark_stadium_b", -18.5, 18.5, true), ("landmark_stadium_gate", 37.6, 0.0, false), ("landmark_stadium_board", 0.0, 34.4, false)]),
         SiteKind::Hospital => ([20.0, 28.0], 0xa09a90, &[("landmark_hospital", 0.0, 0.0, false)]),
         SiteKind::Market => ([20.0, 25.0], 0xa88462, &[("landmark_market", 0.0, 0.0, false)]),
+        SiteKind::University => ([22.0, 30.0], 0x9c8a6a, &[("landmark_university", -14.6, 0.0, false), ("landmark_university_wing", 6.8, 23.6, false), ("landmark_university_wing", 6.8, -23.6, true), ("landmark_university_court", 7.6, 0.0, false)]),
+        SiteKind::School => ([14.0, 23.0], 0x9c8a6a, &[("landmark_school", 0.0, 0.0, false)]),
+        SiteKind::BusStation => ([17.0, 27.0], 0x86837d, &[("landmark_busstation", 0.0, 0.0, false)]),
         _ => ([1.0; 2], 0, &[]),
     }
 }

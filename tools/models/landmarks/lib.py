@@ -149,11 +149,11 @@ class M(Kit):
         e = 0.05
         if kind in ("win", "arch", "glaze"):
             m, c = self._pane(op[6] if len(op) > 6 else 0.33)
-        elif kind == "void":
+        elif kind in ("void", "archhole"):
             m, c = "matte", 0x201f1e
         else:
             m, c = "matte", op[5]
-        if kind == "arch":
+        if kind in ("arch", "archhole"):
             r = (a1 - a0) / 2
             self.poly([P(a0, b0, e), P(a1, b0, e), P(a1, b1 - r, e), P(a1 - r * 0.3, b1 - r * 0.3, e), P((a0 + a1) / 2, b1, e), P(a0 + r * 0.3, b1 - r * 0.3, e), P(a0, b1 - r, e)], m, c)
         else:
@@ -161,13 +161,13 @@ class M(Kit):
 
     def _fill(self, P, op, mat, col, depth):
         """win: window (frame colour, share lit, panes across, panes up). arch: the same with a round top. glaze: like win with thin bars.
-        door: solid door (colour). roll: roller shutter (colour). louvre: slats (colour). void: a dark opening. hole: nothing behind."""
+        door: solid door (colour). roll: roller shutter (colour). louvre: slats (colour). void: a dark opening. hole, archhole: nothing behind."""
         a0, a1, b0, b1, kind = op[:5]
         frame = op[5] if len(op) > 5 and op[5] is not None else WHITE
         close = self.lod == CLOSE
-        d = {"void": 1.2, "hole": 0.35, "roll": 0.25}.get(kind, depth)
+        d = {"void": 1.2, "roll": 0.25}.get(kind, depth)
         side = shade(col, 0.93)
-        if kind == "arch":
+        if kind in ("arch", "archhole"):
             r, n = (a1 - a0) / 2, 12 if close else 6
             mid, spring = (a0 + a1) / 2, b1 - r
             arc = [(mid + r * math.cos(t / n * math.pi), spring + r * math.sin(t / n * math.pi)) for t in range(n + 1)]
@@ -183,7 +183,7 @@ class M(Kit):
             p, q = edge[i], edge[(i + 1) % n]
             if abs(p[0] - q[0]) + abs(p[1] - q[1]) > 1e-6:
                 self.poly([P(*p), P(*p, -d), P(*q, -d), P(*q)], mat, side)
-        if kind == "hole":
+        if kind in ("hole", "archhole"):
             return
         back = [P(*p, -d) for p in edge]
         if kind == "void":
@@ -248,6 +248,22 @@ class M(Kit):
                 self.wall(o, u, n, z0, z1, fn(s, n) if fn else [], mat, col, depth, rows=rows)
         return self
 
+    def gable_end(self, a, b, z, rise, mat, col, n=5):
+        """The three-cornered wall under a gable, from a to b seen from its right side, in level strips so that shade stays at the edges."""
+        n = n if self.lod else 1
+        a, b = Vector((*a, z)), Vector((*b, z))
+        mid = (a + b) / 2 + Vector((0, 0, rise))
+        for i in range(n):
+            t0, t1 = i / n, (i + 1) / n
+            p = [a.lerp(mid, t0), b.lerp(mid, t0), b.lerp(mid, t1), a.lerp(mid, t1)]
+            if i == n - 1:
+                p = p[:3]
+            k = 4 if self.lod and i < n - 1 else 1
+            for j in range(k):
+                q = [p[0].lerp(p[1], j / k), p[0].lerp(p[1], (j + 1) / k), p[3].lerp(p[2], (j + 1) / k), p[3].lerp(p[2], j / k)] if k > 1 else p
+                self.poly(q, mat, col)
+        return self
+
     def flat_roof(self, x0, y0, x1, y1, z, col, edge=0.9, wide=0.25, wall=0xd8d4c8, coping=0xc4c0b6, floor=0x9a968e):
         """A flat roof behind a parapet. The outer walls should reach z + edge."""
         w = wide
@@ -310,8 +326,8 @@ class M(Kit):
             self.slope((x0 - o, y0 - o, e), (x1 + o, y0 - o, e), (x1 + o, m, z + rise), (x0 - o, m, z + rise), "roof", col, across, along, thick=thick, rib=rib)
             self.slope((x1 + o, y1 + o, e), (x0 - o, y1 + o, e), (x0 - o, m, z + rise), (x1 + o, m, z + rise), "roof", col, across, along, thick=thick, rib=rib)
             if wall is not None:
-                self.poly([(x1, y0, z), (x1, y1, z), (x1, m, z + rise)], wmat, wall)
-                self.poly([(x0, y1, z), (x0, y0, z), (x0, m, z + rise)], wmat, wall)
+                self.gable_end((x1, y0), (x1, y1), z, rise, wmat, wall)
+                self.gable_end((x0, y1), (x0, y0), z, rise, wmat, wall)
             if self.lod:
                 self.bar((x0 - o, m, z + rise + 0.03), (x1 + o, m, z + rise + 0.03), 0.36, 0.1, "roof", shade(col, 0.88), True)
         else:
@@ -320,8 +336,8 @@ class M(Kit):
             self.slope((x1 + o, y0 - o, e), (x1 + o, y1 + o, e), (m, y1 + o, z + rise), (m, y0 - o, z + rise), "roof", col, across, along, thick=thick, rib=rib)
             self.slope((x0 - o, y1 + o, e), (x0 - o, y0 - o, e), (m, y0 - o, z + rise), (m, y1 + o, z + rise), "roof", col, across, along, thick=thick, rib=rib)
             if wall is not None:
-                self.poly([(x1, y1, z), (x0, y1, z), (m, y1, z + rise)], wmat, wall)
-                self.poly([(x0, y0, z), (x1, y0, z), (m, y0, z + rise)], wmat, wall)
+                self.gable_end((x1, y1), (x0, y1), z, rise, wmat, wall)
+                self.gable_end((x0, y0), (x1, y0), z, rise, wmat, wall)
             if self.lod:
                 self.bar((m, y0 - o, z + rise + 0.03), (m, y1 + o, z + rise + 0.03), 0.36, 0.1, "roof", shade(col, 0.88), True)
         return self
@@ -345,7 +361,7 @@ class M(Kit):
         """Raised letters on a wall, read from the front (+x) at turn 0. Bold enough to be read from afar. Middle of the words at at."""
         cu = bpy.data.curves.new("t", "FONT")
         cu.body, cu.size = words, size
-        cu.resolution_u = 4 if self.lod == CLOSE else 2
+        cu.resolution_u = 4 if self.lod == CLOSE else 3
         cu.extrude = deep / 2 if self.lod == CLOSE else 0.0
         cu.font = bpy.data.fonts.get("Inter SemiBold") or bpy.data.fonts.load(os.path.join(ROOT, "crates/app/assets/fonts/Inter-SemiBold.otf"), check_existing=True)
         cu.align_x, cu.align_y = "CENTER", "CENTER"
@@ -366,9 +382,9 @@ class M(Kit):
 
     def leaves(self, at, r, col=0x4a632f, n=None, flat=0.8):
         """A clump of foliage: leaf cards over a ball."""
-        n = n or (8, 26, 90)[self.lod]
+        n = n or (10, 46, 120)[self.lod]
         at = Vector(at)
-        s = r * (1.5, 0.95, 0.55)[self.lod]
+        s = r * (1.4, 0.72, 0.48)[self.lod]
         for i in range(n):
             z = 1 - (i + 0.5) / n * 1.7
             a = i * 2.399963 + self.r.uniform(-0.3, 0.3)
