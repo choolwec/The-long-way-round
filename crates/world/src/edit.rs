@@ -4,7 +4,7 @@ use crate::net::*;
 use crate::roads::{RoadClass, RoadIx};
 use crate::template::cost_of;
 use crate::terrain::{HALF, Terrain};
-use lwr_core::geom::{seg_cross, turn_angle};
+use lwr_core::geom::turn_angle;
 use lwr_core::grid::Aabb;
 use lwr_core::*;
 
@@ -34,6 +34,18 @@ pub struct Built {
     pub segs: Vec<SegId>,
     pub cost: f64,
     pub notes: Vec<String>,
+    /// Older roads that had to make room.
+    pub taken: Vec<crate::clear::Taken>,
+}
+
+impl Built {
+    /// Takes in another piece of the same work.
+    pub fn add(&mut self, o: Self) {
+        self.segs.extend(o.segs);
+        self.cost += o.cost;
+        self.notes.extend(o.notes.into_iter().filter(|n| !self.notes.contains(n)).collect::<Vec<_>>());
+        self.taken.extend(o.taken);
+    }
 }
 
 pub const MIN_LEN: f32 = 9.0;
@@ -134,21 +146,20 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
     if na == nb {
         return Err("Both ends are at the same junction.".into());
     }
+    lay(net, terrain, [na, nb], curve, plan.road, plan.structure)
+}
+
+/// Lays a road between two junctions. What lies under it goes, what it crosses is joined or bridged, and what was cut is joined to it again.
+fn lay(net: &mut Network, terrain: &Terrain, ends: [NodeId; 2], curve: Bezier, road: RoadIx, structure: Option<Structure>) -> Result<Built, String> {
+    let mut ends = ends;
+    let [na, nb] = ends;
+    let rt = net.lib.get(road).clone();
+    let straight = curve.is_straight();
     let mut c = curve;
     c.0[0] = net.node(na).pos;
     c.0[3] = net.node(nb).pos;
-    if plan.bend.is_none() {
+    if straight {
         c = Bezier::line(c.0[0], c.0[3]);
-    }
-    for (n, d) in [(na, c.dir(0.0)), (nb, -c.dir(1.0))] {
-        for s in net.node(n).segs() {
-            if turn_angle(net.seg(*s).dir_from(n), d).abs() < 0.16 {
-                return Err("This meets another road at too sharp an angle.".into());
-            }
-        }
-        if net.node(n).segs().len() >= 8 {
-            return Err("A junction can have at most eight roads.".into());
-        }
     }
     let (ea, eb) = (net.node(na).elev, net.node(nb).elev);
     let raised = |e: f32| if e > 3.0 { 1 } else if e < -3.0 { -1 } else { 0 };
@@ -156,7 +167,7 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
     let len = c.length();
     let rise = (net.node_z(terrain, na) - net.node_z(terrain, nb)).abs();
     let wet = (1..20).filter(|i| terrain.is_water(c.at(*i as f32 / 20.0))).count();
-    let structure = plan.structure.unwrap_or(match level {
+    let structure = structure.unwrap_or(match level {
         1 => Structure::Bridge,
         -1 => Structure::Tunnel,
         _ if wet > 0 => Structure::Bridge,
@@ -177,83 +188,41 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
         }
     }
 
-    // A curve can come back over a road that it starts or ends at.
-    for (n, far) in [(na, nb), (nb, na)] {
-        for s in net.node(n).segs() {
-            let x = net.seg(*s);
-            if x.a == far || x.b == far {
-                continue;
-            }
-            let (f, o) = (c.flatten(6.0), x.curve.flatten(6.0));
-            let hub = net.node(n).pos;
-            let level = |e: f32| if x.a == n { net.node(x.b).elev } else { net.node(x.a).elev } - e;
-            for w in f.windows(2) {
-                for v in o.windows(2) {
-                    if let Some((t, _)) = seg_cross(w[0], w[1], v[0], v[1])
-                        && w[0].lerp(w[1], t).distance(hub) > 12.0
-                        && level(ea).abs().min(level(eb).abs()) < 4.5
-                    {
-                        return Err("This would cross the road it starts from or ends at. Build it in shorter pieces.".into());
-                    }
-                }
-            }
-        }
-    }
-
-    // Cut or bridge everything crossed.
     let mut built = Built::default();
-    let mut cuts: Vec<(f32, NodeId)> = vec![];
-    let flat = c.flatten(6.0);
-    let bb = Aabb::of(flat.iter().copied());
-    let others: Vec<SegId> = net.segs().iter().filter(|(_, s)| s.a != na && s.b != na && s.a != nb && s.b != nb).filter(|(_, s)| Aabb::of(s.curve.0).overlaps(&bb)).map(|(id, _)| id).collect();
-    for s in others {
-        let other = net.seg(s).curve;
-        let o = other.flatten(6.0);
-        let mut hits = vec![];
-        for (i, w) in flat.windows(2).enumerate() {
-            for (k, v) in o.windows(2).enumerate() {
-                if let Some((t, u)) = seg_cross(w[0], w[1], v[0], v[1]) {
-                    hits.push(((i as f32 + t) / (flat.len() - 1) as f32, (k as f32 + u) / (o.len() - 1) as f32));
-                }
+    let mut left = crate::clear::along(net, &c, rt.class, rt.half(), structure, &mut ends, &mut built);
+    let [na, nb] = ends;
+    let fast = |c: RoadClass| matches!(c, RoadClass::Motorway | RoadClass::Ramp);
+    for (n, d) in [(na, c.dir(0.0)), (nb, -c.dir(1.0))] {
+        for s in net.node(n).segs() {
+            // Slip roads leave at a small angle, and nobody means to remove the motorway by drawing one.
+            if (fast(rt.class) || fast(net.road(*s).class)) && turn_angle(net.seg(*s).dir_from(n), d).abs() < 0.16 {
+                return Err("This meets another road at too sharp an angle.".into());
             }
         }
-        if hits.is_empty() {
-            continue;
-        }
-        if hits.len() > 1 {
-            return Err("This road crosses another road twice. Build it in shorter pieces.".into());
-        }
-        let (t, u) = hits[0];
-        let seg = net.seg(s);
-        let oe = net.node(seg.a).elev * (1.0 - u) + net.node(seg.b).elev * u;
-        let me = ea * (1.0 - t) + eb * t;
-        let gap = (me - oe).abs();
-        let under = [structure, seg.structure].iter().filter(|s| **s == Structure::Tunnel).count();
-        if under == 1 || gap > 4.5 {
-            continue;
-        }
-        if under == 2 {
-            return Err("Two tunnels would meet at the same depth. Make one of them at least 4.5 m deeper.".into());
-        }
-        if gap > 1.5 {
-            return Err(format!("Not enough height to pass: {gap:.1} m, and 4.5 m is needed. Raise or lower the road."));
-        }
-        if net.road(s).class == RoadClass::Motorway || rt.class == RoadClass::Motorway {
-            return Err("Motorways cannot have level crossings. Pass over or under, or place an interchange.".into());
-        }
-        let ol = other.length();
-        let n = if u * ol < MIN_LEN { net.seg(s).a } else if (1.0 - u) * ol < MIN_LEN { net.seg(s).b } else { net.split(s, u).0 };
-        if n != na && n != nb && !cuts.iter().any(|x| x.1 == n) {
-            cuts.push((t, n));
-            if net.seg(s).owner == Owner::Authority {
-                built.notes.push("Joined a local street.".into());
-            }
+        if net.node(n).segs().len() >= 8 {
+            return Err("A junction can have at most eight roads.".into());
         }
     }
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Junctions closer together than a road can be long become one.
     let mut stops = vec![(0.0, na)];
-    stops.extend(cuts);
+    for (t, n) in crate::clear::crossings(net, &c, structure, ends, &[], &mut built) {
+        let last = stops.last().unwrap().1;
+        if !net.nodes().contains(n) {
+            continue;
+        }
+        if net.node(last).pos.distance(net.node(n).pos) < MIN_LEN {
+            net.weld(last, n);
+        } else {
+            stops.push((t, n));
+        }
+    }
+    while stops.len() > 1 && net.node(stops.last().unwrap().1).pos.distance(net.node(nb).pos) < MIN_LEN {
+        net.weld(nb, stops.pop().unwrap().1);
+    }
     stops.push((1.0, nb));
+    if stops.iter().any(|s| net.node(s.1).segs().len() > 8) {
+        return Err("A junction can have at most eight roads.".into());
+    }
     let mut rest = c;
     let mut done = 0.0;
     for w in stops.windows(2) {
@@ -268,31 +237,43 @@ pub fn build_road(net: &mut Network, terrain: &Terrain, plan: &RoadPlan) -> Resu
         };
         let mut piece = piece;
         let (p0, p1) = (net.node(w[0].1).pos, net.node(n1).pos);
-        if p0.distance(p1) < MIN_LEN * 0.8 {
-            return Err("Two junctions would be too close together.".into());
-        }
         piece.0[0] = p0;
         piece.0[3] = p1;
         if c.is_straight() {
             piece = Bezier::line(p0, p1);
         }
-        let s = net.add_seg(w[0].1, n1, piece, plan.road, Owner::Player);
+        let s = net.add_seg(w[0].1, n1, piece, road, Owner::Player);
         net.edit_seg(s).structure = structure;
         built.cost += cost_of(net, s);
         built.segs.push(s);
     }
-    crate::shape::no_doubling(net, &built.segs)?;
     // One street keeps one name, however many clicks it took.
     let first = built.segs[0];
     let on = [(na, first), (nb, *built.segs.last().unwrap())].into_iter().find_map(|(n, s)| {
         let x = net.node(n).segs().iter().find(|o| **o != s && !built.segs.contains(o))?;
         let d = turn_angle(-net.seg(*x).dir_from(n), net.seg(s).dir_from(n)).abs();
-        (net.node(n).segs().len() == 2 && d < 0.8 && net.seg(*x).road == plan.road && net.seg(*x).owner == Owner::Player).then(|| net.seg(*x).name)
+        (net.node(n).segs().len() == 2 && d < 0.8 && net.seg(*x).road == road && net.seg(*x).owner == Owner::Player).then(|| net.seg(*x).name)
     });
     let name = on.unwrap_or(net.seg(first).name);
     for s in &built.segs {
         net.edit_seg(*s).name = name;
     }
+    // Older roads that now leave a junction along the new one are in the way too.
+    for (_, n) in &stops {
+        let v = net.node(*n).segs().to_vec();
+        for o in v.iter().filter(|o| !built.segs.contains(o)).copied().collect::<Vec<_>>() {
+            if v.iter().any(|s| *s != o && net.segs().contains(*s) && built.segs.contains(s) && turn_angle(net.seg(*s).dir_from(*n), net.seg(o).dir_from(*n)).abs() < 0.16) {
+                left.extend(crate::clear::take(net, o, &mut built));
+            }
+        }
+    }
+    left.extend(crate::clear::sweep(net, terrain, &mut built));
+    left.sort();
+    left.dedup();
+    let mut open = crate::clear::tie(net, terrain, left, &mut built);
+    open += crate::clear::sweep(net, terrain, &mut built).len();
+    crate::clear::tell(&mut built, open);
+    built.segs.retain(|s| net.segs().contains(*s));
     Ok(built)
 }
 
@@ -312,18 +293,17 @@ pub fn build_parallel(net: &mut Network, terrain: &Terrain, along: &[SegId], roa
         if c.min_radius() < net.lib.get(road).half() + 3.0 {
             return Err("The parallel road would bend too tightly here.".into());
         }
-        let a = last.filter(|n| net.node(*n).pos.distance(p) < 12.0).unwrap_or_else(|| net.add_node(p, net.node(g.a).elev));
+        let a = last.filter(|n| net.nodes().contains(*n) && net.node(*n).pos.distance(p) < 12.0).unwrap_or_else(|| net.add_node(p, net.node(g.a).elev));
         let b = net.add_node(q, net.node(g.b).elev);
-        let mut c = c;
-        c.0[0] = net.node(a).pos;
-        let id = if reverse { net.add_seg(b, a, c.reversed(), road, Owner::Player) } else { net.add_seg(a, b, c, road, Owner::Player) };
-        net.edit_seg(id).structure = if (1..10).any(|i| terrain.is_water(c.at(i as f32 / 10.0))) { Structure::Bridge } else { g.structure };
-        all.cost += cost_of(net, id);
-        all.segs.push(id);
-        last = Some(b);
+        let wet = (1..10).any(|i| terrain.is_water(c.at(i as f32 / 10.0)));
+        let how = Some(if wet { Structure::Bridge } else { g.structure });
+        // An end that runs up to another road is joined to it.
+        let r = if reverse { lay(net, terrain, [b, a], c.reversed(), road, how)? } else { lay(net, terrain, [a, b], c, road, how)? };
+        last = net.nodes().iter().filter(|(_, n)| n.pos.distance(q) < 1.0).map(|x| x.0).next();
+        all.add(r);
     }
-    crate::shape::fit(net, &mut all)?;
-    crate::shape::no_doubling(net, &all.segs)?;
+    all.segs.retain(|s| net.segs().contains(*s));
+    crate::shape::join_ends(net, &mut all.segs);
     Ok(all)
 }
 
@@ -339,18 +319,20 @@ pub fn build_grid(net: &mut Network, terrain: &Terrain, corner: Vec2, u: Vec2, v
         return Err("A grid must be on dry land inside the map.".into());
     }
     let ids: Vec<Vec<NodeId>> = (0..=nu).map(|i| (0..=nv).map(|j| net.add_node(at(i, j), 0.0)).collect()).collect();
+    // A corner may have become part of a junction that was there already.
+    let there = |net: &Network, i: usize, j: usize| if net.nodes().contains(ids[i][j]) { Anchor::Node(ids[i][j]) } else { Anchor::Free(at(i, j)) };
     for i in 0..=nu {
         for j in 0..=nv {
             for (a, b) in [(i + 1, j), (i, j + 1)] {
                 if a <= nu && b <= nv {
-                    let plan = RoadPlan { road, a: Anchor::Node(ids[i][j]), b: Anchor::Node(ids[a][b]), bend: None, elev: (0.0, 0.0), structure: None };
+                    let plan = RoadPlan { road, a: there(net, i, j), b: there(net, a, b), bend: None, elev: (0.0, 0.0), structure: None };
                     let r = build_road(net, terrain, &plan)?;
-                    all.cost += r.cost;
-                    all.segs.extend(r.segs);
+                    all.add(r);
                 }
             }
         }
     }
+    all.segs.retain(|s| net.segs().contains(*s));
     Ok(all)
 }
 
@@ -511,7 +493,7 @@ impl Blueprint {
                 c => c.clone(),
             };
         }
-        crate::shape::fit(net, &mut out)?;
+        crate::shape::fit(net, terrain, &mut out);
         for s in out.segs.iter().filter(|s| net.segs().contains(**s) && net.seg(**s).structure == Structure::Ground) {
             crate::shape::on_land(net, terrain, *s)?;
         }

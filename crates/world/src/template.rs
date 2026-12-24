@@ -408,6 +408,33 @@ impl Template {
     }
 }
 
+pub fn ring_of(t: &Template) -> Option<f32> {
+    t.ops.iter().find_map(|o| if let Op::Ring { r, .. } = o { Some(*r) } else { None })
+}
+/// The smallest size at which a ring has room between neighbouring roads at junction `n`, whatever their width. None when the chosen size will do.
+pub fn least_scale(net: &Network, t: &Template, p: &Params, n: NodeId) -> Option<f32> {
+    let r = ring_of(t)? * p.scale;
+    let mut arms: Vec<(f32, f32)> = net
+        .node(n)
+        .segs()
+        .iter()
+        .map(|s| {
+            let d = net.seg(*s).dir_from(n);
+            (d.y.atan2(d.x).rem_euclid(std::f32::consts::TAU), net.road(*s).half())
+        })
+        .collect();
+    let k = arms.len();
+    arms.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let tight = (0..k).map(|i| (arms[i], arms[(i + 1) % k])).map(|(a, b)| (6.0 + a.1 + b.1) / (b.0 - a.0).rem_euclid(std::f32::consts::TAU).max(0.01)).fold(0.0, f32::max);
+    // Rounded up to the step the size slider shows.
+    (r < tight).then(|| (tight / r * p.scale * 20.0).ceil() / 20.0)
+}
+/// Whether the roads at junction `n` reach past the ring.
+pub fn long_enough(net: &Network, t: &Template, p: &Params, n: NodeId) -> bool {
+    let Some(r) = ring_of(t) else { return true };
+    net.node(n).segs().iter().all(|s| net.seg(*s).curve.length() * 0.7 >= r * p.scale + 8.0)
+}
+
 /// Places a template with its centre at `centre`. With `replace`, an adaptive template takes the place of that junction.
 pub fn place(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template, p: &Params, centre: Vec2, replace: Option<NodeId>) -> Result<Placed, String> {
     if let Some(n) = replace {
@@ -423,32 +450,14 @@ pub fn place(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template
         {
             return Err(format!("This template takes {lo} to {hi} roads; this junction has {k}."));
         }
-        let ringed = t.ops.iter().any(|o| matches!(o, Op::Ring { .. }));
-        // The ring needs room between neighbouring arms, whatever their width.
-        if let Some(r) = t.ops.iter().find_map(|o| if let Op::Ring { r, .. } = o { Some(*r * p.scale) } else { None }) {
-            let mut arms: Vec<(f32, f32)> = net
-                .node(n)
-                .segs()
-                .iter()
-                .map(|s| {
-                    let d = net.seg(*s).dir_from(n);
-                    (d.y.atan2(d.x).rem_euclid(std::f32::consts::TAU), net.road(*s).half())
-                })
-                .collect();
-            arms.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let tight = (0..k).map(|i| (arms[i], arms[(i + 1) % k])).map(|(a, b)| (6.0 + a.1 + b.1) / (b.0 - a.0).rem_euclid(std::f32::consts::TAU).max(0.01)).fold(0.0, f32::max);
-            if r < tight {
-                // Rounded up to the step the size slider shows.
-                let fits = (tight / r * p.scale * 20.0).ceil() / 20.0;
-                return Err(if fits <= t.size[2] {
-                    format!("The roads here are too wide or too close together for this ring. Set the size to {fits:.2}× or more.")
-                } else {
-                    "The roads here are too wide or too close together for this ring. Choose a larger roundabout.".into()
-                });
-            }
+        if let Some(need) = least_scale(net, t, p, n).filter(|s| *s > p.scale) {
+            return Err(if need <= t.size[2] {
+                format!("The roads here are too wide or too close together for this ring. Set the size to {need:.2}× or more.")
+            } else {
+                "The roads here are too wide or too close together for this ring. Choose a larger roundabout.".into()
+            });
         }
-        let need = t.ops.iter().find_map(|o| if let Op::Ring { r, .. } = o { Some(*r * p.scale + 8.0) } else { None }).unwrap_or(0.0);
-        if ringed && net.node(n).segs().iter().any(|s| net.seg(*s).curve.length() * 0.7 < need) {
+        if !long_enough(net, t, p, n) {
             return Err("The roads here are too short for this size. Make it smaller or choose another junction.".into());
         }
     }

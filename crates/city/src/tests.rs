@@ -112,7 +112,7 @@ fn quotes_change_nothing_and_match_the_bill() {
     let mut g = game(6);
     let s = some_road(&g, RoadClass::Collector);
     let road = g.world.net.lib.ix("art_4_plain");
-    let widen = |net: &mut lwr_world::Network, _: &lwr_world::Terrain| lwr_world::edit::upgrade(net, s, road).map(|cost| Built { segs: vec![s], cost, notes: vec![] });
+    let widen = |net: &mut lwr_world::Network, _: &lwr_world::Terrain| lwr_world::edit::upgrade(net, s, road).map(|cost| Built { segs: vec![s], cost, ..Default::default() });
     let before = format!("{:?}", g.world.net.seg(s));
     let (q, _) = g.quote(widen).unwrap();
     assert_eq!(before, format!("{:?}", g.world.net.seg(s)));
@@ -122,7 +122,7 @@ fn quotes_change_nothing_and_match_the_bill() {
     assert_eq!(g.money.balance, balance - paid.total());
     g.money.balance = Money::ZERO;
     let back = g.world.net.lib.ix("art_6");
-    assert!(g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, back).map(|cost| Built { segs: vec![s], cost, notes: vec![] })).is_err());
+    assert!(g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, back).map(|cost| Built { segs: vec![s], cost, ..Default::default() })).is_err());
 }
 
 fn all_events(part: usize) {
@@ -423,5 +423,47 @@ fn rebuilding_a_jam_leaves_nobody_on_the_grass() {
         for _ in 0..100 {
             g.step();
         }
+    }
+}
+/// Both cures that the tutorial teaches must work in a new city, or it would teach the wrong thing. LESSON_SEEDS=1,2,3 tries others.
+#[test]
+fn the_tutorial_teaches_cures_that_work() {
+    let seeds = std::env::var("LESSON_SEEDS").unwrap_or("3".into());
+    for seed in seeds.split(',').map(|s| s.parse().unwrap()) {
+        let mut g = Game::new_way(seed, Difficulty::presets()[1].clone(), Default::default(), Way::Term);
+        g.warm_up();
+        let n = g.lesson_junction().expect("a junction to learn from");
+        let at = g.world.net.node(n).pos;
+        let measure = |g: &mut Game| {
+            let mut t = crate::lesson::Trial::new(g, n, at, 0.0);
+            while !t.over() {
+                g.step();
+                t.watch(g);
+            }
+            t.after().unwrap()
+        };
+        // The same day with and without each cure.
+        let without = |g: &Game| crate::lesson::without(&g.save().unwrap(), n, None, g.now(), &Default::default()).unwrap();
+        let was = without(&g);
+        let p = g.better_signals(n).unwrap();
+        g.build("Signal plan", |net, _| {
+            net.edit_node(n).control = Control::Signals(p);
+            Ok(Built::default())
+        })
+        .unwrap();
+        let timed = measure(&mut g);
+        let still = without(&g);
+        let (tuning, had) = (g.tuning.clone(), g.money.balance);
+        let t = lwr_world::template::find(crate::lesson::RING).unwrap();
+        g.build(&t.name, |net, land| lwr_world::shape::place_joined(net, land, &tuning, t, &Default::default(), at, Some(n))).unwrap();
+        let wide = g.world.net.lib.find(crate::lesson::WIDE).unwrap();
+        for s in g.narrow_roads(at) {
+            g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, wide).map(|cost| Built { segs: vec![s], cost, ..Default::default() })).unwrap();
+        }
+        assert!(g.narrow_roads(at).is_empty());
+        let paid = text::money(had - g.money.balance);
+        let after = measure(&mut g);
+        println!("{seed} {}: {was:.0} s, timings {timed:.0} s; {still:.0} s, new layout {after:.0} s for {paid}", t.name);
+        assert!(timed < was && after < still * 0.9, "{seed}: {was} {timed} {still} {after}");
     }
 }

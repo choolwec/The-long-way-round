@@ -245,6 +245,10 @@ impl App {
         let mut lines: Vec<(String, Color32)> = vec![];
         if let Some(e) = &s.trouble {
             lines.push((e.clone(), BAD));
+        } else if s.sample {
+            let r = g.world.net.lib.get(b.road);
+            lines.push((r.name.clone(), INK));
+            lines.push((format!("{:.0} m wide, {}", r.width(), text::plural(r.lanes().len(), "lane", "lanes")), DIM));
         } else if !s.ghosts.is_empty() || s.quote.total() > Money::ZERO {
             let len: f32 = s.ghosts.iter().map(|x| x.path.len()).sum();
             let cost = s.quote.total();
@@ -289,6 +293,9 @@ impl App {
             }
             for n in s.quote.notes.iter().take(2) {
                 lines.push((n.clone(), GOOD));
+            }
+            if !s.quote.taken.is_empty() {
+                lines.push((format!("Takes the place of {} of road", text::distance(s.quote.taken.iter().map(|t| t.curve.length()).sum())), GOLD));
             }
             if s.quote.buildings > 0 {
                 lines.push((format!("{} will be cleared, compensation {}", text::plural(s.quote.buildings, "building", "buildings"), text::money(s.quote.compensation)), GOLD));
@@ -458,7 +465,7 @@ impl App {
         });
         let t = b.template;
         ui.label(RichText::new(&t.text).small());
-        ui.label(dim(if t.adaptive { "Click a junction to rebuild it with its own roads, or open ground for a new one." } else { "Goes on open ground. Join roads to its ends afterwards." }).small());
+        ui.label(dim(if t.adaptive { "Click a junction to rebuild it with its own roads, or anywhere else for a new one." } else { "Goes anywhere on dry land. It joins the roads its ends and approaches touch." }).small());
         ui.horizontal(|ui| {
             ui.label("Size");
             ui.add(egui::Slider::new(&mut b.params.scale, t.size[1]..=t.size[2]).fixed_decimals(2).suffix("×"));

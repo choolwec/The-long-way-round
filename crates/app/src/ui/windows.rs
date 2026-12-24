@@ -13,7 +13,11 @@ fn window(ctx: &Context, w: Win, title: &str, wide: f32, open: &mut bool, body: 
     if !ctx.memory(|m| m.areas().visible_last_frame(&layer)) {
         ctx.move_to_top(layer);
     }
-    egui::Window::new(title).id(Id::unique(("window", w as usize))).open(open).default_width(wide).min_width(wide.min(320.0)).default_pos(egui::pos2((r.width() - wide) * 0.45 + step, 96.0 + step)).collapsible(false).constrain(true).show(ctx, body);
+    // Beside the tutorial rather than over it, while that is on the screen.
+    let tutor = Id::unique("tutor");
+    let past = ctx.memory(|m| if m.areas().visible_last_frame(&egui::LayerId::new(egui::Order::Middle, tutor)) { m.area_rect(tutor) } else { None }).map_or(0.0, |a| a.right() + 8.0);
+    let left = ((r.width() - wide) * 0.45 + step).max(past);
+    egui::Window::new(title).id(Id::unique(("window", w as usize))).open(open).default_width(wide).min_width(wide.min(320.0)).default_pos(egui::pos2(left, 96.0 + step)).collapsible(false).constrain(true).show(ctx, body);
 }
 fn when(t: f64) -> String {
     let c = Clock { t };
@@ -503,7 +507,7 @@ impl App {
                 }
             });
 
-            header(ui, "Mouse");
+            header(ui, "Mouse and touchpad");
             Grid::new("mouse").num_columns(2).show(ui, |ui| {
                 for (t, v) in [("Moving speed", &mut s.pan_speed), ("Zoom speed", &mut s.zoom_speed)] {
                     ui.label(t);
@@ -511,7 +515,9 @@ impl App {
                     ui.end_row();
                 }
             });
-            ui.checkbox(&mut s.flip_zoom, "Reverse the wheel");
+            ui.checkbox(&mut s.flip_zoom, "Reverse the wheel, and two fingers up and down");
+            ui.checkbox(&mut s.flip_turn, "Reverse turning with two fingers sideways");
+            ui.add(egui::Label::new(dim("Touchpad: two fingers up and down, or a pinch, to zoom. Two fingers sideways to turn. Hold Shift with two fingers up and down to tilt.").small()).wrap());
             ui.checkbox(&mut s.edge_scroll, "Move when the pointer touches the edge of the screen");
 
             header(ui, "Keys");
@@ -569,6 +575,8 @@ impl App {
                 ("How it is judged", "Briefs ask for a result, not a method. Meeting them raises your reputation, and reputation brings funding. The council also reviews every year."),
                 ("If a brief fails", "You lose reputation and some money, and the next brief comes. The game never ends early."),
                 ("Time", "One day of traffic stands for one month. Costs and income are for the month."),
+                ("Notices and briefs", "Notices tell you what has happened, and Go there takes you to the spot. Briefs ask you for something by a deadline, for a reward."),
+                ("Looking around", "Wheel or two fingers up and down: zoom. Middle button or two fingers sideways: turn. With Shift, two fingers tilt. Follow in a vehicle's panel rides behind it; drag to look round."),
             ]),
             ("People and results", &[
                 ("People you know", "A few residents write to you at the start. Click a car whose driver lives here and choose Keep in touch to add them. They make their journey every day and tell you how it changes."),

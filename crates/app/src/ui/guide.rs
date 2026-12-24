@@ -367,7 +367,6 @@ impl App {
                         if item(ui, "Follow") {
                             self.set_pick(p);
                             self.follow = true;
-                            self.cam.goal.distance = self.cam.goal.distance.min(120.0);
                             self.tutor.did(Did::Followed);
                         }
                         if item(ui, "Everyone going to the same place") {

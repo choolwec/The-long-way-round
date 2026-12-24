@@ -2,7 +2,7 @@
 //! `new:seed` `load:path` `wait:frames` `settle` `key:Name` `text:words` `click:x,y` `right:x,y` `move:x,y` `drag:x,y,x,y`
 //! `down:x,y` `up:x,y` (button held between them) `sweep:x,y,x,y,…` (ground places with the button held) `shift:1` or `shift:0`
 //! `stdin` (more commands, one a line) `fuzz:seed,steps` (random input) `ground:x,y` (where a pixel is) `net` (counts)
-//! `wheel:n` `sky:hour,weather` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` (picture, in `play` in the temporary folder) `info`
+//! `wheel:n` `swipe:x,y` (two fingers) `pinch:k` `sky:hour,weather` `cam:x,y,yaw,pitch,distance` `veh:n` `worst:n` `at:x,y` (clicks a place on the ground) `press:words` (clicks a button by its text) `shot:name` (picture, in `play` in the temporary folder) `info`
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use lwr_app::app::{App, Pick, Screen};
 use lwr_app::files::Files;
@@ -205,6 +205,20 @@ fn run(r: &mut Rig, a: &str) {
             "wheel" => {
                 r.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, n[0]), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Wheel });
                 (0..12).for_each(|_| r.frame(None));
+            }
+            "swipe" | "pinch" => {
+                let k = n[0];
+                let m = r.mods;
+                (0..10).for_each(|_| {
+                    r.events.push(if cmd == "pinch" { Event::Zoom(k.powf(0.1)) } else { Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: vec2(k, n[1]) * 0.1, phase: egui::TouchPhase::Move, modifiers: m, source: egui::MouseWheelSource::Wheel } });
+                    r.frame(None);
+                });
+                (0..12).for_each(|_| r.frame(None));
+                println!("{:?}", r.app.cam.now);
+            }
+            "follow" => {
+                r.app.follow = true;
+                r.frame(None);
             }
             "cam" => {
                 let c = lwr_render::Camera { target: glam::vec3(n[0], n[1], 0.0), yaw: n[2].to_radians(), pitch: n[3].to_radians(), distance: n[4] };

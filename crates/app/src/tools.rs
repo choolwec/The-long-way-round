@@ -81,6 +81,10 @@ pub struct Ghost {
 #[derive(Clone, Debug, Default)]
 pub struct Preview {
     pub ghosts: Vec<Ghost>,
+    /// Roads that make room for the work.
+    pub gone: Vec<Ghost>,
+    /// Only the size of what is in hand, before anything has been clicked.
+    pub sample: bool,
     pub quote: Quote,
     pub trouble: Option<String>,
     /// Steepest part, as a share.
@@ -94,6 +98,35 @@ fn steepest(v: &[Ghost]) -> f32 {
 pub fn ghosts(net: &Network, terrain: &Terrain, segs: &[SegId]) -> Vec<Ghost> {
     segs.iter().filter(|s| net.segs().contains(**s)).map(|s| Ghost { path: net.centre(terrain, *s), half: net.road(*s).half(), structure: net.seg(*s).structure }).collect()
 }
+fn on_ground(terrain: &Terrain, c: &Bezier, half: f32, elev: (f32, f32)) -> Ghost {
+    let k = (c.length() / 8.0).ceil().clamp(1.0, 80.0);
+    let path = Path::flat((0..=k as usize).map(|i| c.at(i as f32 / k)));
+    let len = path.len().max(1.0);
+    Ghost { path: path.map_z(|d, p| terrain.road_height(p.truncate()) + elev.0 + (elev.1 - elev.0) * d / len), half, structure: Structure::Ground }
+}
+/// The ground the work would take, for when it cannot be built as it is.
+fn outline(g: &Game, op: &Op) -> Vec<Ghost> {
+    let (net, land) = (&g.world.net, &g.world.terrain);
+    let mut alone = Network::default();
+    alone.lib = net.lib.clone();
+    let made = match op {
+        Op::Road(p) => {
+            let (a, b) = (p.a.pos(net), p.b.pos(net));
+            let c = p.bend.map_or(Bezier::line(a, b), |m| Bezier([a, a.lerp(m, 2.0 / 3.0), b.lerp(m, 2.0 / 3.0), b]));
+            return vec![on_ground(land, &c, net.lib.get(p.road).half(), p.elev)];
+        }
+        Op::Beside { along, road, offset, .. } => return along.iter().filter_map(|s| g.graph.seg(*s)).map(|q| Ghost { path: q.centre.offset(*offset), half: net.lib.get(*road).half(), structure: Structure::Ground }).collect(),
+        Op::Change { segs, road, .. } => return ghosts(net, land, segs).into_iter().map(|x| Ghost { half: net.lib.get(*road).half(), ..x }).collect(),
+        Op::Place { template, params, at, replace } => {
+            let at = replace.and_then(|n| net.nodes().get(n)).map_or(*at, |n| n.pos);
+            template::place(&mut alone, &Terrain::flat(), &g.tuning, template, params, at, None).map(|p| p.segs)
+        }
+        Op::Design { design, at, angle } => design.place(&mut alone, &Terrain::flat(), *at, *angle).map(|b| b.segs),
+        Op::Grid { corner, u, v, blocks, road } => edit::build_grid(&mut alone, &Terrain::flat(), *corner, *u, *v, *blocks, *road).map(|b| b.segs),
+        Op::Remove(_) | Op::Move(..) | Op::Bend(..) => return vec![],
+    };
+    made.map(|segs| ghosts(&alone, land, &segs)).unwrap_or_default()
+}
 pub fn preview(g: &mut Game, op: &Op) -> Preview {
     let tuning = g.tuning.clone();
     let r = g.trial(|net, t| op.apply(net, t, &tuning), |net, t, b| {
@@ -104,9 +137,10 @@ pub fn preview(g: &mut Game, op: &Op) -> Preview {
     match r {
         Ok((quote, (ghosts, radius, grade))) => {
             let trouble = (!g.money.can_pay(quote.total())).then(|| format!("This costs {}, more than the budget holds.", text::money(quote.total())));
-            Preview { grade: steepest(&ghosts).max(grade), ghosts, quote, trouble, radius }
+            let gone = quote.taken.iter().map(|t| on_ground(&g.world.terrain, &t.curve, t.half, t.elev)).collect();
+            Preview { grade: steepest(&ghosts).max(grade), ghosts, gone, quote, trouble, radius, sample: false }
         }
-        Err(e) => Preview { trouble: Some(e), ..Default::default() },
+        Err(e) => Preview { trouble: Some(e), ghosts: outline(g, op), ..Default::default() },
     }
 }
 
@@ -163,8 +197,8 @@ impl Tool {
     pub fn text(&self) -> &'static str {
         match self {
             Self::Look => "Click any vehicle, road, junction, building or stop to find out about it.",
-            Self::Road => "Draw new roads. They join what they touch and pass over or under what is well above or below.",
-            Self::Junction => "Choose a layout, then click an existing junction to rebuild it, or open ground.",
+            Self::Road => "Draw new roads. They join what they cross, pass over or under what is well above or below, and take the place of what they cover. Red shows what will go.",
+            Self::Junction => "Choose a layout, then click an existing junction to rebuild it, or anywhere else. Roads in its way are cleared. Red shows what will go.",
             Self::Change => "Click a road to give it the chosen type. Hold the button and sweep to change several; one-way roads then follow your hand. Shift takes the whole street.",
             Self::Move => "Drag a junction to move it, or the middle of a road to bend it.",
             Self::Demolish => "Click a road to remove it, or hold the button and sweep over several. Shift takes the whole street. Council streets stay.",
@@ -214,6 +248,8 @@ pub struct Bench {
     /// Angle between the road being drawn and the one it leaves.
     pub corner: Option<f32>,
     pub recent: Vec<RoadIx>,
+    /// The way the player is looking.
+    pub ahead: Vec2,
     /// The latest preview and what it was made for.
     pub shown: Preview,
     key: String,
@@ -251,6 +287,7 @@ impl Bench {
             guides: vec![],
             corner: None,
             recent: vec![],
+            ahead: Vec2::Y,
             shown: Default::default(),
             key: String::new(),
         }
@@ -458,6 +495,27 @@ impl Bench {
         Some(o + u * t)
     }
 
+    /// A short piece of the road in hand where the pointer is, so that its width is seen before anything is clicked.
+    fn sample(&self, g: &Game, p: Vec2, free: bool) -> Preview {
+        const LONG: f32 = 44.0;
+        let net = &g.world.net;
+        let half = net.lib.get(self.road).half();
+        let from = self.points.last().map(|a| a.0.pos(net));
+        let (a, b) = match (self.anchor(g, p, free), from) {
+            // Too close to the first click to be a road yet.
+            (a, Some(o)) => {
+                let d = (a.pos(net) - o).normalize_or(self.ahead);
+                (o, o + d * LONG)
+            }
+            (Anchor::Free(q), None) => (q - self.ahead * LONG * 0.5, q + self.ahead * LONG * 0.5),
+            (a, None) => {
+                let o = a.pos(net);
+                (o, o + self.leave(net, a, o + self.ahead * LONG).unwrap_or(self.ahead) * LONG)
+            }
+        };
+        Preview { ghosts: vec![on_ground(&g.world.terrain, &Bezier::line(a, b), half, (self.height, self.height))], sample: true, ..Default::default() }
+    }
+
     /// The work a click would do now, if there is enough to go on.
     pub fn op(&self, g: &Game, p: Vec2, free: bool) -> Option<Op> {
         let net = &g.world.net;
@@ -620,8 +678,11 @@ impl Bench {
             }
             self.just = None;
         }
-        let Some(mut op) = p.and_then(|p| self.op(g, p, free)) else {
-            self.shown = Default::default();
+        let op = p.and_then(|p| self.op(g, p, free));
+        // A click here would be no road at all yet, so there is nothing to refuse.
+        let op = op.filter(|op| !matches!(op, Op::Road(r) if r.a.pos(&g.world.net).distance(r.b.pos(&g.world.net)) < edit::MIN_LEN));
+        let Some(mut op) = op else {
+            self.shown = p.filter(|_| self.tool == Tool::Road).map(|p| self.sample(g, p, free)).unwrap_or_default();
             self.key.clear();
             self.corner = None;
             self.guides = p.filter(|_| self.tool == Tool::Road).map(|p| self.aim(g, p, free).1).unwrap_or_default();

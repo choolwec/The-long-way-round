@@ -1,4 +1,5 @@
 //! Changing the shape of roads that exist, and fitting new pieces to them.
+use crate::clear;
 use crate::edit::{Built, MIN_LEN, may_edit};
 use crate::net::*;
 use crate::roads::RoadClass;
@@ -9,7 +10,7 @@ use lwr_core::grid::Aabb;
 use lwr_core::*;
 
 /// Least height between two roads that pass each other.
-const CLEAR: f32 = 4.5;
+pub(crate) const CLEAR: f32 = 4.5;
 
 pub fn max_grade(c: RoadClass) -> f32 {
     match c {
@@ -49,40 +50,6 @@ pub fn clash(net: &Network, segs: &[SegId]) -> Option<SegId> {
         }
     }
     None
-}
-/// Refuses roads that lie on top of another for some way, instead of crossing it.
-pub fn no_doubling(net: &Network, segs: &[SegId]) -> Result<(), String> {
-    for id in segs {
-        let Some(s) = net.segs().get(*id) else { continue };
-        let half = net.road(*id).half();
-        let (ea, eb) = (net.node(s.a).elev, net.node(s.b).elev);
-        let len = s.curve.length();
-        let k = (len / 5.0).ceil().max(3.0) as usize;
-        let bb = Aabb::of(s.curve.0).grow(half + 20.0);
-        for (o, x) in net.segs().iter().filter(|(o, x)| o != id && Aabb::of(x.curve.0).overlaps(&bb)) {
-            if (s.structure == Structure::Tunnel) != (x.structure == Structure::Tunnel) {
-                continue;
-            }
-            let (oa, ob) = (net.node(x.a).elev, net.node(x.b).elev);
-            let both = [s.a, s.b].into_iter().filter(|n| *n == x.a || *n == x.b);
-            let hubs: Vec<Vec2> = both.map(|n| net.node(n).pos).collect();
-            let near = (half + net.road(o).half()) * 0.75;
-            let mut run = 0.0f32;
-            for i in 0..=k {
-                let t = i as f32 / k as f32;
-                let p = s.curve.at(t);
-                let (u, q) = crate::edit::nearest_on(&x.curve, p);
-                let along = s.curve.dir(t).dot(x.curve.dir(u)).abs() > 0.85;
-                let level = ((ea + (eb - ea) * t) - (oa + (ob - oa) * u)).abs() < CLEAR;
-                let own = hubs.iter().any(|h| h.distance(p) < 60.0);
-                run = if along && level && !own && q.distance(p) < near && (0.001..0.999).contains(&u) { run + len / k as f32 } else { 0.0 };
-                if run > 12.0 {
-                    return Err("This would lie on top of another road. Leave more room beside it, or change the type of the road that is there.".into());
-                }
-            }
-        }
-    }
-    Ok(())
 }
 fn no_clash(net: &Network, segs: &[SegId]) -> Result<(), String> {
     match clash(net, segs) {
@@ -222,7 +189,7 @@ pub fn bend(net: &mut Network, terrain: &Terrain, s: SegId, mid: Vec2) -> Result
 }
 
 /// Ends of `segs` that lead nowhere, with the direction out of the piece.
-fn loose(net: &Network, segs: &[SegId]) -> Vec<(NodeId, Vec2)> {
+pub(crate) fn loose(net: &Network, segs: &[SegId]) -> Vec<(NodeId, Vec2)> {
     let mut v: Vec<(NodeId, Vec2)> = vec![];
     for s in segs {
         let x = net.seg(*s);
@@ -304,21 +271,48 @@ pub fn join_ends(net: &mut Network, segs: &mut Vec<SegId>) -> usize {
     joined
 }
 
-/// Places a template on open ground and joins it to the roads its ends touch.
+/// Places a template and joins it to the roads its ends touch. Roads in its way make room for it.
 pub fn place_joined(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &Template, p: &Params, at: Vec2, replace: Option<NodeId>) -> Result<Built, String> {
     let mut before = vec![];
+    let mut first = Built::default();
+    let (mut p, mut at, mut replace) = (p.clone(), at, replace);
+    if let Some(n) = replace {
+        // A ring that is too small for the roads here grows until it fits, if it can.
+        let mut grown = template::least_scale(net, t, &p, n);
+        for _ in 0..2 {
+            // Two roads almost side by side: the lesser joins the other further out, and the junction keeps the rest.
+            let (true, Some(r)) = (grown.is_some_and(|s| s > t.size[2]), template::ring_of(t)) else { break };
+            let (mut tried, mut b) = (net.clone(), Built::default());
+            if !clear::part(&mut tried, terrain, n, r * p.scale + 45.0, &mut b) {
+                break;
+            }
+            *net = tried;
+            first.add(b);
+            grown = template::least_scale(net, t, &p, n);
+        }
+        p.scale = p.scale.max(grown.filter(|s| *s <= t.size[2]).unwrap_or(0.0));
+        if grown.is_some_and(|s| s > t.size[2]) || t.sides().is_none() && !template::long_enough(net, t, &p, n) {
+            // The roads or the next junctions are too near to keep: it is laid over them, in line with the widest road.
+            let widest = net.node(n).segs().iter().copied().max_by(|a, b| net.road(*a).half().total_cmp(&net.road(*b).half())).map_or(Vec2::X, |s| net.seg(s).dir_from(n));
+            p.angle = widest.y.atan2(widest.x);
+            p.elev = net.node(n).elev;
+            if let Some([_, lo, hi]) = t.arms {
+                p.arms = net.node(n).segs().len().clamp(lo, hi);
+            }
+            at = net.node(n).pos;
+            replace = None;
+        }
+    }
+    let p = &p;
     if let Some(n) = replace {
         let arms = net.node(n).segs().to_vec();
-        if arms.iter().all(|s| net.seg(*s).owner == Owner::Authority) {
-            return Err("Only council streets meet here, so the junction is not yours to rebuild.".into());
-        }
         if t.sides().is_some_and(|k| k == 3 && arms.len() != 3) {
             return Err(format!("This layout is for three roads; {} meet here.", arms.len()));
         }
         before = arms.iter().map(|s| (cost_of(net, *s), net.road(*s).cost as f64)).collect();
     }
     let placed = template::place(net, terrain, tuning, t, p, at, replace)?;
-    let mut b = Built { segs: placed.segs, cost: placed.cost, notes: vec![] };
+    let mut b = Built { segs: placed.segs, cost: placed.cost, ..Default::default() };
     if replace.is_some() {
         // The approaches are already there: only what is new is paid for, with some work on each of them.
         let had: f64 = before.iter().map(|x| x.0).sum();
@@ -337,17 +331,35 @@ pub fn place_joined(net: &mut Network, terrain: &Terrain, tuning: &Tuning, t: &T
         }
     }
     if replace.is_none() {
-        fit(net, &mut b)?;
+        fit(net, terrain, &mut b);
     }
+    first.segs.retain(|s| net.segs().contains(*s));
+    b.add(first);
     Ok(b)
 }
-/// Joins the ends of something just placed, and refuses it if it lies across a road.
-pub fn fit(net: &mut Network, b: &mut Built) -> Result<(), String> {
+/// Clears the ground under something just placed and joins its ends to the roads they touch.
+pub fn fit(net: &mut Network, terrain: &Terrain, b: &mut Built) {
+    let mut arms = clear::approaches(net, &b.segs);
+    let mut left = clear::under(net, b);
+    left.extend(clear::cross_approaches(net, &mut arms, b));
     let n = join_ends(net, &mut b.segs);
     if n > 0 {
         b.notes.push(format!("Joined to {}.", text::plural(n, "road", "roads")));
     }
-    no_clash(net, &b.segs)
+    left.extend(clear::sweep(net, terrain, b));
+    left.sort();
+    left.dedup();
+    left.retain(|n| net.nodes().contains(*n));
+    let left = clear::hook_up(net, terrain, left, b);
+    // What is still open may join an approach at its side.
+    let mut side = Built { segs: clear::plain(net, &b.segs), ..Default::default() };
+    let open = clear::tie(net, terrain, left, &mut side);
+    side.segs.retain(|s| !b.segs.contains(s));
+    b.add(side);
+    b.segs.retain(|s| net.segs().contains(*s));
+    // Roads that were drawn across to an approach may now touch the rest.
+    let more = clear::sweep(net, terrain, b).len();
+    clear::tell(b, open + more);
 }
 
 /// The loose ends of a piece about its centre: place, direction out, height.

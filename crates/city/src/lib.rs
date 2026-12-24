@@ -9,6 +9,7 @@ pub mod game;
 pub mod growth;
 pub mod incident;
 pub mod inspect;
+pub mod lesson;
 pub mod life;
 pub mod measure;
 pub mod medals;

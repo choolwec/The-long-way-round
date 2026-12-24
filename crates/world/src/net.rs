@@ -454,6 +454,48 @@ impl Network {
         mid.segs = vec![s, id];
         (n, id)
     }
+    /// Makes one junction of two: every road at `gone` ends at `keep` instead, and a road between the two goes.
+    pub fn weld(&mut self, keep: NodeId, gone: NodeId) {
+        let Some(old) = self.nodes.get(gone).cloned() else { return };
+        if keep == gone {
+            return;
+        }
+        for s in &old.segs {
+            if self.segs[*s].other(gone) == keep || self.segs[*s].a == self.segs[*s].b {
+                self.remove_seg(*s);
+            }
+        }
+        let Some(old) = self.nodes.get(gone).cloned() else { return };
+        let to = self.nodes[keep].pos;
+        for s in &old.segs {
+            let g = self.edit_seg(*s);
+            let straight = g.curve.is_straight();
+            if g.a == gone {
+                let d = to - g.curve.0[0];
+                g.a = keep;
+                g.curve.0[0] = to;
+                g.curve.0[1] += d;
+            } else {
+                let d = to - g.curve.0[3];
+                g.b = keep;
+                g.curve.0[3] = to;
+                g.curve.0[2] += d;
+            }
+            if straight {
+                g.curve = Bezier::line(g.curve.0[0], g.curve.0[3]);
+            }
+        }
+        let k = self.edit_node(keep);
+        if k.segs.is_empty() || matches!(k.control, Control::Auto) {
+            k.control = old.control;
+        }
+        k.segs.extend(&old.segs);
+        k.bans.extend(old.bans);
+        k.links.extend(old.links);
+        k.crossing |= old.crossing;
+        self.log_node(gone);
+        self.nodes.remove(gone);
+    }
     /// Joins two collinear segments of the same type that meet at a plain node.
     pub fn heal(&mut self, n: NodeId) -> bool {
         let Some(node) = self.nodes.get(n) else { return false };

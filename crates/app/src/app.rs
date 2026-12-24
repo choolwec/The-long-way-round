@@ -48,7 +48,7 @@ pub enum Ask {
 }
 /// The view the title begins with, coming in over the town.
 fn opening() -> Rig {
-    Rig { goal: Camera { target: vec3(150.0, -50.0, 0.0), yaw: 0.5, pitch: 0.5, distance: 700.0 }, now: Camera { distance: 1200.0, ..Default::default() } }
+    Rig { goal: Camera { target: vec3(150.0, -50.0, 0.0), yaw: 0.5, pitch: 0.5, distance: 700.0 }, now: Camera { distance: 1200.0, ..Default::default() }, height: None }
 }
 pub struct Toast {
     pub text: String,
@@ -61,22 +61,43 @@ pub struct Toast {
 pub struct Rig {
     pub goal: Camera,
     pub now: Camera,
+    /// Height looked at, while a vehicle is followed; otherwise the ground.
+    pub height: Option<f32>,
+}
+/// The camera behind a vehicle that is being followed.
+struct Chase {
+    id: VehId,
+    look: Vec3,
+    /// Way the camera faces, a little behind the vehicle's own turns.
+    head: f32,
+    /// How far the player has looked round, and seconds since.
+    round: f32,
+    idle: f32,
+    time: f32,
+    /// What the camera was told last, and where it was before.
+    set: Camera,
+    was: Camera,
 }
 impl Rig {
+    /// Nearest it may come.
+    fn least(&self) -> f32 {
+        if self.height.is_some() { 6.0 } else { 16.0 }
+    }
     pub fn go(&mut self, p: Vec2, distance: Option<f32>) {
         self.goal.target = p.extend(self.goal.target.z);
         if let Some(d) = distance {
             self.goal.distance = d;
         }
     }
-    fn glide(&mut self, dt: f32, calm: bool, land: impl Fn(Vec2) -> f32) {
+    fn glide(&mut self, dt: f32, calm: bool, rate: f32, land: impl Fn(Vec2) -> f32) {
+        let least = self.least();
         let g = &mut self.goal;
         let half = lwr_world::terrain::HALF - 50.0;
         g.target = g.target.truncate().clamp(Vec2::splat(-half), Vec2::splat(half)).extend(0.0);
-        g.target.z = land(g.target.truncate()).max(0.0);
+        g.target.z = self.height.unwrap_or_else(|| land(g.target.truncate()).max(0.0));
         g.pitch = g.pitch.clamp(0.08, 1.553);
-        g.distance = g.distance.clamp(16.0, 4200.0);
-        let k = if calm { 1.0 } else { 1.0 - (-dt * 13.0).exp() };
+        g.distance = g.distance.clamp(least, 4200.0);
+        let k = if calm { 1.0 } else { 1.0 - (-dt * rate).exp() };
         let n = &mut self.now;
         n.target = n.target.lerp(g.target, k);
         n.yaw += (g.yaw - n.yaw) * k;
@@ -84,7 +105,7 @@ impl Rig {
         n.distance += (g.distance - n.distance) * k;
         // Never under the ground.
         let e = n.eye();
-        let low = land(e.truncate()).max(0.0) + 2.5;
+        let low = land(e.truncate()).max(0.0) + if self.height.is_some() { 1.6 } else { 2.5 };
         if e.z < low {
             n.target.z += low - e.z;
         }
@@ -114,6 +135,7 @@ pub struct App {
     /// Seconds into the opening pictures, while they run.
     pub intro: Option<f32>,
     pub follow: bool,
+    chase: Option<Chase>,
     pub show_day: bool,
     pub show_same: bool,
     pub show_users: bool,
@@ -183,6 +205,7 @@ impl App {
             hidden: false,
             intro: None,
             follow: false,
+            chase: None,
             show_day: false,
             show_same: false,
             show_users: false,
@@ -460,8 +483,11 @@ impl App {
                 self.audio.effect(if matches!(op, Op::Remove(_)) { Effect::Demolish } else { Effect::Place });
                 self.works.extend(made.into_iter().chain(gone).map(|x| (x, now)));
                 let mut t = if q.total() > Money::ZERO { format!("{}: {}", op.name(), text::money(q.total())) } else { op.name() };
+                if !q.taken.is_empty() {
+                    t += &format!(", {} of older road replaced", text::distance(q.taken.iter().map(|t| t.curve.length()).sum()));
+                }
                 if q.buildings > 0 {
-                    t += &format!(", with {} cleared", text::plural(q.buildings, "building", "buildings"));
+                    t += &format!(", {} cleared", text::plural(q.buildings, "building", "buildings"));
                 }
                 self.show_toast(Toast { text: t, bad: false, at: now, place: None });
                 for n in q.notes {
@@ -649,11 +675,22 @@ impl App {
         // By mouse.
         self.hover = pos.filter(|_| !over).and_then(|p| r.pick(&self.cam.now, rel(p), aspect));
         if !over {
-            let (wheel, drag, middle, second) = ctx.input(|i| (i.smooth_scroll_delta().y, i.pointer.delta(), i.pointer.button_down(PointerButton::Middle), i.pointer.button_down(PointerButton::Secondary)));
-            if wheel != 0.0 {
-                let k = (-wheel * 0.0032 * self.set.zoom_speed * if self.set.flip_zoom { -1.0 } else { 1.0 }).exp();
+            let (scroll, pinch, drag, middle, second) = ctx.input(|i| (i.smooth_scroll_delta(), i.zoom_delta(), i.pointer.delta(), i.pointer.button_down(PointerButton::Middle), i.pointer.button_down(PointerButton::Secondary)));
+            // Two fingers on a touchpad arrive as a wheel that also turns sideways. Up and down zooms, sideways turns, and with Shift they tilt.
+            let sideways = !shift && scroll.x.abs() > scroll.y.abs() * 1.2;
+            if shift && scroll != egui::Vec2::ZERO {
+                self.cam.goal.pitch += (scroll.x + scroll.y) * 0.0025;
+                self.tutor.did(ui::Did::Turned);
+            } else if sideways {
+                self.cam.goal.yaw -= scroll.x * 0.004 * if self.set.flip_turn { -1.0 } else { 1.0 };
+                self.tutor.did(ui::Did::Turned);
+            }
+            let wheel = if shift || sideways { 0.0 } else { scroll.y };
+            // A pinch comes by itself, or as the wheel with Ctrl held.
+            if wheel != 0.0 || pinch != 1.0 {
+                let k = (-wheel * 0.0032 * self.set.zoom_speed * if self.set.flip_zoom { -1.0 } else { 1.0 }).exp() / pinch.clamp(0.2, 5.0);
                 let was = self.cam.goal.distance;
-                self.cam.goal.distance = (was * k).clamp(16.0, 4200.0);
+                self.cam.goal.distance = (was * k).clamp(self.cam.least(), 4200.0);
                 if let Some(h) = self.hover.filter(|_| !self.follow) {
                     let t = self.cam.goal.target;
                     self.cam.goal.target = t + (h - t) * (1.0 - self.cam.goal.distance / was);
@@ -767,6 +804,7 @@ impl App {
                 None => self.toast("Point at a road to pick up its type.", true),
             }
         }
+        b.ahead = ahead;
         b.reach = (self.cam.now.distance * 0.014).clamp(2.5, 16.0);
         self.use_tool(ctx, g, &mut b, over, shift);
         self.bench = Some(b);
@@ -1093,10 +1131,15 @@ impl App {
             self.set_pick(Pick::None);
         }
         let snap = self.shared.snap.lock().unwrap().clone();
-        if self.follow && let Pick::Vehicle(id) = self.pick && let Some(p) = snap.now().find(|p| p.id == id) {
-            self.cam.goal.target = p.pos;
+        let rate = self.chase(&snap, dt);
+        self.cam.glide(dt, self.set.calm, rate, |p| r.land(p));
+        if self.chase.is_some() && self.cam.now.distance < 70.0 {
+            // No wall between the camera and the vehicle.
+            let c = self.cam.now;
+            if let Some((_, t)) = hit_building(g, c.target, -c.forward(), Some(c.eye())).filter(|h| h.1 > 0.5 && h.1 < c.distance + 1.0) {
+                self.cam.now.distance = (t - 1.0).max(4.0);
+            }
         }
-        self.cam.glide(dt, self.set.calm, |p| r.land(p));
         let time = if self.set.calm { 0.0 } else { self.started.elapsed().as_secs_f32() };
         let hour = if self.screen == Screen::Title { 16.9 } else if self.set.always_day || self.overlay.on_ground() { 12.5 } else { g.hour_now() };
         let hour = self.sky.map_or(hour, |s| s.0);
@@ -1127,6 +1170,52 @@ impl App {
             }
         }
         let _ = ctx;
+    }
+    /// Keeps the camera behind the vehicle that is followed, as from a car driving after it. Returns how fast the camera may glide.
+    fn chase(&mut self, snap: &crate::worker::Snap, dt: f32) -> f32 {
+        const USUAL: f32 = 13.0;
+        let who = if let Pick::Vehicle(id) = self.pick { Some(id).filter(|_| self.follow) } else { None };
+        if let Some(c) = self.chase.take_if(|c| Some(c.id) != who) {
+            // Back up to where the player was looking from, unless they have been sent elsewhere.
+            self.cam.height = None;
+            if self.cam.goal.distance == c.set.distance {
+                self.cam.goal.distance = c.was.distance.max(90.0);
+            }
+            if self.cam.goal.pitch == c.set.pitch {
+                self.cam.goal.pitch = c.was.pitch;
+            }
+        }
+        let Some(p) = who.and_then(|id| snap.now().find(|p| p.id == id)) else { return USUAL };
+        let way = (-p.dir.x).atan2(p.dir.y);
+        let turn = |from: f32, to: f32| (to - from + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let new = self.chase.is_none();
+        let was = self.cam.goal;
+        let c = self.chase.get_or_insert_with(|| Chase { id: p.id, look: p.pos, head: was.yaw + turn(was.yaw, way), round: 0.0, idle: 0.0, time: 0.0, set: was, was });
+        if new {
+            self.cam.goal.pitch = 0.27;
+            self.cam.goal.distance = 9.0 + p.len * 1.5;
+        } else {
+            let looked = self.cam.goal.yaw - c.set.yaw;
+            c.idle = if looked.abs() > 1e-5 { 0.0 } else { c.idle + dt };
+            c.round = turn(0.0, c.round + looked);
+            if c.idle > 2.5 {
+                c.round *= (-dt * 1.8).exp();
+            }
+        }
+        c.time += dt;
+        c.head += turn(c.head, way) * (1.0 - (-dt * 3.0 * self.speed.max(1) as f32).exp());
+        // A little ahead of the vehicle, so that more of the road is seen than of its roof.
+        let look = p.pos + vec3(-c.head.sin(), c.head.cos(), 0.0) * (p.len * 0.3 + 2.0) + Vec3::Z * (1.0 + p.len * 0.08);
+        if !new && look.distance(c.look) < 40.0 {
+            // The camera is carried along, so the vehicle stands still in the picture.
+            self.cam.now.target += look - c.look;
+        }
+        c.look = look;
+        self.cam.goal.yaw = c.head + c.round;
+        self.cam.goal.target = look;
+        self.cam.height = Some(look.z);
+        c.set = self.cam.goal;
+        if c.time < 1.6 { 4.5 } else { USUAL }
     }
     fn new_notices(&mut self, g: &Game) {
         if self.screen != Screen::Play {
@@ -1271,6 +1360,13 @@ impl App {
             let pulse = 1.0 + 0.08 * (time * 2.5).sin();
             sc.ring(p, (34.0 + wide * 6.0) * pulse, 1.0 + wide * 1.2, [255, 196, 60, 200]);
         }
+        if let Some(p) = self.tutor.marked() {
+            let pulse = 1.0 + 0.08 * (time * 2.5).sin();
+            sc.ring(p.extend(g.world.terrain.road_height(p) + 0.5), (40.0 + wide * 6.0) * pulse, 1.2 + wide * 1.2, [120, 220, 255, 230]);
+            for q in self.tutor.narrow().iter().filter_map(|s| g.graph.seg(*s)) {
+                sc.band(&q.centre, 0.0, 1.6 + wide, 0.36, [120, 220, 255, 230]);
+            }
+        }
         match self.pick {
             Pick::Vehicle(id) => self.draw_vehicle(g, sc, id, wide, run),
             Pick::Road(s) => {
@@ -1300,6 +1396,17 @@ impl App {
             let good = [90, 200, 255, 120];
             let bad = [240, 70, 60, 130];
             let c = if b.shown.trouble.is_some() || b.tool == Tool::Demolish { bad } else { good };
+            // What has to go, in red.
+            for x in &b.shown.gone {
+                sc.band(&x.path, 0.0, x.half, 0.36, [235, 60, 50, 150]);
+                for side in [-1.0, 1.0] {
+                    sc.band(&x.path, side * x.half, 0.3 + wide * 0.4, 0.38, [235, 60, 50, 240]);
+                }
+            }
+            for o in b.shown.quote.hit.iter().take(80).filter_map(|h| g.world.buildings.get(*h)) {
+                let pts = geom::Obb { half: o.obb.half + 0.8, ..o.obb }.corners().map(|c| c.extend(o.ground + 0.6));
+                sc.outline(&pts, 0.5 + wide * 0.6, [235, 60, 50, 240]);
+            }
             for x in &b.shown.ghosts {
                 sc.band(&x.path, 0.0, x.half, 0.4, c);
                 sc.band(&x.path, x.half, 0.25 + wide * 0.4, 0.42, [c[0], c[1], c[2], 230]);
@@ -1414,7 +1521,9 @@ impl App {
         }
         let rest = &v.route.links[(v.at as usize).min(v.route.links.len())..];
         if v.track != TRACK_NONE {
-            draw(sc, rest, 0.0, 1.0 + wide, [255, 176, 40, 215], true);
+            // Seen from close behind, a thin line shows the way without hiding the road.
+            let close = self.chase.is_some() && self.cam.now.distance < 60.0;
+            draw(sc, rest, 0.0, if close { 0.3 } else { 1.0 + wide }, [255, 176, 40, if close { 150 } else { 215 }], !close);
         }
         let end = |p: Vec2| p.extend(g.world.terrain.road_height(p) + 0.5);
         let to = lwr_people::place_pos(&g.world, v.trip.to);

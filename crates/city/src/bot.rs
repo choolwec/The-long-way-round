@@ -72,7 +72,7 @@ impl Hand {
                     _ => continue,
                 };
                 let Some(ix) = g.world.net.lib.find(to) else { continue };
-                let r = g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, ix).map(|cost| Built { segs: vec![s], cost, notes: vec![] }));
+                let r = g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, ix).map(|cost| Built { segs: vec![s], cost, ..Default::default() }));
                 self.note(r, format!("{name}: widened to {to}"));
             }
             if signals {
@@ -94,7 +94,7 @@ impl Hand {
         let choice: &[&str] = if arms == 3 { &["r_2", "s_t"] } else { &["r_3", "r_2", "s_x"] };
         for id in choice {
             let Some(t) = template::find(id) else { continue };
-            let r = g.build(&t.name, |net, terrain| template::place(net, terrain, &tuning, t, &Params::default(), at, Some(n)).map(|p| Built { segs: p.segs, cost: p.cost, notes: vec![] }));
+            let r = g.build(&t.name, |net, terrain| template::place(net, terrain, &tuning, t, &Params::default(), at, Some(n)).map(|p| Built { segs: p.segs, cost: p.cost, ..Default::default() }));
             if self.note(r, format!("{name}: {}", t.name)) {
                 return;
             }

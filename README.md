@@ -6,7 +6,7 @@ A single-player roads and traffic game for Windows 11. You run the roads of a gr
 
 ![Everybody on the road is somebody](docs/manual/p2.jpg)
 
-**Version 2.3.1** is complete. Version 2.2.0 was tested and measured on a Windows laptop; see [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for speed. To carry on with the work, start with [HANDOVER.md](HANDOVER.md).
+**Version 2.4.0** is complete. Version 2.2.0 was tested and measured on a Windows laptop; see [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for speed. To carry on with the work, start with [HANDOVER.md](HANDOVER.md).
 
 ## What is in it
 

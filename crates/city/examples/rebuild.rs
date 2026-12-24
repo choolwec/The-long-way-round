@@ -87,7 +87,7 @@ fn main() {
         }
     }
     let kinds: Vec<_> = (0..g.world.net.lib.types.len()).map(|k| k as lwr_world::RoadIx).collect();
-    let made = |s: SegId| Built { segs: vec![s], cost: 0.0, notes: vec![] };
+    let made = |s: SegId| Built { segs: vec![s], cost: 0.0, ..Default::default() };
     for (j, (node, at)) in worst.iter().enumerate() {
         let (node, at) = (*node, *at);
         for (i, s) in g.world.net.node(node).segs().iter().copied().enumerate() {
@@ -96,7 +96,7 @@ fn main() {
                 jobs.push((what(&format!("type {k:?} for")), at, Box::new(move |n, _| edit::upgrade(n, s, k).map(|_| made(s)))));
             }
             jobs.push((what("reverse"), at, Box::new(move |n, _| edit::reverse(n, s).map(|_| made(s)))));
-            jobs.push((what("remove"), at, Box::new(move |n, _| edit::remove(n, s).map(|_| Built { segs: vec![], cost: 0.0, notes: vec![] }))));
+            jobs.push((what("remove"), at, Box::new(move |n, _| edit::remove(n, s).map(|_| Built { segs: vec![], cost: 0.0, ..Default::default() }))));
             let c = g.world.net.seg(s).curve;
             let side = c.at(0.5) + (c.at(0.51) - c.at(0.49)).normalize().perp() * 18.0;
             jobs.push((what("bend"), at, Box::new(move |n, land| shape::bend(n, land, s, side))));

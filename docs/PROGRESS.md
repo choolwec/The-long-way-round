@@ -74,3 +74,14 @@ Asked for on 23/12/2026: "completely done" before the first game, with a full ch
 - [x] the installer and the removal wait up to three seconds for Windows to let go of the program file; the script builds, but the wait has to be tried on Windows
 - [ ] **laptop only:** speed in both cities, tests on Windows, installer and removal, sound
 - [ ] merge to `main`, when the owner agrees
+
+## Version 2.4.0: five notes from the owner
+Asked for on 23/12/2026.
+- [x] Follow rides behind the vehicle; drag to look round, and the view swings back
+- [x] touchpad: two fingers or a pinch zoom, sideways turns, Shift tilts; the mouse and keys work as before
+- [x] the chosen road shows its width at the pointer before the first click, and a layout shows its whole size even where it cannot go
+- [x] roads and junctions clear the roads under them, and what they cut is joined up again; tests `anything_can_be_put_anywhere_1` to `_3`, and a longer one that only runs when asked for
+- [x] tutorial: a lesson on notices and briefs, and a challenge junction in seven steps, played through in new cities; test `the_tutorial_teaches_cures_that_work`
+- [x] all five old cities open and run; 90 tests pass in the cloud
+- [ ] **laptop only:** how the touchpad feels, speed while following, installer
+- [ ] merge to `main`, when the owner agrees

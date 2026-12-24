@@ -1,5 +1,6 @@
 //! Terrain, areas, roads, lanes, junctions and edits (C8-C12).
 pub mod area;
+pub mod clear;
 pub mod edit;
 pub mod graph;
 pub mod net;

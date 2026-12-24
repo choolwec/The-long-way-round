@@ -167,6 +167,9 @@ fn reach(g: &LaneGraph, from: u32, stop: &[NodeId]) -> Vec<bool> {
 }
 /// Roads that cross at the same height without a junction.
 fn level_clashes(net: &Network, g: &LaneGraph) -> Vec<String> {
+    closer_than(4.0, net, g).into_iter().map(|x| x.2).collect()
+}
+fn closer_than(apart: f32, net: &Network, g: &LaneGraph) -> Vec<(SegId, SegId, String)> {
     let mut bad = vec![];
     for (a, s) in net.segs().iter() {
         for b in g.grid.query(&lwr_core::grid::Aabb::of(s.curve.0)) {
@@ -176,9 +179,9 @@ fn level_clashes(net: &Network, g: &LaneGraph) -> Vec<String> {
             }
             let (p, q) = (&g.seg(a).unwrap().centre, &g.seg(b).unwrap().centre);
             if let Some((x, y)) = p.crossing(q)
-                && (p.at(x).z - q.at(y).z).abs() < 4.0
+                && (p.at(x).z - q.at(y).z).abs() < apart
             {
-                bad.push(format!("{} x {} at {:?} ({:.1} m apart)", net.road(a).id, net.road(b).id, p.pos(x).round(), p.at(x).z - q.at(y).z));
+                bad.push((a, b, format!("{} x {} at {:?} ({:.1} m apart)", net.road(a).id, net.road(b).id, p.pos(x).round(), p.at(x).z - q.at(y).z)));
             }
         }
     }
@@ -295,7 +298,144 @@ fn crossing_roads_join_and_bridges_do_not() {
     assert_eq!(build_road(&mut net, &t, &p).unwrap().segs.len(), 1);
     graph(&net);
     let m = plan(&net, "mway_4", Anchor::Free(vec2(-80.0, -100.0)), Anchor::Free(vec2(-80.0, 100.0)));
-    assert!(build_road(&mut net, &t, &m).unwrap_err().contains("interchange"));
+    // A motorway takes the crossing away: nothing joins it at its own level.
+    let r = build_road(&mut net, &t, &m).unwrap();
+    assert_eq!((r.segs.len(), r.taken.len()), (1, 1));
+    graph(&net);
+    assert!(r.notes[0].contains("roads end"));
+}
+
+#[test]
+fn a_new_road_takes_the_place_of_the_old_one_under_it() {
+    let t = Terrain::flat();
+    let mut net = Network::default();
+    let mut line = |road: &str, a: Vec2, b: Vec2| {
+        let p = plan(&net, road, Anchor::Free(a), Anchor::Free(b));
+        build_road(&mut net, &t, &p).unwrap()
+    };
+    // A street with two side streets, one on either side.
+    line("local_2", vec2(-200.0, 0.0), vec2(200.0, 0.0));
+    line("local_2", vec2(-60.0, 0.0), vec2(-60.0, 120.0));
+    line("local_2", vec2(60.0, 0.0), vec2(60.0, -120.0));
+    // A wider one drawn over it, a little out of line.
+    let r = line("art_4", vec2(-200.0, 2.0), vec2(200.0, -2.0));
+    assert!(!r.taken.is_empty());
+    let g = graph(&net);
+    let old = net.lib.ix("local_2");
+    assert!(net.segs().values().filter(|s| s.road == old).all(|s| s.curve.dir(0.5).y.abs() > 0.9), "only the side streets are left");
+    let from = |p: Vec2| g.links.iter().position(|l| net.node(l.from).pos.distance(p) < 3.0).unwrap() as u32;
+    let seen = reach(&g, from(vec2(-60.0, 120.0)), &[]);
+    assert!(seen.iter().all(|x| *x), "the side streets reach everything");
+}
+
+/// Roads and layouts put down anywhere in a real city: never refused because of what is there, and nothing is left broken.
+fn put_anywhere(part: u64) {
+    let mut w = World::generate(1);
+    let mut r = Rng::new(40 + part);
+    let kinds = ["local_2", "coll_2", "art_4", "art_6", "mway_4", "art_1way_3"];
+    let mut said: std::collections::BTreeMap<String, usize> = Default::default();
+    let (mut done, mut cut) = (0, 0);
+    let mut own: Vec<SegId> = vec![];
+    let was = closer_than(2.9, &w.net, &LaneGraph::build(&w.net, &w.terrain, &Tuning::default())).len();
+    for i in 0..45 {
+        let ids: Vec<SegId> = w.net.segs().keys().collect();
+        let near = w.net.seg(*r.pick(&ids)).curve.at(0.5) + vec2(r.range(-60.0, 60.0), r.range(-60.0, 60.0));
+        let far = near + Vec2::from_angle(r.range(0.0, 6.28)) * r.range(30.0, 420.0);
+        w.net.begin();
+        let what;
+        let b = if r.chance(0.55) {
+            let g = LaneGraph::build(&w.net, &w.terrain, &Tuning::default());
+            let reach = if r.chance(0.5) { 9.0 } else { 0.5 };
+            let mut p = plan(&w.net, *r.pick(&kinds), Anchor::snap(&w.net, &g, near, reach), Anchor::snap(&w.net, &g, far, reach));
+            if r.chance(0.3) {
+                p.bend = Some((near + far) * 0.5 + (far - near).perp() * r.range(-0.4, 0.4));
+            }
+            if r.chance(0.15) {
+                p.elev = (r.range(-9.0, 9.0), r.range(-9.0, 9.0));
+            }
+            what = format!("{p:?}");
+            build_road(&mut w.net, &w.terrain, &p)
+        } else if r.chance(0.3) {
+            let road = w.net.lib.ix(*r.pick(&["local_2", "coll_2", "art_4", "mway_4"]));
+            let u = (far - near).normalize_or(Vec2::X);
+            match r.below(3) {
+                0 => {
+                    what = format!("grid at {near}");
+                    build_grid(&mut w.net, &w.terrain, near, u * 160.0, u.perp() * 130.0, (2, 2), road)
+                }
+                1 => {
+                    let s = *r.pick(&ids);
+                    let gap = w.net.road(s).half() + w.net.lib.get(road).half() + r.range(0.0, 40.0);
+                    what = format!("beside {s:?} by {gap}");
+                    build_parallel(&mut w.net, &w.terrain, &[s], road, if r.chance(0.5) { gap } else { -gap }, r.chance(0.5))
+                }
+                _ => {
+                    let some: Vec<SegId> = w.net.node(w.net.seg(*r.pick(&ids)).a).segs().to_vec();
+                    what = format!("design at {near}");
+                    Blueprint::copy(&w.net, "Some", 1, &some).place(&mut w.net, &w.terrain, near, r.range(0.0, 6.0))
+                }
+            }
+        } else {
+            let t = &template::library()[r.below(template::library().len())];
+            let p = template::Params { scale: t.size[0], arms: t.arms.map_or(4, |a| a[0]), angle: r.range(0.0, 6.0), ..Default::default() };
+            let at = w.net.nodes().iter().filter(|x| x.1.segs().len() > 2 && x.1.pos.distance(near) < 40.0).map(|x| x.0).next().filter(|_| t.adaptive);
+            what = format!("{} at {near} {at:?}", t.id);
+            crate::shape::place_joined(&mut w.net, &w.terrain, &Tuning::default(), t, &p, near, at)
+        };
+        match b {
+            Err(e) => {
+                let key: String = e.chars().filter(|c| !c.is_ascii_digit()).collect();
+                *said.entry(key).or_default() += 1;
+                w.net.rollback();
+            }
+            Ok(b) => {
+                w.net.light_all();
+                done += 1;
+                cut += b.taken.len();
+                w.net.check().unwrap_or_else(|e| panic!("step {i}, {what}: {e}"));
+                let g = LaneGraph::build(&w.net, &w.terrain, &Tuning::default());
+                let f = faults(&g, &w.net);
+                assert!(f.is_empty(), "step {i}, {what}: {f:?}");
+                let mut bad = closer_than(2.9, &w.net, &g);
+                // On a slope the levels of one large layout may come close to each other; that is not the clearing's doing.
+                own.retain(|s| w.net.segs().contains(*s));
+                own.extend(b.segs.iter().copied().filter(|s| w.net.segs().contains(*s) && matches!(w.net.road(*s).class, RoadClass::Ramp | RoadClass::Motorway)));
+                bad.retain(|x| !(own.contains(&x.0) && own.contains(&x.1)));
+                assert!(bad.len() <= was, "step {i}, {what}: {bad:?}");
+                let u = w.net.commit();
+                if r.chance(0.5) {
+                    let before = w.net.segs().len();
+                    let redo = w.net.revert(u);
+                    w.net.check().unwrap();
+                    w.net.revert(redo);
+                    w.net.check().unwrap();
+                    assert_eq!(w.net.segs().len(), before);
+                }
+            }
+        }
+    }
+    println!("{done} done, {cut} stretches taken, refused {said:#?}");
+    for e in said.keys() {
+        assert!(!["on top of", "lie across", "too close", "Not enough height", "cannot have", "two tunnels"].iter().any(|x| e.contains(x)), "{e}");
+    }
+    assert!(done > 30);
+}
+#[test]
+fn anything_can_be_put_anywhere_1() {
+    put_anywhere(1);
+}
+#[test]
+fn anything_can_be_put_anywhere_2() {
+    put_anywhere(2);
+}
+#[test]
+fn anything_can_be_put_anywhere_3() {
+    put_anywhere(3);
+}
+#[test]
+#[ignore = "a longer search, for when the clearing itself is changed"]
+fn anything_can_be_put_anywhere_and_often() {
+    std::thread::scope(|s| (0..4).for_each(|k| drop(s.spawn(move || (0..6).for_each(|i| put_anywhere(10 + k * 6 + i))))));
 }
 
 #[test]
@@ -487,7 +627,6 @@ mod shapes {
             // A road that ends a little away from where the first port will be, turned by 0.2.
             let e = at + vec2(6.0, -5.0);
             let s = road(&mut net, e + geom::rotate(out, 0.2) * 150.0, e);
-            let end = net.seg(s).b;
             let Some((c, turn)) = dock(&net, &ports, Vec2::ZERO, 0.0, 30.0) else {
                 bad.push(format!("{}: no dock", t.id));
                 continue;
@@ -495,7 +634,7 @@ mod shapes {
             let r = place_joined(&mut net, &land, &Tuning::default(), t, &template::Params { angle: turn, ..p }, c, None);
             match r {
                 Err(e) => bad.push(format!("{}: {e}", t.id)),
-                Ok(_) if net.node(end).segs().len() != 2 => bad.push(format!("{}: not joined", t.id)),
+                Ok(_) if net.segs().get(s).is_none_or(|x| net.node(x.b).segs().len() < 2) => bad.push(format!("{}: not joined", t.id)),
                 Ok(_) => net.check().unwrap(),
             }
         }

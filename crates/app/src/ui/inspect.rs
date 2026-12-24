@@ -204,7 +204,6 @@ impl App {
             if choice(ui, self.follow, "Follow").on_hover_text(self.set.key(Act::Follow).text()).clicked() {
                 self.follow = !self.follow;
                 if self.follow {
-                    self.cam.goal.distance = self.cam.goal.distance.min(120.0);
                     self.tutor.did(Did::Followed);
                 }
             }
@@ -560,7 +559,7 @@ impl App {
                 }
             });
             if node.segs().iter().all(|s| g.world.net.seg(*s).owner == Owner::Authority) {
-                ui.add(egui::Label::new(dim("Only council streets meet here, so the junction is not yours to change.")).wrap());
+                ui.add(egui::Label::new(dim("Only council streets meet here, so its signals and lanes are not yours to change. Rebuild can still put a new layout here.")).wrap());
             }
         }
         if self.sheet.tab == 1 {

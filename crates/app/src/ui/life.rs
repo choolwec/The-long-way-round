@@ -116,7 +116,6 @@ impl App {
                                     if ui.add_enabled(now.is_some(), egui::Button::new("Find on the road").small()).on_disabled_hover_text("Not driving at the moment").clicked() && let Some(v) = now {
                                         self.set_pick(Pick::Vehicle(v));
                                         self.follow = true;
-                                        self.cam.goal.distance = 110.0;
                                     }
                                     if ui.small_button("Go to their home").clicked() {
                                         self.cam.go(f.home, Some(120.0));

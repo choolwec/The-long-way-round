@@ -32,6 +32,10 @@ pub struct Quote {
     pub compensation: Money,
     pub buildings: usize,
     pub notes: Vec<String>,
+    /// The buildings that have to go.
+    pub hit: Vec<BuildingId>,
+    /// Older roads that make room.
+    pub taken: Vec<lwr_world::clear::Taken>,
 }
 impl Quote {
     pub fn total(&self) -> Money {
@@ -46,7 +50,7 @@ impl Game {
         let r = f(&mut self.world.net, &self.world.terrain);
         let q = r.map(|b| {
             let hit = self.in_the_way(&b.segs);
-            Quote { cost: Money::from_f64(b.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: b.notes }
+            Quote { cost: Money::from_f64(b.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: b.notes, hit, taken: b.taken }
         });
         let u = self.world.net.commit();
         let shape = self.world.net.revert(u);
@@ -59,10 +63,10 @@ impl Game {
         let r = r.and_then(|b| self.ways_out().map(|_| b)).and_then(|b| {
             let hit = self.in_the_way(&b.segs);
             if let Some(s) = hit.iter().find_map(|x| self.world.buildings[*x].site.as_ref()) {
-                return Err(format!("{} is in the way.", s.1));
+                return Err(format!("{} is a landmark and has to stay. Go round it.", s.1));
             }
             let t = look(&self.world.net, &self.world.terrain, &b);
-            Ok((Quote { cost: Money::from_f64(b.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: b.notes }, t))
+            Ok((Quote { cost: Money::from_f64(b.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: b.notes, hit, taken: b.taken }, t))
         });
         self.world.net.rollback();
         r
@@ -122,11 +126,11 @@ impl Game {
         }
         let hit = self.in_the_way(&built.segs);
         if let Some(b) = hit.iter().map(|b| &self.world.buildings[*b]).find(|b| b.site.is_some()) {
-            let e = format!("{} is in the way.", b.site.as_ref().unwrap().1);
+            let e = format!("{} is a landmark and has to stay. Go round it.", b.site.as_ref().unwrap().1);
             self.world.net.rollback();
             return Err(e);
         }
-        let q = Quote { cost: Money::from_f64(built.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: built.notes };
+        let q = Quote { cost: Money::from_f64(built.cost), compensation: hit.iter().map(|b| Money::from_f64(lwr_world::world::compensation(&self.world.buildings[*b]))).sum(), buildings: hit.len(), notes: built.notes, hit: hit.clone(), taken: built.taken };
         if q.total() > Money::ZERO && !self.money.can_pay(q.total()) {
             self.world.net.rollback();
             return Err(format!("This costs {}, more than the budget holds.", text::money(q.total())));

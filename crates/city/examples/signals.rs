@@ -33,13 +33,13 @@ fn main() {
                                     _ => continue,
                                 };
                                 let ix = g.world.net.lib.find(to).unwrap();
-                                let _ = g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, ix).map(|cost| Built { segs: vec![s], cost, notes: vec![] }));
+                                let _ = g.build("Widen", |net, _| lwr_world::edit::upgrade(net, s, ix).map(|cost| Built { segs: vec![s], cost, ..Default::default() }));
                             }
                         }
                         if way.contains('_') {
                             let t = lwr_world::template::find(way).unwrap();
                             let (tuning, p) = (g.tuning.clone(), g.world.net.node(*n).pos);
-                            if let Err(e) = g.build(way, |net, terrain| lwr_world::template::place(net, terrain, &tuning, t, &Default::default(), p, Some(*n)).map(|p| Built { segs: p.segs, cost: p.cost, notes: vec![] })) {
+                            if let Err(e) = g.build(way, |net, terrain| lwr_world::template::place(net, terrain, &tuning, t, &Default::default(), p, Some(*n)).map(|p| Built { segs: p.segs, cost: p.cost, ..Default::default() })) {
                                 println!("{way} refused: {e}");
                             }
                             continue;

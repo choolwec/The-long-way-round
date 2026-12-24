@@ -7,7 +7,7 @@ SetCompressor /SOLID lzma
 !include LogicLib.nsh
 
 !define NAME "The Long Way Round"
-!define VERSION "2.3.1"
+!define VERSION "2.4.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TheLongWayRound"
 
 Name "${NAME}"

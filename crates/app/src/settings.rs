@@ -161,6 +161,8 @@ pub struct Settings {
     pub pan_speed: f32,
     pub zoom_speed: f32,
     pub flip_zoom: bool,
+    /// Two fingers sideways turn the view the other way.
+    pub flip_turn: bool,
     pub effects: f32,
     pub city_sound: f32,
     pub music: f32,
@@ -200,6 +202,7 @@ impl Default for Settings {
             pan_speed: 1.0,
             zoom_speed: 1.0,
             flip_zoom: false,
+            flip_turn: false,
             effects: 0.7,
             city_sound: 0.5,
             music: 0.5,

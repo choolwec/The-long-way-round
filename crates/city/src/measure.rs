@@ -80,7 +80,7 @@ impl Game {
         if flow > 0.0 { sum / flow } else { 0.0 }
     }
     /// The junction a goal is about, even if it has since been rebuilt as something larger.
-    fn site_delay(&self, base: &Baseline) -> f32 {
+    pub(crate) fn site_delay(&self, base: &Baseline) -> f32 {
         if let Some(n) = base.node
             && self.world.net.nodes().get(n).is_some_and(|x| x.group.is_none())
         {

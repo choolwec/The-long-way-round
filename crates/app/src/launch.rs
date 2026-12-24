@@ -377,7 +377,7 @@ fn help(ui: &mut Ui) {
     ui.separator();
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         for (q, a) in [
-            ("How do I start?", "Choose Play, then New city. A tutorial offers itself in your first city and takes about ten minutes. How to play, in the menu, explains the rest."),
+            ("How do I start?", "Choose Play, then New city. A tutorial offers itself in your first city and takes about fifteen minutes. How to play, in the menu, explains the rest."),
             ("The game is slow", "Under Settings, choose Feel first, turn shadows off and lower the most vehicles at once. The number of vehicles matters most."),
             ("The picture is wrong, or the game does not open", "Update the graphics driver, then restart the computer. If that does not help, use Safe mode: a shortcut in the Start menu, or the file Safe mode.cmd in the portable copy."),
             ("Where are my cities?", "Under Saved cities, choose Open the folder. Copy the files to keep them safe or to move them to another computer."),
