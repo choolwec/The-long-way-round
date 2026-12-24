@@ -1494,6 +1494,14 @@ impl App {
         let draw = |sc: &mut Scene, links: &[LinkIx], off: f32, half: f32, c: [u8; 4], arrows: bool| {
             for (i, l) in links.iter().enumerate() {
                 let Some(k) = gr.links.get(*l as usize) else { return };
+                // Crossing a junction, the way begins at the vehicle and not on the road it has left.
+                if i == 0 && let Some(x) = v.track.checked_sub(gr.lanes.len() as u32).and_then(|x| gr.conns.get(x as usize)) {
+                    let way = x.path.len();
+                    if way - v.s > 0.6 {
+                        sc.band(&x.path.sub(v.s.max(0.0), way), off, half, 0.3, c);
+                    }
+                    continue;
+                }
                 let lane = &gr.lanes[(k.lanes.start + (k.lanes.end - k.lanes.start) / 2) as usize];
                 let from = if i == 0 && v.track < gr.lanes.len() as u32 { v.s.min(lane.path.len() - 0.5) } else { 0.0 };
                 let to = if i + 1 == links.len() && *l == v.goal.link { v.goal.s.clamp(from + 0.5, lane.path.len().max(from + 0.6)) } else { lane.path.len() };
